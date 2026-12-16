@@ -1,0 +1,109 @@
+import { CaretDownIcon, WarningCircleIcon } from "@phosphor-icons/react";
+import { type SelectHTMLAttributes, useId } from "react";
+import { cx } from "./cx.ts";
+
+interface SelectProps extends Omit<SelectHTMLAttributes<HTMLSelectElement>, "size"> {
+	label: string;
+	options: ReadonlyArray<{ value: string; label: string }>;
+	/** Texto de la opción vacía; si se omite, no hay opción vacía. */
+	placeholder?: string;
+	hint?: string | undefined;
+	error?: string | undefined;
+}
+
+/** Lista desplegable nativa con la misma anatomía que `Field` (etiqueta, ayuda y error). */
+export function Select({
+	label,
+	options,
+	placeholder,
+	hint,
+	error,
+	className,
+	id,
+	...rest
+}: SelectProps) {
+	const autoId = useId();
+	const selectId = id ?? autoId;
+	const hintId = `${selectId}-ayuda`;
+	const errorId = `${selectId}-error`;
+	const describedBy = [hint && !error ? hintId : null, error ? errorId : null]
+		.filter(Boolean)
+		.join(" ");
+	return (
+		<div className={cx("flex flex-col gap-1.5", className)}>
+			<label htmlFor={selectId} className="text-sm font-semibold">
+				{label}
+			</label>
+			<div
+				className={cx(
+					"relative flex items-center rounded-sm border bg-paper-raised",
+					"focus-within:shadow-[0_0_0_1px_var(--color-paper),0_0_0_4px_var(--color-highlight),0_0_0_5px_var(--color-ink)]",
+					error ? "border-2 border-fail" : "border-control",
+				)}
+			>
+				<select
+					id={selectId}
+					aria-invalid={error ? true : undefined}
+					aria-describedby={describedBy || undefined}
+					className="min-h-9 w-full min-w-0 appearance-none bg-transparent pr-8 pl-3 text-sm text-ink focus:outline-none"
+					{...rest}
+				>
+					{placeholder !== undefined && <option value="">{placeholder}</option>}
+					{options.map((o) => (
+						<option key={o.value} value={o.value}>
+							{o.label}
+						</option>
+					))}
+				</select>
+				<CaretDownIcon
+					aria-hidden
+					size={14}
+					className="pointer-events-none absolute right-3 text-graphite"
+				/>
+			</div>
+			{hint && !error && (
+				<p id={hintId} className="text-xs text-graphite">
+					{hint}
+				</p>
+			)}
+			{error && (
+				<p
+					id={errorId}
+					role="alert"
+					className="flex items-start gap-1.5 text-xs font-semibold text-fail"
+				>
+					<WarningCircleIcon aria-hidden size={16} className="mt-0.5 shrink-0" />
+					{error}
+				</p>
+			)}
+		</div>
+	);
+}
+
+/** Casilla con objetivo de 36 px y etiqueta clicable. */
+export function Checkbox({
+	label,
+	checked,
+	onChange,
+	hint,
+}: {
+	label: string;
+	checked: boolean;
+	onChange: (value: boolean) => void;
+	hint?: string | undefined;
+}) {
+	return (
+		<label className="flex min-h-9 items-start gap-2 py-1.5 text-sm">
+			<input
+				type="checkbox"
+				className="mt-0.5 size-4 shrink-0 accent-brand"
+				checked={checked}
+				onChange={(e) => onChange(e.target.checked)}
+			/>
+			<span>
+				{label}
+				{hint && <span className="block text-xs text-graphite">{hint}</span>}
+			</span>
+		</label>
+	);
+}

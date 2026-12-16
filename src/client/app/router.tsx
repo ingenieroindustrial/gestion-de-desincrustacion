@@ -12,6 +12,15 @@ import { ChangePasswordPage } from "../auth/ChangePasswordPage.tsx";
 import { LoginPage } from "../auth/LoginPage.tsx";
 import { queryClient, rolesOf, sessionQuery } from "../auth/session.ts";
 import { AdminUsersPage } from "../routes/admin/AdminUsersPage.tsx";
+import { CatalogPage, useCatalogRoles } from "../routes/catalog/CatalogPage.tsx";
+import {
+	AssetsSection,
+	CrewsSection,
+	StructureSection,
+	SuppliesSection,
+	TypesSection,
+} from "../routes/catalog/CatalogSections.tsx";
+import { ProtocolsSection, TemplatesSection } from "../routes/catalog/VersionedEditors.tsx";
 import { PhasePending } from "../routes/common/PhasePending.tsx";
 import { ProfilePage } from "../routes/common/ProfilePage.tsx";
 import { DashboardPage } from "../routes/dashboard/DashboardPage.tsx";
@@ -104,6 +113,37 @@ const fieldOrderRoute = createRoute({
 	component: OrderPage,
 });
 
+/** Catálogo maestro (Fase 1, §4.1). */
+const catalogRoute = createRoute({
+	getParentRoute: () => appRoute,
+	path: "/catalogo",
+	component: CatalogPage,
+});
+const catalogIndexRoute = createRoute({
+	getParentRoute: () => catalogRoute,
+	path: "/",
+	beforeLoad: () => {
+		throw redirect({ to: "/catalogo/estructura" });
+	},
+});
+const catalogSections = (
+	[
+		["estructura", StructureSection],
+		["activos", AssetsSection],
+		["tipos", TypesSection],
+		["plantillas", TemplatesSection],
+		["protocolos", ProtocolsSection],
+		["insumos", SuppliesSection],
+		["cuadrillas", CrewsSection],
+	] as const
+).map(([path, Section]) =>
+	createRoute({
+		getParentRoute: () => catalogRoute,
+		path,
+		component: () => <Section roles={useCatalogRoles()} />,
+	}),
+);
+
 const DESCRIPTIONS: Record<string, string> = {
 	"/programacion":
 		"Programación manual y planes masivos con previsualización, calendario y línea de tiempo por cuadrilla.",
@@ -119,7 +159,9 @@ const DESCRIPTIONS: Record<string, string> = {
 
 /** Secciones planeadas: muestran la fase en la que llegan. */
 const pendingRoutes = [...DESK_NAV, ...FIELD_NAV]
-	.filter((item) => !["/admin/usuarios", "/perfil", "/campo", "/tablero"].includes(item.to))
+	.filter(
+		(item) => !["/admin/usuarios", "/perfil", "/campo", "/tablero", "/catalogo"].includes(item.to),
+	)
 	.map((item) =>
 		createRoute({
 			getParentRoute: () => appRoute,
@@ -146,6 +188,7 @@ export const router = createRouter({
 			dashboardRoute,
 			shiftRoute,
 			fieldOrderRoute,
+			catalogRoute.addChildren([catalogIndexRoute, ...catalogSections]),
 			...pendingRoutes,
 		]),
 	]),
