@@ -1,0 +1,48 @@
+{
+	"name": "gestion-de-desincrustacion",
+	"private": true,
+	"type": "module",
+	"scripts": {
+		"dev": "cf dev",
+		"build": "cf build",
+		"preview": "cf previews deploy",
+		"typecheck": "cf workers types && vp check --no-fmt --no-lint",
+		"lint": "vp lint",
+		"format": "vp fmt",
+		"format:check": "vp fmt --check",
+		"check": "cf workers types && vp check",
+		"test": "vp test run",
+		"test:watch": "vp test",
+		"prepare": "husky"
+	},
+	"dependencies": {
+		"hono": "^5.0.3",
+		"react": "^19.3.1",
+		"react-dom": "^19.3.1"
+	},
+	"devDependencies": {
+		"@cloudflare/vite-plugin": "^2.0.0",
+		"@cloudflare/vitest-plugin": "^1.8.3",
+		"@commitlint/cli": "^21.3.0",
+		"@commitlint/config-conventional": "^21.3.0",
+		"@testing-library/jest-dom": "^8.0.0",
+		"@testing-library/react": "^16.3.3",
+		"@types/react": "^19.3.4",
+		"@types/react-dom": "^19.3.0",
+		"@vitejs/plugin-react": "^6.3.1",
+		"cf": "^1.1.0",
+		"husky": "^9.1.7",
+		"jsdom": "^31.3.0",
+		"typescript": "^7.0.2",
+		"vite": "npm:@voidzero-dev/vite-plus-core@1.4.0",
+		"vite-plus": "1.4.0",
+		"vitest": "5.0.5"
+	},
+	"overrides": {
+		"vite": "npm:@voidzero-dev/vite-plus-core@1.4.0",
+		"vitest": "5.0.5"
+	},
+	"engines": {
+		"node": "^22.23.0 || ^24.22.0 || ^26.12.0"
+	}
+}
