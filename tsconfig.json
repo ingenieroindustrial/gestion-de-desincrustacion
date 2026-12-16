@@ -19,6 +19,7 @@
 	},
 	"include": [
 		"src",
+		"db",
 		"tests",
 		"cloudflare.config.ts",
 		"vite.config.ts",

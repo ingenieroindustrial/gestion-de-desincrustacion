@@ -1,27 +1,71 @@
+import { drizzle } from "drizzle-orm/d1";
 import { Hono } from "hono";
+import { csrf } from "hono/csrf";
+import { requestId } from "hono/request-id";
+import { secureHeaders } from "hono/secure-headers";
+import * as schema from "../../db/schema/index.ts";
+import type { AppEnv } from "./env.ts";
+import { ApiError, onError, problemResponse } from "./http/problem.ts";
+import { adminUserRoutes } from "./routes/admin-users.ts";
+import { authRoutes } from "./routes/auth.ts";
 
 export const API_VERSION = "v1";
 
 /** Aplicación Hono con todas las rutas de la API bajo `/api/v1`. */
 export function createApp() {
-	const app = new Hono();
+	const app = new Hono<AppEnv>();
+
+	app.use(requestId({ generator: () => crypto.randomUUID() }));
+	// La API solo responde JSON: sin marcos, sin scripts y sin caché.
+	app.use(
+		secureHeaders({
+			contentSecurityPolicy: { defaultSrc: ["'none'"], frameAncestors: ["'none'"] },
+			strictTransportSecurity: "max-age=63072000; includeSubDomains",
+			referrerPolicy: "no-referrer",
+		}),
+	);
+	app.use(async (c, next) => {
+		await next();
+		c.header("cache-control", "no-store");
+	});
+	// Rechaza envíos de otro origen (complementa la cookie SameSite=Strict).
+	app.use(csrf());
+	// Las escrituras solo aceptan JSON, lo que impide envíos desde formularios HTML.
+	app.use(async (c, next) => {
+		const method = c.req.method;
+		if (method !== "GET" && method !== "HEAD" && method !== "OPTIONS") {
+			const type = c.req.header("content-type") ?? "";
+			const length = c.req.header("content-length");
+			if (!type.startsWith("application/json") && length !== undefined && length !== "0") {
+				throw new ApiError(
+					415,
+					"unsupported_media_type",
+					"Formato no admitido",
+					"Envíe los datos como application/json.",
+				);
+			}
+		}
+		await next();
+	});
+	app.use(async (c, next) => {
+		c.set("db", drizzle(c.env.DB, { schema }));
+		await next();
+	});
 
 	app.get(`/api/${API_VERSION}/health`, (c) =>
 		c.json({ status: "ok", service: "gestion-desincrustacion", version: API_VERSION }),
 	);
+	app.route(`/api/${API_VERSION}/auth`, authRoutes);
+	app.route(`/api/${API_VERSION}/admin/users`, adminUserRoutes);
 
+	app.onError(onError);
 	app.notFound((c) =>
-		c.json(
-			{
-				type: "about:blank",
-				title: "Recurso no encontrado",
-				status: 404,
-				code: "not_found",
-				detail: "La ruta solicitada no existe en la API.",
-			},
-			404,
-			{ "content-type": "application/problem+json" },
-		),
+		problemResponse(c, {
+			title: "Recurso no encontrado",
+			status: 404,
+			code: "not_found",
+			detail: "La ruta solicitada no existe en la API.",
+		}),
 	);
 
 	return app;

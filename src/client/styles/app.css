@@ -1,0 +1,203 @@
+/*
+ * Sistema de diseño · Gestión de Desincrustación (Medical)
+ * Concepto §5.1 "instrumento de precisión" con la paleta azul de la ADR 0001.
+ * Retícula de 4 px, líneas de 1 px, radios de 2 a 4 px, sombras solo en capas flotantes.
+ */
+@import "tailwindcss";
+@import "@fontsource-variable/atkinson-hyperlegible-next/wght.css";
+@import "@fontsource-variable/atkinson-hyperlegible-mono/wght.css";
+
+@custom-variant night (&:where([data-theme="night"], [data-theme="night"] *));
+
+@theme {
+	/* Paleta clara "papel y tinta" en azul (ADR 0001). Contraste medido en /design. */
+	--color-paper: #fafbfd;
+	--color-paper-sunk: #edf1f6;
+	--color-paper-raised: #ffffff;
+	--color-ink: #0f2340;
+	--color-graphite: #4d5a6c;
+	--color-rule: #d3dbe6;
+	/* Borde de controles: 3:1 sobre papel (WCAG 1.4.11). */
+	--color-control: #6b7a8f;
+	--color-brand: #21529c;
+	--color-brand-strong: #183f78;
+	--color-on-brand: #ffffff;
+	--color-highlight: #cfe3fa;
+	--color-ok: #17714a;
+	--color-ok-wash: #e3f1ea;
+	--color-caution: #8a5700;
+	--color-caution-wash: #f6ecdb;
+	--color-fail: #c23a1a;
+	--color-fail-wash: #f9e6e1;
+	--color-on-status: #ffffff;
+	--color-night: #0b1626;
+
+	--font-sans:
+		"Atkinson Hyperlegible Next Variable", "Atkinson Hyperlegible Next", system-ui, sans-serif;
+	--font-mono:
+		"Atkinson Hyperlegible Mono Variable", "Atkinson Hyperlegible Mono", ui-monospace, monospace;
+
+	/* Escala tipográfica modular sobre la retícula de 4 px. */
+	--text-2xs: 0.75rem;
+	--text-2xs--line-height: 1rem;
+	--text-xs: 0.8125rem;
+	--text-xs--line-height: 1.25rem;
+	--text-sm: 0.875rem;
+	--text-sm--line-height: 1.25rem;
+	--text-base: 1rem;
+	--text-base--line-height: 1.5rem;
+	--text-lg: 1.125rem;
+	--text-lg--line-height: 1.75rem;
+	--text-xl: 1.375rem;
+	--text-xl--line-height: 1.75rem;
+	--text-2xl: 1.75rem;
+	--text-2xl--line-height: 2.25rem;
+	--text-3xl: 2.25rem;
+	--text-3xl--line-height: 2.75rem;
+	--text-display: 4.5rem;
+	--text-display--line-height: 4.5rem;
+
+	--radius-xs: 2px;
+	--radius-sm: 3px;
+	--radius-md: 4px;
+
+	--shadow-float: 0 1px 2px rgb(15 35 64 / 0.08), 0 8px 24px rgb(15 35 64 / 0.14);
+
+	--ease-settle: cubic-bezier(0.2, 0.8, 0.2, 1);
+	--duration-quick: 120ms;
+	--duration-base: 180ms;
+	--duration-settle: 220ms;
+}
+
+/* Modo sala de situación (§5.2): mismos roles, tonos recalculados para fondo noche. */
+[data-theme="night"] {
+	--color-paper: #0b1626;
+	--color-paper-sunk: #13223a;
+	--color-paper-raised: #172a46;
+	--color-ink: #e6edf7;
+	--color-graphite: #a3b3c9;
+	--color-rule: #2a3e5c;
+	--color-control: #7d91ad;
+	--color-brand: #8db8f2;
+	--color-brand-strong: #b4d0f7;
+	--color-on-brand: #0b1626;
+	--color-highlight: #24487a;
+	--color-ok: #5bcb94;
+	--color-ok-wash: #11302a;
+	--color-caution: #e9b45a;
+	--color-caution-wash: #33290f;
+	--color-fail: #ff8a70;
+	--color-fail-wash: #3a1d19;
+	--color-on-status: #0b1626;
+	--shadow-float: 0 1px 2px rgb(0 0 0 / 0.4), 0 8px 24px rgb(0 0 0 / 0.5);
+	color-scheme: dark;
+}
+
+@layer base {
+	html {
+		color-scheme: light;
+		-webkit-text-size-adjust: 100%;
+	}
+
+	body {
+		background: var(--color-paper);
+		color: var(--color-ink);
+		font-family: var(--font-sans);
+		font-size: var(--text-base);
+		line-height: var(--text-base--line-height);
+		font-feature-settings: "kern";
+		-webkit-font-smoothing: antialiased;
+	}
+
+	h1,
+	h2,
+	h3 {
+		letter-spacing: -0.015em;
+		text-wrap: balance;
+	}
+
+	/* Toda cifra comparable usa números tabulares (§5.3). */
+	.tabular,
+	table,
+	time,
+	data {
+		font-variant-numeric: tabular-nums;
+	}
+
+	a {
+		color: var(--color-brand);
+		text-decoration: underline;
+		text-underline-offset: 0.18em;
+		text-decoration-thickness: 1px;
+	}
+
+	a:hover {
+		text-decoration-thickness: 2px;
+	}
+
+	::selection {
+		background: var(--color-highlight);
+		color: var(--color-ink);
+	}
+
+	/* Foco visible: anillo --highlight con borde --ink (§5.7 y ADR 0001). */
+	:focus-visible {
+		outline: none;
+		box-shadow:
+			0 0 0 1px var(--color-paper),
+			0 0 0 4px var(--color-highlight),
+			0 0 0 5px var(--color-ink);
+	}
+
+	@media (prefers-reduced-motion: reduce) {
+		*,
+		*::before,
+		*::after {
+			animation-duration: 1ms !important;
+			animation-iteration-count: 1 !important;
+			transition-duration: 1ms !important;
+		}
+	}
+}
+
+@layer components {
+	/* Etiqueta pequeña en mayúsculas espaciadas (§5.3). */
+	.eyebrow {
+		font-size: var(--text-2xs);
+		line-height: var(--text-2xs--line-height);
+		font-weight: 650;
+		letter-spacing: 0.08em;
+		text-transform: uppercase;
+		color: var(--color-graphite);
+	}
+
+	.hairline {
+		border-color: var(--color-rule);
+	}
+}
+
+/* La lectura "asienta" como en un instrumento (§5.4). */
+@keyframes settle {
+	0% {
+		transform: translateY(-6px);
+		opacity: 0;
+		filter: blur(2px);
+	}
+	70% {
+		transform: translateY(1px);
+		opacity: 1;
+		filter: blur(0);
+	}
+	100% {
+		transform: translateY(0);
+	}
+}
+
+@keyframes pulse-highlight {
+	0% {
+		box-shadow: 0 0 0 0 var(--color-highlight);
+	}
+	100% {
+		box-shadow: 0 0 0 10px transparent;
+	}
+}

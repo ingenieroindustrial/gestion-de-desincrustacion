@@ -1,0 +1,9 @@
+# Encabezados de seguridad para la aplicación (archivos estáticos).
+# La API agrega los suyos desde el Worker (src/worker/app.ts).
+/*
+  Content-Security-Policy: default-src 'self'; img-src 'self' data: blob:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'
+  Strict-Transport-Security: max-age=63072000; includeSubDomains
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: same-origin
+  Permissions-Policy: camera=(self), geolocation=(self), microphone=(), payment=(), usb=()
+  Cross-Origin-Opener-Policy: same-origin

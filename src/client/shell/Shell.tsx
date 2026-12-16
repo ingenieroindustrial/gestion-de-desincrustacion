@@ -1,0 +1,160 @@
+import {
+	BookOpenIcon,
+	CalendarDotsIcon,
+	ChartLineIcon,
+	ClipboardTextIcon,
+	FileTextIcon,
+	GearSixIcon,
+	HandshakeIcon,
+	ListChecksIcon,
+	PaperPlaneTiltIcon,
+	SignOutIcon,
+	StethoscopeIcon,
+	UserCircleIcon,
+	UsersThreeIcon,
+} from "@phosphor-icons/react";
+import { Link, Outlet, useNavigate } from "@tanstack/react-router";
+import type { ComponentType } from "react";
+import { type NavIcon, navFor, ROLE_LABELS, shellFor } from "../../shared/auth/roles.ts";
+import { logout, rolesOf, useSession } from "../auth/session.ts";
+import { AppBar } from "../ui/AppBar.tsx";
+import { Button } from "../ui/Button.tsx";
+
+const ICONS: Record<
+	NavIcon,
+	ComponentType<{ size?: number; weight?: "regular" | "fill"; "aria-hidden"?: boolean }>
+> = {
+	dashboard: ChartLineIcon,
+	calendar: CalendarDotsIcon,
+	orders: ClipboardTextIcon,
+	catalog: BookOpenIcon,
+	reports: FileTextIcon,
+	users: UsersThreeIcon,
+	settings: GearSixIcon,
+	requests: PaperPlaneTiltIcon,
+	shift: ListChecksIcon,
+	biomed: StethoscopeIcon,
+	handover: HandshakeIcon,
+	profile: UserCircleIcon,
+};
+
+function useSignOut() {
+	const navigate = useNavigate();
+	return async () => {
+		await logout();
+		await navigate({ to: "/ingresar" });
+	};
+}
+
+/** Escritorio: navegación lateral densa, pensada para teclado (§5.7). */
+function DeskShell() {
+	const session = useSession();
+	const roles = rolesOf(session);
+	const signOut = useSignOut();
+	const nav = navFor(roles);
+
+	return (
+		<div className="flex min-h-dvh flex-col">
+			<a
+				href="#contenido"
+				className="sr-only focus:not-sr-only focus:absolute focus:top-2 focus:left-2 focus:z-50 focus:bg-paper-raised focus:p-2"
+			>
+				Saltar al contenido
+			</a>
+			<AppBar context={roles.map((r) => ROLE_LABELS[r]).join(" · ")}>
+				<span className="hidden text-sm md:inline">{session.fullName}</span>
+				<Button variant="secondary" icon={<SignOutIcon size={16} />} onClick={signOut}>
+					Salir
+				</Button>
+			</AppBar>
+			<div className="flex flex-1">
+				<nav
+					aria-label="Principal"
+					className="hidden w-56 shrink-0 border-r border-rule bg-paper-raised md:block"
+				>
+					<ul className="sticky top-0 flex flex-col gap-px py-3">
+						{nav.map((item) => {
+							const Icon = ICONS[item.icon];
+							return (
+								<li key={item.to}>
+									<Link
+										to={item.to}
+										className="mx-2 flex min-h-10 items-center gap-3 rounded-sm px-3 text-sm text-graphite no-underline hover:bg-paper-sunk hover:text-ink"
+										activeProps={{
+											className: "bg-highlight font-semibold text-ink hover:bg-highlight",
+											"aria-current": "page",
+										}}
+									>
+										<Icon aria-hidden size={20} />
+										<span className="flex-1">{item.label}</span>
+										{item.phase > 0 && (
+											<span className="font-mono text-2xs text-graphite">F{item.phase}</span>
+										)}
+									</Link>
+								</li>
+							);
+						})}
+					</ul>
+				</nav>
+				<main id="contenido" className="min-w-0 flex-1">
+					<Outlet />
+				</main>
+			</div>
+			{/* En pantallas angostas, la navegación de escritorio pasa abajo. */}
+			<BottomNav items={nav} className="md:hidden" />
+		</div>
+	);
+}
+
+function BottomNav({ items, className }: { items: ReturnType<typeof navFor>; className?: string }) {
+	return (
+		<nav
+			aria-label="Principal"
+			className={`sticky bottom-0 z-10 border-t border-rule bg-paper-raised pb-[env(safe-area-inset-bottom)] ${className ?? ""}`}
+		>
+			<ul className="flex overflow-x-auto">
+				{items.map((item) => {
+					const Icon = ICONS[item.icon];
+					return (
+						<li key={item.to} className="min-w-20 flex-1">
+							<Link
+								to={item.to}
+								activeOptions={{ exact: item.to === "/campo" }}
+								className="flex min-h-16 flex-col items-center justify-center gap-1 px-2 text-xs font-semibold text-graphite no-underline"
+								activeProps={{ className: "text-ink bg-highlight", "aria-current": "page" }}
+							>
+								<Icon aria-hidden size={26} />
+								{item.label}
+							</Link>
+						</li>
+					);
+				})}
+			</ul>
+		</nav>
+	);
+}
+
+/**
+ * Campo: teléfono o tablet con guantes. Navegación abajo, en la zona del
+ * pulgar, con objetivos de 64 px (§5.7).
+ */
+function FieldShell() {
+	const session = useSession();
+	const nav = navFor(rolesOf(session));
+	return (
+		<div className="flex min-h-dvh flex-col">
+			<AppBar context={session.fullName} />
+			<main id="contenido" className="flex-1">
+				<Outlet />
+			</main>
+			<BottomNav items={nav} />
+		</div>
+	);
+}
+
+export function Shell() {
+	const session = useSession();
+	return shellFor(rolesOf(session)) === "field" ? <FieldShell /> : <DeskShell />;
+}
+
+export { useSignOut };

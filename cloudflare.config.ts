@@ -34,6 +34,9 @@ export default defineConfig(({ mode, isPreview }) => {
 				DB: bindings.d1({ name: `gestion-desincrustacion-${resourceSuffix}` }),
 				FILES: bindings.r2({ name: `gestion-desincrustacion-${resourceSuffix}` }),
 				APP_ENV: bindings.text(environment),
+				// Iteraciones de PBKDF2 para contraseñas nuevas. Se ajusta según el CPU
+				// medido (límite de 10 ms del plan gratuito); cada hash guarda las suyas (ADR 0015).
+				AUTH_PBKDF2_ITERATIONS: bindings.text("100000"),
 			},
 		},
 	};
