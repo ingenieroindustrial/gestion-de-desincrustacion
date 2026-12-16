@@ -1,0 +1,176 @@
+import { env } from "cloudflare:workers";
+import { beforeAll, describe, expect, it } from "vite-plus/test";
+import { addDays, dashboardPeriod } from "../../src/shared/kpi/period.ts";
+import { todayInBogota } from "../../src/worker/routes/field.ts";
+import { Client, createUser } from "./helpers.ts";
+
+const coordinator = new Client();
+const scoped = new Client();
+const operator = new Client();
+const period = dashboardPeriod(todayInBogota(), 4);
+
+async function run(sql: string, ...params: unknown[]) {
+	await env.DB.prepare(sql)
+		.bind(...params)
+		.run();
+}
+
+interface Dashboard {
+	filters: { siteId: string | null; sites: { id: string }[] };
+	indicators: {
+		key: string;
+		value: number | null;
+		previous: number | null;
+		target: number | null;
+		targetIsExample: boolean;
+		trend: (number | null)[];
+	}[];
+	pChart: { centerLine: number | null; points: { p: number | null; n: number }[] };
+	heatmap: { unit: string; cells: { p: number | null; n: number }[] }[];
+	hotspots: { checkpoint: string; fails: number; n: number; failRate: number }[];
+	hotspotMinReadings: number;
+	overdue: { total: number; buckets: Record<string, number> };
+}
+
+async function get(client: Client, query = "") {
+	const response = await client.request("GET", `/api/v1/dashboard${query}`);
+	return { status: response.status, body: (await response.json()) as Dashboard };
+}
+
+beforeAll(async () => {
+	await run("INSERT INTO sites (id, name) VALUES ('sk', 'Sede Kennedy'), ('ss', 'Sede Santa Ana')");
+	await run(
+		"INSERT INTO floors (id, site_id, name, level) VALUES ('fk', 'sk', 'Piso 2', 2), ('fs', 'ss', 'Piso 1', 1)",
+	);
+	await run(
+		"INSERT INTO units (id, floor_id, name, risk_level) VALUES ('uk', 'fk', 'UCI Adultos', 'critical'), ('us', 'fs', 'Pediatría', 'semicritical')",
+	);
+	await run(
+		"INSERT INTO asset_types (id, class, name, standard_minutes) VALUES ('at', 'equipment', 'Bomba de infusión', 30)",
+	);
+
+	// Semana actual y la primera del periodo en Kennedy; una semana del periodo anterior.
+	const current = period.weeks.at(-1) as string;
+	const first = period.weeks[0] as string;
+	const before = addDays(period.from, -7);
+	const kpi =
+		"INSERT INTO kpi_daily (date, unit_id, asset_type_id, metric_key, numerator, denominator) VALUES (?, ?, 'at', ?, ?, ?)";
+	await run(kpi, first, "uk", "atp_first_pass", 8, 10);
+	await run(kpi, current, "uk", "atp_first_pass", 9, 10);
+	await run(kpi, current, "us", "atp_first_pass", 5, 10);
+	await run(kpi, before, "uk", "atp_first_pass", 6, 10);
+	await run(kpi, current, "uk", "rework_rate", 1, 10);
+	await run(
+		"INSERT INTO kpi_targets (id, kpi_key, unit_id, target_x1000, valid_from, is_example) VALUES ('k1', 'atp_first_pass', NULL, 850, '2026-01-01', 1), ('k2', 'atp_first_pass', 'uk', 900, '2026-01-01', 0)",
+	);
+
+	// Una OD vencida hace dos días en Kennedy y una cerrada (no cuenta).
+	await run("INSERT INTO checkpoint_templates (id, name) VALUES ('t', 'Bomba')");
+	await run(
+		"INSERT INTO checkpoint_template_versions (id, template_id, version) VALUES ('tv', 't', 1)",
+	);
+	await run(
+		"INSERT INTO checkpoints (id, template_version_id, name, surface_category, sort_order) VALUES ('cp', 'tv', 'Teclado', 'high_touch', 1)",
+	);
+	await run(
+		"INSERT INTO assets (id, class, asset_type_id, unit_id, code, name, qr_token) VALUES ('a', 'equipment', 'at', 'uk', 'BI-1', 'Bomba 1', 'qr-a')",
+	);
+	const twoDaysAgo = new Date(Date.now() - 48 * 3_600_000).toISOString();
+	const order =
+		"INSERT INTO work_orders (id, code, asset_id, kind, scheduled_date, window_start, window_end, status, versions_snapshot_json) VALUES (?, ?, 'a', 'scheduled', ?, ?, ?, ?, '{}')";
+	await run(order, "w1", "DES-1", period.from, twoDaysAgo, twoDaysAgo, "assigned");
+	await run(order, "w2", "DES-2", period.from, twoDaysAgo, twoDaysAgo, "closed");
+
+	// Dos lecturas, una no conforme; con n mínimo 2 configurado el punto aparece.
+	await run(
+		"INSERT INTO threshold_sets (id, luminometer_model, surface_category, pass_max, version, effective_from) VALUES ('th', 'M', 'high_touch', 250, 1, '2026-01-01')",
+	);
+	await run("INSERT INTO luminometers (id, brand, model, serial) VALUES ('l', 'N', 'M', 'S1')");
+	await run(
+		"INSERT INTO swab_lots (id, brand, lot, expires_at) VALUES ('s', 'N', 'L1', '2099-01-01')",
+	);
+	const operatorId = await createUser({
+		username: "operario.t",
+		password: "Operario-Clave-1",
+		roles: ["operator"],
+	});
+	const now = new Date().toISOString();
+	for (const [id, band, rlu] of [
+		["r1", "fail", 900],
+		["r2", "pass", 40],
+	]) {
+		await run(
+			"INSERT INTO atp_readings (id, work_order_id, attempt, checkpoint_id, rlu, band, threshold_set_id, luminometer_id, swab_lot_id, measured_by, measured_at, captured_at, received_at) VALUES (?, 'w2', 1, 'cp', ?, ?, 'th', 'l', 's', ?, ?, ?, ?)",
+			id,
+			rlu,
+			band,
+			operatorId,
+			now,
+			now,
+			now,
+		);
+	}
+	await run(
+		"INSERT INTO settings (key, value_json, version, changed_at) VALUES ('kpi.hotspot_min_readings', '{\"value\":2}', 1, ?)",
+		now,
+	);
+
+	await createUser({ username: "coordina", password: "Coordina-Clave-1", roles: ["coordinator"] });
+	const scopedId = await createUser({
+		username: "calidad.ss",
+		password: "Calidad-Clave-1",
+		roles: [],
+	});
+	await run(
+		"INSERT INTO user_roles (id, user_id, role_id, scope_site_id) VALUES ('ur-q', ?, 'role-quality', 'ss')",
+		scopedId,
+	);
+	await coordinator.login("coordina", "Coordina-Clave-1");
+	await scoped.login("calidad.ss", "Calidad-Clave-1");
+	await operator.login("operario.t", "Operario-Clave-1");
+});
+
+describe("tablero", () => {
+	it("calcula indicadores, periodo anterior, tendencia y gráfico de control", async () => {
+		const { status, body } = await get(coordinator, "?weeks=4");
+		expect(status).toBe(200);
+		const firstPass = body.indicators.find((i) => i.key === "atp_first_pass");
+		expect(firstPass).toMatchObject({
+			value: 22 / 30,
+			previous: 0.6,
+			target: 0.85,
+			targetIsExample: true,
+		});
+		expect(firstPass?.trend).toEqual([0.8, null, null, 14 / 20]);
+		expect(body.indicators.find((i) => i.key === "timeliness")?.value).toBeNull();
+		expect(body.pChart.centerLine).toBeCloseTo(22 / 30);
+		expect(body.pChart.points.map((p) => p.n)).toEqual([10, 0, 0, 20]);
+		expect(body.heatmap.map((r) => r.unit)).toEqual(["Pediatría", "UCI Adultos"]);
+		expect(body.overdue).toEqual({ total: 1, buckets: { "0-24h": 0, "1-3d": 1, ">3d": 0 } });
+		expect(body.hotspotMinReadings).toBe(2);
+		expect(body.hotspots).toEqual([
+			expect.objectContaining({ checkpoint: "Teclado", fails: 1, n: 2, failRate: 0.5 }),
+		]);
+	});
+
+	it("filtra por servicio y usa la meta propia del servicio", async () => {
+		const { body } = await get(coordinator, "?weeks=4&unitId=uk");
+		const firstPass = body.indicators.find((i) => i.key === "atp_first_pass");
+		expect(firstPass).toMatchObject({ value: 17 / 20, target: 0.9, targetIsExample: false });
+		expect(body.heatmap.map((r) => r.unit)).toEqual(["UCI Adultos"]);
+	});
+
+	it("limita a su sede a quien tiene un rol con alcance", async () => {
+		const { body } = await get(scoped, "?weeks=4");
+		expect(body.filters.siteId).toBe("ss");
+		expect(body.filters.sites.map((s) => s.id)).toEqual(["ss"]);
+		expect(body.indicators.find((i) => i.key === "atp_first_pass")?.value).toBe(0.5);
+		expect(body.overdue.total).toBe(0);
+		expect((await get(scoped, "?siteId=sk")).status).toBe(403);
+	});
+
+	it("rechaza periodos no previstos y roles sin tablero", async () => {
+		expect((await get(coordinator, "?weeks=5")).status).toBe(422);
+		expect((await get(operator)).status).toBe(403);
+	});
+});
