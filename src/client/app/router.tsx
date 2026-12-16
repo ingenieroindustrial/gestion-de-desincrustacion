@@ -15,6 +15,8 @@ import { AdminUsersPage } from "../routes/admin/AdminUsersPage.tsx";
 import { PhasePending } from "../routes/common/PhasePending.tsx";
 import { ProfilePage } from "../routes/common/ProfilePage.tsx";
 import { DesignPage } from "../routes/design/DesignPage.tsx";
+import { OrderPage } from "../routes/field/OrderPage.tsx";
+import { ShiftPage } from "../routes/field/ShiftPage.tsx";
 import { Shell } from "../shell/Shell.tsx";
 
 const rootRoute = createRootRoute({
@@ -82,9 +84,20 @@ const usersRoute = createRoute({
 	component: AdminUsersPage,
 });
 
+/** Prototipo de campo (Fase 0): Mi turno y registro de luminometría. */
+const shiftRoute = createRoute({
+	getParentRoute: () => appRoute,
+	path: "/campo",
+	component: ShiftPage,
+});
+const fieldOrderRoute = createRoute({
+	getParentRoute: () => appRoute,
+	path: "/campo/orden/$id",
+	component: OrderPage,
+});
+
 const DESCRIPTIONS: Record<string, string> = {
 	"/tablero": "Indicadores de cumplimiento, oportunidad y conformidad ATP con su tendencia.",
-	"/campo": "Las órdenes asignadas a su turno, con escaneo QR, checklist y registro de lecturas.",
 	"/programacion":
 		"Programación manual y planes masivos con previsualización, calendario y línea de tiempo por cuadrilla.",
 	"/ordenes": "Listado y seguimiento de todas las órdenes de desincrustación.",
@@ -97,9 +110,9 @@ const DESCRIPTIONS: Record<string, string> = {
 	"/campo/entregas": "Revisión de la entrega del servicio y firma del receptor.",
 };
 
-/** Secciones planeadas. El tablero y Mi turno se reemplazan por los prototipos (PR 9 y 10). */
+/** Secciones planeadas. El tablero se reemplaza por su prototipo en el PR 10. */
 const pendingRoutes = [...DESK_NAV, ...FIELD_NAV]
-	.filter((item) => item.to !== "/admin/usuarios" && item.to !== "/perfil")
+	.filter((item) => !["/admin/usuarios", "/perfil", "/campo"].includes(item.to))
 	.map((item) =>
 		createRoute({
 			getParentRoute: () => appRoute,
@@ -123,6 +136,8 @@ export const router = createRouter({
 			changePasswordRoute,
 			profileRoute,
 			usersRoute,
+			shiftRoute,
+			fieldOrderRoute,
 			...pendingRoutes,
 		]),
 	]),

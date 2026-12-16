@@ -8,6 +8,7 @@ import type { AppEnv } from "./env.ts";
 import { ApiError, onError, problemResponse } from "./http/problem.ts";
 import { adminUserRoutes } from "./routes/admin-users.ts";
 import { authRoutes } from "./routes/auth.ts";
+import { fieldRoutes } from "./routes/field.ts";
 
 export const API_VERSION = "v1";
 
@@ -57,6 +58,7 @@ export function createApp() {
 	);
 	app.route(`/api/${API_VERSION}/auth`, authRoutes);
 	app.route(`/api/${API_VERSION}/admin/users`, adminUserRoutes);
+	app.route(`/api/${API_VERSION}/field`, fieldRoutes);
 
 	app.onError(onError);
 	app.notFound((c) =>
