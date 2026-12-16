@@ -7,6 +7,7 @@ import { TERMINAL_STATUSES } from "./states.ts";
  */
 export type WorkOrderEvent =
 	| { type: "assign" }
+	| { type: "reassign" }
 	| { type: "cancel"; reason: string }
 	| { type: "start"; scannedAssetMatches: boolean }
 	| { type: "report_issue"; reasonCode: string }
@@ -79,8 +80,13 @@ export function transition(
 		case "assign":
 			return from === "scheduled" ? to("assigned") : invalid(from, event);
 
+		case "reassign":
+			// Cambia cuadrilla u operario sin salir de ASIGNADA (ADR 0021).
+			return from === "assigned" ? to("assigned") : invalid(from, event);
+
 		case "cancel":
-			if (from !== "scheduled") return invalid(from, event);
+			// Desde PROGRAMADA (§3) y desde ASIGNADA (ADR 0021), siempre con motivo.
+			if (from !== "scheduled" && from !== "assigned") return invalid(from, event);
 			return isBlank(event.reason)
 				? fail("reason_required", "Indique el motivo de la cancelación.")
 				: to("cancelled");
@@ -154,7 +160,7 @@ function invalid(from: WorkOrderStatus, event: WorkOrderEvent): TransitionResult
 /** Lista de eventos permitidos desde un estado (útil para mostrar acciones). */
 export const ALLOWED_EVENTS: Record<WorkOrderStatus, ReadonlyArray<WorkOrderEvent["type"]>> = {
 	scheduled: ["assign", "cancel"],
-	assigned: ["start", "report_issue"],
+	assigned: ["start", "report_issue", "reassign", "cancel"],
 	in_progress: ["finish_cleaning"],
 	pending_atp: ["record_atp_result"],
 	rework: ["finish_rework"],
