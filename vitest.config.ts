@@ -4,6 +4,12 @@ import { defineConfig } from "vite-plus";
 
 export default defineConfig({
 	test: {
+		coverage: {
+			provider: "v8",
+			include: ["src/shared/**/*.ts"],
+			exclude: ["src/shared/index.ts"],
+			thresholds: { lines: 90, functions: 90, branches: 90, statements: 90 },
+		},
 		projects: [
 			{
 				// API y lógica del Worker, en el runtime real de Workers.

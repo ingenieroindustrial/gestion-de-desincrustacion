@@ -29,6 +29,8 @@ jobs:
         run: npm run format:check
       - name: Pruebas
         run: npm test
+      - name: Cobertura del dominio (src/shared ≥ 90 %)
+        run: npm run test:coverage
       - name: Build
         run: npm run build
 
