@@ -64,6 +64,11 @@ jobs:
           cache: npm
       - run: npm ci
         if: steps.secrets.outputs.ready == 'true'
+      # Solo migraciones: la semilla de preview se carga una sola vez, no en cada push,
+      # para no gastar las 100 000 escrituras diarias del plan gratuito en cada push (ADR 0014).
+      - name: Migrar D1 de preview
+        if: steps.secrets.outputs.ready == 'true'
+        run: scripts/ci-d1-migrate.sh preview
       - name: Desplegar preview
         id: deploy
         if: steps.secrets.outputs.ready == 'true'
