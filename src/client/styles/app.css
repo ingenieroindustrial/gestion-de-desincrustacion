@@ -249,3 +249,30 @@
 		box-shadow: 0 0 0 10px transparent;
 	}
 }
+
+/* Hojas de etiquetas QR: A4 real en pantalla y en papel (§4.1). */
+.label-sheet {
+	width: 210mm;
+	height: 297mm;
+	padding: 10mm;
+	box-sizing: border-box;
+}
+
+@media print {
+	@page {
+		size: A4;
+		margin: 0;
+	}
+	body:has(.label-print-root) > :not(.label-print-root) {
+		display: none !important;
+	}
+	body:has(.label-print-root) {
+		background: #fff;
+	}
+	.label-print-root .label-sheet {
+		break-after: page;
+	}
+	.label-print-root .label-sheet:last-child {
+		break-after: auto;
+	}
+}

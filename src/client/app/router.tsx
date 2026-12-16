@@ -21,6 +21,8 @@ import {
 	TypesSection,
 } from "../routes/catalog/CatalogSections.tsx";
 import { ImportPage } from "../routes/catalog/import/ImportPage.tsx";
+import { AssetQrPage } from "../routes/catalog/labels/AssetQrPage.tsx";
+import { LabelsPage } from "../routes/catalog/labels/LabelsPage.tsx";
 import { ProtocolsSection, TemplatesSection } from "../routes/catalog/VersionedEditors.tsx";
 import { PhasePending } from "../routes/common/PhasePending.tsx";
 import { ProfilePage } from "../routes/common/ProfilePage.tsx";
@@ -151,6 +153,20 @@ const catalogImportRoute = createRoute({
 	component: () => <ImportPage roles={useCatalogRoles()} />,
 });
 
+const catalogLabelsRoute = createRoute({
+	getParentRoute: () => catalogRoute,
+	path: "etiquetas",
+	component: LabelsPage,
+});
+const assetQrRoute = createRoute({
+	getParentRoute: () => appRoute,
+	path: "/a/$token",
+	component: function AssetQr() {
+		const { token } = assetQrRoute.useParams();
+		return <AssetQrPage token={token} roles={useCatalogRoles()} />;
+	},
+});
+
 const DESCRIPTIONS: Record<string, string> = {
 	"/programacion":
 		"Programación manual y planes masivos con previsualización, calendario y línea de tiempo por cuadrilla.",
@@ -195,7 +211,13 @@ export const router = createRouter({
 			dashboardRoute,
 			shiftRoute,
 			fieldOrderRoute,
-			catalogRoute.addChildren([catalogIndexRoute, ...catalogSections, catalogImportRoute]),
+			catalogRoute.addChildren([
+				catalogIndexRoute,
+				...catalogSections,
+				catalogImportRoute,
+				catalogLabelsRoute,
+			]),
+			assetQrRoute,
 			...pendingRoutes,
 		]),
 	]),

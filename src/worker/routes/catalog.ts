@@ -390,6 +390,7 @@ const assets = resource({
 		unitId: "t.unit_id = ?",
 		class: "t.class = ?",
 		roomId: "t.room_id = ?",
+		qrToken: "t.qr_token = ?",
 	},
 	check: async (db, body, current) => {
 		const type = await mustExist(
