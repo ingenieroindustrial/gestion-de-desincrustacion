@@ -66,3 +66,28 @@ export function formatTime(value: Date | string): string {
 export function formatDateTime(value: Date | string): string {
 	return `${formatDate(value)} ${formatTime(value)}`;
 }
+
+/** Fecha de calendario `AAAA-MM-DD` → `dd/mm/aaaa`, sin pasar por zonas horarias. */
+export function formatIsoDay(date: string): string {
+	return `${date.slice(8, 10)}/${date.slice(5, 7)}/${date.slice(0, 4)}`;
+}
+
+const MONTHS = [
+	"enero",
+	"febrero",
+	"marzo",
+	"abril",
+	"mayo",
+	"junio",
+	"julio",
+	"agosto",
+	"septiembre",
+	"octubre",
+	"noviembre",
+	"diciembre",
+];
+
+/** Mes `AAAA-MM` → `enero de 2027`. */
+export function formatMonth(month: string): string {
+	return `${MONTHS[Number(month.slice(5, 7)) - 1] ?? ""} de ${month.slice(0, 4)}`;
+}

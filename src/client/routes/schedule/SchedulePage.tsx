@@ -1,4 +1,5 @@
 import {
+	CalendarPlusIcon,
 	CaretDownIcon,
 	CaretUpIcon,
 	FloppyDiskIcon,
@@ -8,6 +9,7 @@ import {
 	WarningIcon,
 } from "@phosphor-icons/react";
 import { useMutation } from "@tanstack/react-query";
+import { Link } from "@tanstack/react-router";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { type ReactNode, useEffect, useId, useMemo, useRef, useState } from "react";
 import type { Role } from "../../../shared/auth/roles.ts";
@@ -22,7 +24,7 @@ import {
 } from "../../../shared/work-order/states.ts";
 import { queryClient } from "../../auth/session.ts";
 import { api, ApiProblem } from "../../lib/api.ts";
-import { Button } from "../../ui/Button.tsx";
+import { Button, buttonClasses } from "../../ui/Button.tsx";
 import { cx } from "../../ui/cx.ts";
 import { Field } from "../../ui/Field.tsx";
 import { EmptyState, Message } from "../../ui/Message.tsx";
@@ -83,10 +85,19 @@ export function SchedulePage({
 				eyebrow="Órdenes de desincrustación"
 				actions={
 					canWrite && (
-						<Button onClick={() => setCreating(true)}>
-							<PlusIcon aria-hidden="true" size={18} />
-							Nueva orden
-						</Button>
+						<>
+							<Link to="/programacion/lotes" className={buttonClasses("quiet")}>
+								Lotes
+							</Link>
+							<Link to="/programacion/planes/nuevo" className={buttonClasses("secondary")}>
+								<CalendarPlusIcon aria-hidden="true" size={18} />
+								Plan masivo
+							</Link>
+							<Button onClick={() => setCreating(true)}>
+								<PlusIcon aria-hidden="true" size={18} />
+								Nueva orden
+							</Button>
+						</>
 					)
 				}
 			>

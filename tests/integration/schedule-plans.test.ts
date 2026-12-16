@@ -53,18 +53,6 @@ const planBody = {
 	endsOn: "2027-02-28",
 };
 
-async function confirm(planId: string, expectedOrders: number) {
-	const batch = await json(
-		await coord.request("POST", "/api/v1/schedule-batches", { planId, expectedOrders }),
-	);
-	const months = (batch.summary as { months: string[] }).months;
-	for (const month of months) {
-		const r = await coord.request("POST", `/api/v1/schedule-batches/${batch.id}/chunks`, { month });
-		expect(r.status).toBe(200);
-	}
-	return batch.id as string;
-}
-
 describe("planes masivos", () => {
 	let planId: string;
 	let batchId: string;
@@ -202,7 +190,9 @@ describe("planes masivos", () => {
 		const plan = await json(
 			await coord.request("POST", "/api/v1/schedule-plans", { ...planBody, name: "Repetido" }),
 		);
-		const ctx = await json(await coord.request("GET", `/api/v1/schedule-plans/${plan.id}/context`));
+		const ctx = await json(
+			await coord.request("GET", `/api/v1/schedule-plans/${String(plan.id)}/context`),
+		);
 		const again = buildPlan(ctx.plan as PlanRules, ctx.context as PlanContext);
 		expect(again.conflicts.filter((c) => c.kind === "already_scheduled")).toHaveLength(
 			preview.orders.length,
@@ -276,9 +266,11 @@ describe("planes masivos", () => {
 				expectedOrders: 20,
 			}),
 		);
-		await coord.request("POST", `/api/v1/schedule-batches/${b.id}/chunks`, { month: "2027-03" });
+		await coord.request("POST", `/api/v1/schedule-batches/${String(b.id)}/chunks`, {
+			month: "2027-03",
+		});
 		const discarded = await json(
-			await coord.request("POST", `/api/v1/schedule-batches/${b.id}/discard`),
+			await coord.request("POST", `/api/v1/schedule-batches/${String(b.id)}/discard`),
 		);
 		expect(discarded.status).toBe("discarded");
 		const row = await env.DB.prepare(
@@ -288,7 +280,7 @@ describe("planes masivos", () => {
 			.first<{ n: number; hidden: number }>();
 		expect(row?.n).toBeGreaterThan(0);
 		expect(row?.hidden).toBe(row?.n);
-		const late = await coord.request("POST", `/api/v1/schedule-batches/${b.id}/chunks`, {
+		const late = await coord.request("POST", `/api/v1/schedule-batches/${String(b.id)}/chunks`, {
 			month: "2027-03",
 		});
 		expect(late.status).toBe(409);
@@ -310,7 +302,7 @@ describe("planes masivos", () => {
 			}),
 		);
 		const undo = await json(
-			await coord.request("POST", `/api/v1/schedule-batches/${moved.batchId}/undo`),
+			await coord.request("POST", `/api/v1/schedule-batches/${String(moved.batchId)}/undo`),
 		);
 		expect(undo).toMatchObject({ restored: 1, kept: [] });
 		const row = await env.DB.prepare("SELECT scheduled_date AS d FROM work_orders WHERE id = ?")
@@ -330,7 +322,7 @@ describe("planes masivos", () => {
 		expect(item).toMatchObject({ source: "bulk_edit", undoable: false });
 		expect(item?.summary).not.toHaveProperty("previous");
 		const r = await json(
-			await coord.request("POST", `/api/v1/schedule-batches/${cancelled.batchId}/undo`),
+			await coord.request("POST", `/api/v1/schedule-batches/${String(cancelled.batchId)}/undo`),
 		);
 		expect(r.code).toBe("batch_not_undoable");
 	});
