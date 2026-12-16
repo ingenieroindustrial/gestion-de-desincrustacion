@@ -24,7 +24,7 @@ verificación biomédica (equipos **y habitaciones**, ADR 0005) → entrega con 
 Un Worker de Cloudflare con Static Assets (SPA + API). CLI `cf` 1.0 con `cloudflare.config.ts`, sin Wrangler salvo una excepción documentada en un ADR.
 React + TypeScript `strict` + Vite + `@cloudflare/vite-plugin` · TanStack Router/Query/Table · React Hook Form + Zod · Tailwind v4 con tokens propios ·
 React Aria Components · visx/D3 · dnd-kit · Hono + `@hono/zod-openapi` · D1 + Drizzle · R2 privado · Queues · Cron Triggers · Browser Run (PDF) ·
-Cloudflare Access (ADR 0002) · PWA + Dexie · Vitest + `@cloudflare/vitest-pool-workers`, Testing Library, Playwright, axe.
+Better Auth sobre D1 + TOTP (ADR 0002) · PWA + Dexie · Vitest + `@cloudflare/vitest-pool-workers`, Testing Library, Playwright, axe.
 
 ## Comandos
 > Se crean en la Fase 0. Actualiza esta sección cuando cambien.
@@ -91,7 +91,7 @@ REPROCESO `rework` · ESCALADA `escalated` · PENDIENTE_VERIFICACION_BIOMEDICA `
 PENDIENTE_ENTREGA `pending_handover` · CERRADA `closed` · NO_EJECUTADA `not_executed` · CANCELADA `cancelled`. VENCIDA (`overdue`) es una marca derivada, no un estado.
 
 ## Decisiones vigentes (resumen)
-0001 nombre y paleta azul · 0002 Access (PIN por correo, luego Entra ID) · 0003 bandas de ejemplo, sin luminómetro definido ·
+0001 nombre y paleta azul · 0002 autenticación propia con Better Auth, sin Zero Trust por ahora · 0003 bandas de ejemplo, sin luminómetro definido ·
 0004 mide el operario, segregación apagada · 0005 biomédico también en habitaciones · 0006 receptor mixto · 0007 correo apagado hasta confirmar dominio y plan ·
-0008 volumen 1.500 OD/mes · 0009 frecuencias de ejemplo · 0010 plantilla estándar de programación · 0011 máximo 2 reprocesos ·
+0008 dos sedes (Kennedy y Santa Ana), 1.500 OD/mes · 0009 frecuencias de ejemplo · 0010 plantilla estándar de programación · 0011 máximo 2 reprocesos ·
 0012 retención indefinida · 0013 commit inicial y Playwright MCP.
