@@ -29,7 +29,9 @@ jobs:
       - run: npm run typecheck
       - run: npm run lint
       - run: npm test
-      # Las migraciones de D1 se agregan aquí en el PR 5, antes del despliegue.
+      - name: Preparar D1 y R2 de staging
+        if: env.CLOUDFLARE_API_TOKEN != ''
+        run: scripts/ci-d1-migrate.sh staging
       - name: Desplegar
         if: env.CLOUDFLARE_API_TOKEN != ''
         run: npx cf deploy --mode staging --message "staging ${GITHUB_SHA::7}"

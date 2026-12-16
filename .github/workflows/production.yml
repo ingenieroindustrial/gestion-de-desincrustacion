@@ -31,6 +31,7 @@ jobs:
       - run: npm ci
       - run: npm run typecheck
       - run: npm test
-      # Las migraciones de D1 se agregan aquí en el PR 5, antes del despliegue.
+      - name: Preparar D1 y R2 de producción
+        run: scripts/ci-d1-migrate.sh production
       - name: Desplegar
         run: npx cf deploy --mode production --tag "${{ github.event.release.tag_name }}" --message "release ${{ github.event.release.tag_name }}"

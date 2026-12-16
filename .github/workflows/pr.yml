@@ -64,10 +64,16 @@ jobs:
           cache: npm
       - run: npm ci
         if: steps.secrets.outputs.ready == 'true'
+      # Solo migraciones: la semilla de preview se carga una sola vez, no en cada push,
+      # para no gastar las 100 000 escrituras diarias del plan gratuito en cada push (ADR 0014).
+      - name: Preparar D1 y R2 de preview
+        if: steps.secrets.outputs.ready == 'true'
+        run: scripts/ci-d1-migrate.sh preview
       - name: Desplegar preview
         id: deploy
         if: steps.secrets.outputs.ready == 'true'
         run: |
+          set -o pipefail
           npx cf previews deploy --preview-name "pr-${{ github.event.pull_request.number }}" | tee preview.log
           url=$(grep -oE 'https://[^"[:space:]]+\.workers\.dev[^"[:space:]]*' preview.log | head -1)
           echo "url=$url" >> "$GITHUB_OUTPUT"
