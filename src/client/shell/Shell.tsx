@@ -61,7 +61,7 @@ function DeskShell() {
 			>
 				Saltar al contenido
 			</a>
-			<AppBar context={roles.map((r) => ROLE_LABELS[r]).join(" · ")}>
+			<AppBar glass context={roles.map((r) => ROLE_LABELS[r]).join(" · ")}>
 				<span className="hidden text-sm md:inline">{session.fullName}</span>
 				<Button variant="secondary" icon={<SignOutIcon size={16} />} onClick={signOut}>
 					Salir
@@ -72,7 +72,7 @@ function DeskShell() {
 					aria-label="Principal"
 					className="hidden w-56 shrink-0 border-r border-rule bg-paper-raised md:block"
 				>
-					<ul className="sticky top-0 flex flex-col gap-px py-3">
+					<ul className="sticky top-16 flex flex-col gap-px py-3">
 						{nav.map((item) => {
 							const Icon = ICONS[item.icon];
 							return (

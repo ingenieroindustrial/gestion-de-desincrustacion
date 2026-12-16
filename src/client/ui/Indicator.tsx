@@ -41,7 +41,7 @@ export function Indicator({
 	const series = trend.filter((v): v is number => v !== null);
 
 	return (
-		<section className="flex flex-col gap-2 border-t border-ink pt-3" aria-label={label}>
+		<section className="surface flex flex-col gap-2 p-4" aria-label={label}>
 			<h3 className="eyebrow">{label}</h3>
 			<div className="flex items-baseline justify-between gap-3">
 				<data

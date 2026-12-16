@@ -182,7 +182,7 @@ function CreateUserForm({ onCreated }: { onCreated: (credential: Credential) => 
 		<form
 			onSubmit={submit}
 			noValidate
-			className="flex flex-col gap-4 border border-rule bg-paper-raised p-5"
+			className="surface flex flex-col gap-4 p-5"
 			aria-labelledby="nuevo-usuario"
 		>
 			<h2 id="nuevo-usuario" className="text-lg font-semibold">
@@ -277,7 +277,7 @@ function ResetPasswordPanel({
 	const problem = save.error instanceof ApiProblem ? save.error : null;
 	return (
 		<form
-			className="flex flex-col gap-4 border border-rule bg-paper-raised p-5"
+			className="surface flex flex-col gap-4 p-5"
 			aria-labelledby="asignar-contrasena"
 			noValidate
 			onSubmit={(e) => {

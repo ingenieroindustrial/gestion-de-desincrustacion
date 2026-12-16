@@ -308,14 +308,20 @@ function CaptureStep({
 	return (
 		<div className="flex w-full flex-col gap-4 p-4 md:mx-auto md:max-w-xl md:pt-8">
 			<div className="flex items-center justify-between gap-3">
-				<p className="font-mono text-sm font-semibold text-graphite" aria-live="polite">
+				<p
+					className="shrink-0 font-mono text-sm font-semibold whitespace-nowrap text-graphite"
+					aria-live="polite"
+				>
 					Punto {index + 1} de {points.length}
 				</p>
-				<div className="flex gap-1" aria-hidden="true">
+				<div className="flex min-w-0 gap-1" aria-hidden="true">
 					{points.map((p, i) => (
 						<span
 							key={p.id}
-							className={cx("h-1.5 w-5 rounded-xs", i < captured.length ? "bg-brand" : "bg-rule")}
+							className={cx(
+								"h-1.5 w-5 min-w-1 shrink rounded-xs",
+								i < captured.length ? "bg-brand" : "bg-rule",
+							)}
 						/>
 					))}
 				</div>
