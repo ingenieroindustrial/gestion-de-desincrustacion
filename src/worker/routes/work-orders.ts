@@ -122,7 +122,7 @@ function applyTransition(status: WorkOrderStatus, event: WorkOrderEvent, reworkC
 }
 
 /** Reserva `count` códigos consecutivos del año con un solo UPSERT atómico. */
-async function nextCodes(db: D1, year: number, count: number): Promise<string[]> {
+export async function nextCodes(db: D1, year: number, count: number): Promise<string[]> {
 	const row = await db
 		.prepare(
 			`INSERT INTO sequences (name, value) VALUES (?, ?)
