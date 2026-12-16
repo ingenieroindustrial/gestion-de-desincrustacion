@@ -40,8 +40,10 @@ const CreateUserBody = z.object({
 	jobTitle: z.string().trim().max(120).optional(),
 	email: z.email("Correo no válido.").optional(),
 	roles: RolesInput,
-	/** Si se omite, se genera una contraseña temporal. */
+	/** La escribe o genera el Administrador; si se omite, la genera el servidor. */
 	password: z.string().max(128).optional(),
+	/** Si se omite, se usa `auth.force_password_change`. */
+	mustChangePassword: z.boolean().optional(),
 });
 
 const UpdateUserBody = z
@@ -51,10 +53,14 @@ const UpdateUserBody = z
 		jobTitle: z.string().trim().max(120).nullable(),
 		email: z.email("Correo no válido.").nullable(),
 		active: z.boolean(),
+		mustChangePassword: z.boolean(),
 	})
 	.partial();
 
-const ResetPasswordBody = z.object({ password: z.string().max(128).optional() });
+const ResetPasswordBody = z.object({
+	password: z.string().max(128).optional(),
+	mustChangePassword: z.boolean().optional(),
+});
 
 const publicUser = {
 	id: users.id,
@@ -156,7 +162,7 @@ export const adminUserRoutes = new Hono<AppEnv>()
 			jobTitle: body.jobTitle ?? null,
 			email: body.email ?? null,
 			passwordHash: await hashSecret(password, configuredIterations(c.env)),
-			mustChangePassword: config["auth.force_password_change"],
+			mustChangePassword: body.mustChangePassword ?? config["auth.force_password_change"],
 			createdBy: c.get("user").id,
 		});
 		await replaceRoles(db, id, body.roles);
@@ -164,13 +170,20 @@ export const adminUserRoutes = new Hono<AppEnv>()
 			action: "user.created",
 			entity: "user",
 			entityId: id,
-			diff: { username, fullName: body.fullName, roles: body.roles },
+			// Nunca la contraseña: solo si la generó el sistema y si se pidió cambiarla.
+			diff: {
+				username,
+				fullName: body.fullName,
+				roles: body.roles,
+				passwordGenerated: body.password === undefined,
+				mustChangePassword: body.mustChangePassword ?? config["auth.force_password_change"],
+			},
 		});
 		return c.json(
 			{
 				user: { ...(await findUser(db, id)), roles: await loadRoles(db, id) },
-				// Se muestra una sola vez; no se guarda en texto plano.
-				temporaryPassword: body.password === undefined ? password : undefined,
+				// El Administrador la ve solo en esta respuesta: se guarda como hash, no se puede consultar después (ADR 0016).
+				password,
 			},
 			201,
 		);
@@ -232,15 +245,21 @@ export const adminUserRoutes = new Hono<AppEnv>()
 			.update(users)
 			.set({
 				passwordHash: await hashSecret(password, configuredIterations(c.env)),
-				mustChangePassword: config["auth.force_password_change"],
+				mustChangePassword: body.mustChangePassword ?? config["auth.force_password_change"],
 				passwordChangedAt: new Date().toISOString(),
 				failedLogins: 0,
 				lockedUntil: null,
 			})
 			.where(eq(users.id, id));
 		await revokeSessions(db, id);
-		await audit(c, { action: "user.password_reset", entity: "user", entityId: id });
-		return c.json({ temporaryPassword: body.password === undefined ? password : undefined });
+		const mustChangePassword = body.mustChangePassword ?? config["auth.force_password_change"];
+		await audit(c, {
+			action: "user.password_reset",
+			entity: "user",
+			entityId: id,
+			diff: { passwordGenerated: body.password === undefined, mustChangePassword },
+		});
+		return c.json({ password, mustChangePassword });
 	})
 	.post("/:id/unlock", async (c) => {
 		const db = c.get("db");
