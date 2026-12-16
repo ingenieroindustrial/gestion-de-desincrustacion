@@ -325,14 +325,18 @@ describe("plantillas y protocolos versionados", () => {
 				steps: [{ id: "a", text: "Retirar residuos", kind: "check", required: true }],
 			}),
 		);
-		const bad = await quality.request("POST", `/api/v1/catalog/protocols/${p.id}/versions`, {
-			steps: [
-				{ id: "a", text: "Retirar residuos", kind: "check", required: true, reasonWhenNo: true },
-			],
-		});
+		const bad = await quality.request(
+			"POST",
+			`/api/v1/catalog/protocols/${String(p.id)}/versions`,
+			{
+				steps: [
+					{ id: "a", text: "Retirar residuos", kind: "check", required: true, reasonWhenNo: true },
+				],
+			},
+		);
 		expect(bad.status).toBe(422);
 		const v2 = await json(
-			await quality.request("POST", `/api/v1/catalog/protocols/${p.id}/versions`, {
+			await quality.request("POST", `/api/v1/catalog/protocols/${String(p.id)}/versions`, {
 				steps: [
 					{ id: "a", text: "Retirar residuos", kind: "check", required: true },
 					{
