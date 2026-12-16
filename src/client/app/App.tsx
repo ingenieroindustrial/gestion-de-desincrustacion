@@ -1,12 +1,20 @@
+import { Link } from "@tanstack/react-router";
+import { AppBar } from "../ui/AppBar.tsx";
+
 /**
- * Marco provisional. El enrutador, los layouts por rol y el sistema de diseño
- * llegan en los PR 7 y 8 de la Fase 0.
+ * Inicio provisional. El ingreso y los layouts por rol llegan en el PR 8.
  */
 export function App() {
 	return (
-		<main>
-			<h1>Gestión de Desincrustación</h1>
-			<p>Medical · Fase 0 en construcción.</p>
-		</main>
+		<div className="min-h-dvh">
+			<AppBar context="Medical · Fase 0" />
+			<main className="mx-auto flex max-w-3xl flex-col gap-4 px-4 py-10 md:px-6">
+				<h1 className="text-2xl font-semibold">Gestión de Desincrustación</h1>
+				<p className="text-graphite">
+					La aplicación está en construcción (Fase 0). El sistema de diseño se puede revisar en{" "}
+					<Link to="/design">/design</Link>.
+				</p>
+			</main>
+		</div>
 	);
 }
