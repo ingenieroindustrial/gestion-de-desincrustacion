@@ -11,3 +11,4 @@ export * from "./schemas/reading.ts";
 export * from "./schemas/common.ts";
 export * from "./schemas/catalog.ts";
 export * from "./schemas/scheduling.ts";
+export * from "./schemas/work-orders.ts";
