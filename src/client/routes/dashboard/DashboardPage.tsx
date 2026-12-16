@@ -137,7 +137,7 @@ function Panel({
 }) {
 	return (
 		<section
-			className={cx("flex min-w-0 flex-col gap-3 border-t border-ink pt-3", className)}
+			className={cx("surface flex min-w-0 flex-col gap-3 p-4 md:p-5", className)}
 			aria-label={title}
 		>
 			<div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
@@ -157,10 +157,7 @@ function Overdue({ data }: { data: DashboardData["overdue"] }) {
 	];
 	const max = Math.max(1, ...Object.values(data.buckets));
 	return (
-		<section
-			className="flex flex-col gap-2 border-t border-ink pt-3"
-			aria-label="Vencidas abiertas"
-		>
+		<section className="surface flex flex-col gap-2 p-4" aria-label="Vencidas abiertas">
 			<h3 className="eyebrow">Vencidas abiertas</h3>
 			<data value={data.total} className="font-mono text-2xl font-semibold tabular xl:text-3xl">
 				{formatInteger(data.total)}
@@ -230,7 +227,7 @@ function Heatmap({ data, weeks }: { data: DashboardData["heatmap"]; weeks: strin
 					<tr>
 						<th
 							scope="col"
-							className="sticky left-0 bg-paper pr-3 text-left font-semibold text-graphite"
+							className="sticky left-0 bg-paper-raised pr-3 text-left font-semibold text-graphite"
 						>
 							Servicio
 						</th>
@@ -246,7 +243,7 @@ function Heatmap({ data, weeks }: { data: DashboardData["heatmap"]; weeks: strin
 						<tr key={row.unitId}>
 							<th
 								scope="row"
-								className="sticky left-0 bg-paper pr-3 text-left font-normal whitespace-nowrap"
+								className="sticky left-0 bg-paper-raised pr-3 text-left font-normal whitespace-nowrap"
 							>
 								<span className="font-semibold">{row.unit}</span>{" "}
 								<span className="text-graphite">· {row.site.replace("Sede ", "")}</span>

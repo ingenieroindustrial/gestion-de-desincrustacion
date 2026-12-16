@@ -1,7 +1,9 @@
 /*
  * Sistema de diseño · Gestión de Desincrustación (Medical)
  * Concepto §5.1 "instrumento de precisión" con la paleta azul de la ADR 0001.
- * Retícula de 4 px, líneas de 1 px, radios de 2 a 4 px, sombras solo en capas flotantes.
+ * Retícula de 4 px, líneas de 1 px, radios de 2 a 8 px.
+ * Profundidad sutil (decisión de Andrés, 16/12/2026): superficies en relieve suave y vidrio
+ * esmerilado solo en barras de escritorio; las pantallas de campo siguen opacas y de alto contraste.
  */
 @import "tailwindcss";
 @import "@fontsource-variable/atkinson-hyperlegible-next/wght.css";
@@ -62,8 +64,21 @@
 	--radius-xs: 2px;
 	--radius-sm: 3px;
 	--radius-md: 4px;
+	--radius-lg: 8px;
 
 	--shadow-float: 0 1px 2px rgb(15 35 64 / 0.08), 0 8px 24px rgb(15 35 64 / 0.14);
+	/* Relieve de superficies y controles: luz cenital, sombra corta y otra difusa. */
+	--shadow-raised:
+		0 1px 0 rgb(255 255 255 / 0.9) inset, 0 1px 2px rgb(15 35 64 / 0.06),
+		0 4px 14px rgb(15 35 64 / 0.07);
+	--shadow-control:
+		0 1px 0 rgb(255 255 255 / 0.22) inset, 0 1px 1px rgb(15 35 64 / 0.12),
+		0 2px 6px rgb(15 35 64 / 0.1);
+	--shadow-key:
+		0 1px 0 rgb(255 255 255 / 0.95) inset, 0 2px 0 var(--color-rule),
+		0 4px 10px rgb(15 35 64 / 0.08);
+	--shadow-pressed: 0 2px 4px rgb(15 35 64 / 0.18) inset;
+	--glass: rgb(255 255 255 / 0.74);
 
 	--ease-settle: cubic-bezier(0.2, 0.8, 0.2, 1);
 	--duration-quick: 120ms;
@@ -93,6 +108,13 @@
 	--color-fail-strong: #ff8a70;
 	--color-on-status: #0b1626;
 	--shadow-float: 0 1px 2px rgb(0 0 0 / 0.4), 0 8px 24px rgb(0 0 0 / 0.5);
+	--shadow-raised:
+		0 1px 0 rgb(255 255 255 / 0.05) inset, 0 1px 2px rgb(0 0 0 / 0.35), 0 6px 18px rgb(0 0 0 / 0.3);
+	--shadow-control: 0 1px 0 rgb(255 255 255 / 0.12) inset, 0 1px 2px rgb(0 0 0 / 0.4);
+	--shadow-key:
+		0 1px 0 rgb(255 255 255 / 0.06) inset, 0 2px 0 #08101c, 0 4px 10px rgb(0 0 0 / 0.35);
+	--shadow-pressed: 0 2px 5px rgb(0 0 0 / 0.5) inset;
+	--glass: rgb(23 42 70 / 0.72);
 	color-scheme: dark;
 }
 
@@ -176,6 +198,29 @@
 
 	.hairline {
 		border-color: var(--color-rule);
+	}
+
+	/* Superficie en relieve para paneles y tarjetas de escritorio. */
+	.surface {
+		border: 1px solid color-mix(in oklab, var(--color-rule) 70%, transparent);
+		border-radius: var(--radius-lg);
+		background: var(--color-paper-raised);
+		box-shadow: var(--shadow-raised);
+	}
+
+	/* Vidrio esmerilado para barras fijas de escritorio; el texto conserva su contraste. */
+	.glass {
+		background: var(--glass);
+		-webkit-backdrop-filter: blur(14px) saturate(160%);
+		backdrop-filter: blur(14px) saturate(160%);
+	}
+
+	@media (prefers-reduced-transparency: reduce) {
+		.glass {
+			background: var(--color-paper-raised);
+			-webkit-backdrop-filter: none;
+			backdrop-filter: none;
+		}
 	}
 }
 

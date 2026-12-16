@@ -5,7 +5,7 @@ const KEYS = ["1", "2", "3", "4", "5", "6", "7", "8", "9"] as const;
 export const MAX_DIGITS = 6;
 
 const keyClass =
-	"flex min-h-16 items-center justify-center rounded-sm border border-rule bg-paper-raised font-mono text-3xl font-semibold text-ink select-none active:bg-highlight disabled:opacity-40";
+	"flex min-h-16 items-center justify-center rounded-md border border-rule bg-paper-raised font-mono text-3xl font-semibold text-ink shadow-(--shadow-key) select-none transition-[transform,box-shadow,background-color] duration-(--duration-quick) active:translate-y-0.5 active:bg-highlight active:shadow-(--shadow-pressed) disabled:opacity-40 disabled:shadow-none";
 
 /**
  * Teclado numérico grande (teclas de 64 px) para registrar RLU con guantes (§5.7).
@@ -73,7 +73,7 @@ export function Keypad({
 				type="button"
 				onClick={onSubmit}
 				disabled={disabled || value === ""}
-				className="flex min-h-16 items-center justify-center rounded-sm bg-brand px-2 text-lg font-semibold text-on-brand select-none active:opacity-85 disabled:opacity-40"
+				className="flex min-h-16 items-center justify-center rounded-md bg-brand px-2 text-lg font-semibold text-on-brand shadow-[0_1px_0_rgb(255_255_255/0.2)_inset,0_2px_0_var(--color-brand-strong),0_4px_10px_rgb(15_35_64/0.15)] select-none transition-[transform,box-shadow] duration-(--duration-quick) active:translate-y-0.5 active:shadow-(--shadow-pressed) disabled:opacity-40 disabled:shadow-none"
 			>
 				{submitLabel}
 			</button>

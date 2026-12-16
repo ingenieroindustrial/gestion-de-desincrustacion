@@ -71,7 +71,8 @@ tests/           unit · integration · e2e
 "Instrumento de precisión" con la marca Medical: blanco frío, tinta azul marino y azul claro como resaltador.
 Tokens: `--paper #FAFBFD`, `--paper-sunk #EDF1F6`, `--ink #0F2340`, `--graphite #4D5A6C`, `--rule #D3DBE6`, `--brand #21529C`,
 `--highlight #CFE3FA` (solo relleno detrás de `--ink`), `--ok #17714A`, `--caution #8A5700`, `--fail #C23A1A`, `--night #0B1626`.
-Tipografía: Atkinson Hyperlegible Next y Mono (Fontsource), con `tabular-nums`. Radios de 2–4 px, líneas de 1 px, retícula de 4 px, iconos Phosphor regular.
+Tipografía: Atkinson Hyperlegible Next y Mono (Fontsource), con `tabular-nums`. Radios de 2–4 px en controles y 8 px en superficies, líneas de 1 px, retícula de 4 px, iconos Phosphor regular.
+Profundidad sutil (ADR 0017): superficies y botones en relieve suave, vidrio solo en la barra de escritorio; las vistas de campo siguen planas y opacas.
 Respeta la lista de prohibiciones de §5.6. El estado nunca se comunica solo con color. WCAG 2.2 AA. Objetivos táctiles ≥ 48 px en las vistas de campo.
 
 ## Glosario (UI → código)
@@ -95,4 +96,5 @@ PENDIENTE_ENTREGA `pending_handover` · CERRADA `closed` · NO_EJECUTADA `not_ex
 0001 nombre y paleta azul · 0002 usuario y contraseña generados, gestionados por el Administrador, sin Zero Trust ni MFA por ahora · 0003 bandas de ejemplo, sin luminómetro definido ·
 0004 mide el operario, segregación apagada · 0005 biomédico también en habitaciones · 0006 receptor mixto · 0007 sin dominio, plan Workers Free en workers.dev ·
 0008 dos sedes (Kennedy y Santa Ana), 1.500 OD/mes · 0009 frecuencias de ejemplo · 0010 plantilla estándar de programación · 0011 máximo 2 reprocesos ·
-0012 retención indefinida · 0013 commit inicial y Playwright MCP · 0014 plan gratuito de Workers (CPU 10 ms, sin correo, PDF limitados, respaldo por GitHub Actions).
+0012 retención indefinida · 0013 commit inicial y Playwright MCP · 0014 plan gratuito de Workers (CPU 10 ms, sin correo, PDF limitados, respaldo por GitHub Actions) ·
+0015 ingreso propio con WebCrypto en lugar de Better Auth · 0016 el Administrador asigna y ve la contraseña al guardarla · 0017 profundidad sutil, campo plano.
