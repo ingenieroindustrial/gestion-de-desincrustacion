@@ -67,7 +67,8 @@ async function loadOrder(db: Database, id: string, userId: string) {
 		.innerJoin(units, eq(units.id, assets.unitId))
 		.innerJoin(floors, eq(floors.id, units.floorId))
 		.innerJoin(sites, eq(sites.id, floors.siteId))
-		.where(eq(workOrders.id, id))
+		// Las OD de un lote en preparación no existen para la operación (ADR 0019).
+		.where(and(eq(workOrders.id, id), eq(workOrders.staged, false)))
 		.get();
 	if (!row) throw new ApiError(404, "not_found", "Orden no encontrada");
 	if (row.order.assigneeId !== userId) {
@@ -174,6 +175,7 @@ export const fieldRoutes = new Hono<AppEnv>()
 			.where(
 				and(
 					eq(workOrders.assigneeId, user.id),
+					eq(workOrders.staged, false),
 					or(
 						eq(workOrders.scheduledDate, today),
 						// Pendientes de días anteriores que siguen esperando al operario.

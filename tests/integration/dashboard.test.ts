@@ -80,6 +80,9 @@ beforeAll(async () => {
 		"INSERT INTO work_orders (id, code, asset_id, kind, scheduled_date, window_start, window_end, status, versions_snapshot_json) VALUES (?, ?, 'a', 'scheduled', ?, ?, ?, ?, '{}')";
 	await run(order, "w1", "DES-1", period.from, twoDaysAgo, twoDaysAgo, "assigned");
 	await run(order, "w2", "DES-2", period.from, twoDaysAgo, twoDaysAgo, "closed");
+	// Vencida pero en un lote en preparación (ADR 0019): no cuenta.
+	await run(order, "w3", "DES-3", period.from, twoDaysAgo, twoDaysAgo, "assigned");
+	await run("UPDATE work_orders SET staged = 1 WHERE id = 'w3'");
 
 	// Dos lecturas, una no conforme; con n mínimo 2 configurado el punto aparece.
 	await run(

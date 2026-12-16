@@ -97,6 +97,9 @@ beforeAll(async () => {
 	await createOrder("000002", "assigned", operatorId);
 	await createOrder("000003", "in_progress", operatorId);
 	await createOrder("000004", "pending_atp", operatorId);
+	// OD de un lote en preparación (ADR 0019): no debe aparecer en el turno.
+	await createOrder("000005", "assigned", operatorId);
+	await run("UPDATE work_orders SET staged = 1 WHERE id = '000005'");
 });
 
 describe("Mi turno", () => {
@@ -121,6 +124,10 @@ describe("Mi turno", () => {
 		const manager = new Client();
 		await manager.login("gerente", "Gerente-Clave-1");
 		expect((await manager.request("GET", "/api/v1/field/shift")).status).toBe(403);
+	});
+
+	it("oculta las órdenes de un lote en preparación", async () => {
+		expect((await operator.request("GET", "/api/v1/field/orders/000005")).status).toBe(404);
 	});
 
 	it("no deja abrir órdenes de otro operario", async () => {

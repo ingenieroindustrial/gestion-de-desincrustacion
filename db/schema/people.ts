@@ -81,7 +81,13 @@ export const crews = sqliteTable("crews", {
 		.notNull()
 		.references(() => sites.id),
 	shift: text("shift").notNull(),
+	/** Horario del turno en hora local de Bogotá (HH:MM). */
+	shiftStart: text("shift_start").notNull().default("07:00"),
+	shiftEnd: text("shift_end").notNull().default("19:00"),
+	/** Días ISO de trabajo separados por coma (1 = lunes … 7 = domingo). */
+	workDays: text("work_days").notNull().default("1,2,3,4,5,6"),
 	capacityMinutes: integer("capacity_minutes").notNull(),
+	active: integer("active", { mode: "boolean" }).notNull().default(true),
 	...timestamps,
 });
 
