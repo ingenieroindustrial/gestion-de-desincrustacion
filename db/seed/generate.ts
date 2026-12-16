@@ -921,6 +921,11 @@ for (const [k, v] of daily) {
 }
 
 mkdirSync("db/seed/out", { recursive: true });
+// Consecutivos de los códigos de OD: la API sigue desde el último sembrado.
+for (const [year, value] of Object.entries(yearSeq)) {
+	insert("sequences", { name: `work_order:${year}`, value });
+}
+
 writeFileSync(args.out as string, `${lines.join("\n")}\n`);
 writeFileSync(
 	"db/seed/out/credenciales-demo.tsv",

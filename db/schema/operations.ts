@@ -273,3 +273,12 @@ export const kpiDaily = sqliteTable(
 		index("kpi_daily_metric_date_idx").on(t.metricKey, t.date),
 	],
 );
+
+/**
+ * Consecutivos con nombre, p. ej. `work_order:2026` para los códigos DES-2026-000123.
+ * Se reservan con un solo `UPSERT … RETURNING`, atómico en D1.
+ */
+export const sequences = sqliteTable("sequences", {
+	name: text("name").primaryKey(),
+	value: integer("value").notNull().default(0),
+});
