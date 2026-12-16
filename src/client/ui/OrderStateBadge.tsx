@@ -37,7 +37,7 @@ const TONES: Record<Tone, string> = {
 	active: "text-ink border-brand bg-highlight",
 	attention: "text-caution border-caution/40 bg-caution-wash",
 	done: "text-ok border-ok/40 bg-ok-wash",
-	problem: "text-fail border-fail/40 bg-fail-wash",
+	problem: "text-fail-strong border-fail/40 bg-fail-wash",
 };
 
 /** Estado de una orden de desincrustación (OD), con icono y texto. */

@@ -59,7 +59,7 @@ function OrderHeader({ detail, compact }: { detail: OrderDetail; compact: boolea
 				>
 					<ArrowLeftIcon aria-hidden size={22} />
 				</Link>
-				<p className="min-w-0 flex-1 truncate py-3 pr-3 font-semibold">{asset.name}</p>
+				<h1 className="min-w-0 flex-1 truncate py-3 pr-3 text-base font-semibold">{asset.name}</h1>
 			</header>
 		);
 	}
@@ -306,7 +306,7 @@ function CaptureStep({
 	};
 
 	return (
-		<div className="flex flex-col gap-4 p-4">
+		<div className="flex w-full flex-col gap-4 p-4 md:mx-auto md:max-w-xl md:pt-8">
 			<div className="flex items-center justify-between gap-3">
 				<p className="font-mono text-sm font-semibold text-graphite" aria-live="polite">
 					Punto {index + 1} de {points.length}

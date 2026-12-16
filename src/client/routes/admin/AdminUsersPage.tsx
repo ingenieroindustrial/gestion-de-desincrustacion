@@ -1,6 +1,13 @@
-import { CopyIcon, KeyIcon, LockOpenIcon, UserPlusIcon } from "@phosphor-icons/react";
+import {
+	ArrowsClockwiseIcon,
+	CopyIcon,
+	KeyIcon,
+	LockOpenIcon,
+	UserPlusIcon,
+} from "@phosphor-icons/react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { type FormEvent, useState } from "react";
+import { generatePassword } from "../../../shared/auth/credentials.ts";
 import { type Role, ROLE_LABELS, ROLES } from "../../../shared/auth/roles.ts";
 import { formatDateTime } from "../../../shared/format.ts";
 import type { RoleGrant } from "../../auth/session.ts";
@@ -28,22 +35,32 @@ const usersQuery = {
 	queryFn: () => api<AdminUser[]>("/admin/users"),
 };
 
-/** Credencial recién generada: se muestra una sola vez (ADR 0002). */
-function OneTimeCredential({
-	username,
-	password,
-	onClose,
-}: {
+interface Credential {
 	username: string;
 	password: string;
-	onClose: () => void;
-}) {
+	mustChangePassword: boolean;
+}
+
+/**
+ * Contraseña recién asignada. Se guarda como hash, así que solo se ve aquí;
+ * si se pierde, el Administrador asigna otra (ADR 0016).
+ */
+function AssignedCredential({
+	username,
+	password,
+	mustChangePassword,
+	onClose,
+}: Credential & { onClose: () => void }) {
 	const [copied, setCopied] = useState(false);
 	return (
 		<Message tone="ok" title={`Credenciales de ${username}`}>
 			<p>
-				Entréguelas a la persona. La contraseña no se volverá a mostrar y deberá cambiarla al
-				ingresar.
+				Entréguelas a la persona.{" "}
+				{mustChangePassword
+					? "Deberá cambiar la contraseña al ingresar."
+					: "Podrá ingresar con esta contraseña sin cambiarla."}{" "}
+				Después de cerrar este aviso no se puede volver a consultar, pero puede asignar otra cuando
+				quiera.
 			</p>
 			<dl className="mt-3 grid grid-cols-[7rem_1fr] gap-y-1 text-ink">
 				<dt className="text-graphite">Usuario</dt>
@@ -70,29 +87,84 @@ function OneTimeCredential({
 	);
 }
 
-function CreateUserForm({
-	onCreated,
+/** Contraseña que escribe o genera el Administrador, y si debe cambiarse al ingresar. */
+function PasswordChoice({
+	password,
+	onPassword,
+	mustChange,
+	onMustChange,
+	error,
 }: {
-	onCreated: (username: string, password: string | undefined) => void;
+	password: string;
+	onPassword: (value: string) => void;
+	mustChange: boolean;
+	onMustChange: (value: boolean) => void;
+	error: string | undefined;
 }) {
+	return (
+		<div className="flex flex-col gap-3">
+			<div className="flex items-start gap-2">
+				<Field
+					className="flex-1"
+					label="Contraseña"
+					value={password}
+					onChange={(e) => onPassword(e.target.value)}
+					hint="Escríbala o genérela. Si la deja vacía, se genera al guardar."
+					error={error}
+					autoComplete="off"
+					autoCapitalize="none"
+					spellCheck={false}
+				/>
+				<Button
+					variant="secondary"
+					icon={<ArrowsClockwiseIcon size={16} />}
+					onClick={() => onPassword(generatePassword())}
+					className="mt-[1.625rem] shrink-0"
+				>
+					Generar
+				</Button>
+			</div>
+			<label className="flex min-h-9 items-center gap-2 text-sm">
+				<input
+					type="checkbox"
+					className="size-4 accent-brand"
+					checked={mustChange}
+					onChange={(e) => onMustChange(e.target.checked)}
+				/>
+				Pedir que la cambie en el primer ingreso
+			</label>
+		</div>
+	);
+}
+
+function CreateUserForm({ onCreated }: { onCreated: (credential: Credential) => void }) {
 	const [fullName, setFullName] = useState("");
 	const [username, setUsername] = useState("");
 	const [jobTitle, setJobTitle] = useState("");
 	const [roles, setRoles] = useState<Role[]>(["operator"]);
+	const [password, setPassword] = useState("");
+	const [mustChange, setMustChange] = useState(true);
 
 	const create = useMutation({
 		mutationFn: () =>
-			api<{ user: AdminUser; temporaryPassword?: string }>("/admin/users", {
+			api<{ user: AdminUser; password: string }>("/admin/users", {
 				method: "POST",
 				body: {
 					fullName,
 					...(username.trim() ? { username } : {}),
 					...(jobTitle.trim() ? { jobTitle } : {}),
 					roles: roles.map((role) => ({ role })),
+					...(password ? { password } : {}),
+					mustChangePassword: mustChange,
 				},
 			}),
 		onSuccess: async (data) => {
-			onCreated(data.user.username, data.temporaryPassword);
+			onCreated({
+				username: data.user.username,
+				password: data.password,
+				mustChangePassword: data.user.mustChangePassword,
+			});
+			setPassword("");
 			setFullName("");
 			setUsername("");
 			setJobTitle("");
@@ -157,9 +229,15 @@ function CreateUserForm({
 					<p className="text-xs font-semibold text-fail">{problem.fieldError("roles")}</p>
 				)}
 			</fieldset>
+			<PasswordChoice
+				password={password}
+				onPassword={setPassword}
+				mustChange={mustChange}
+				onMustChange={setMustChange}
+				error={problem?.fieldError("password")}
+			/>
 			<p className="text-xs text-graphite">
-				La contraseña temporal se genera automáticamente. El alcance por sede o servicio se asigna
-				en la Fase 1, con el catálogo.
+				El alcance por sede o servicio se asigna en la Fase 1, con el catálogo.
 			</p>
 			{problem && !problem.problem.errors && (
 				<Message tone="fail" title={problem.problem.title}>
@@ -173,26 +251,78 @@ function CreateUserForm({
 	);
 }
 
+/** Asignar una contraseña nueva a una cuenta existente. */
+function ResetPasswordPanel({
+	user,
+	onDone,
+	onCancel,
+}: {
+	user: AdminUser;
+	onDone: (credential: Credential) => void;
+	onCancel: () => void;
+}) {
+	const [password, setPassword] = useState("");
+	const [mustChange, setMustChange] = useState(true);
+	const save = useMutation({
+		mutationFn: () =>
+			api<{ password: string; mustChangePassword: boolean }>(`/admin/users/${user.id}/password`, {
+				method: "POST",
+				body: { ...(password ? { password } : {}), mustChangePassword: mustChange },
+			}),
+		onSuccess: async (data) => {
+			onDone({ username: user.username, ...data });
+			await queryClient.invalidateQueries({ queryKey: usersQuery.queryKey });
+		},
+	});
+	const problem = save.error instanceof ApiProblem ? save.error : null;
+	return (
+		<form
+			className="flex flex-col gap-4 border border-rule bg-paper-raised p-5"
+			aria-labelledby="asignar-contrasena"
+			noValidate
+			onSubmit={(e) => {
+				e.preventDefault();
+				save.mutate();
+			}}
+		>
+			<div>
+				<h2 id="asignar-contrasena" className="text-lg font-semibold">
+					Asignar contraseña a {user.fullName}
+				</h2>
+				<p className="text-sm text-graphite">
+					Sus sesiones abiertas se cierran y la cuenta se desbloquea.
+				</p>
+			</div>
+			<PasswordChoice
+				password={password}
+				onPassword={setPassword}
+				mustChange={mustChange}
+				onMustChange={setMustChange}
+				error={problem?.fieldError("password")}
+			/>
+			{problem && !problem.problem.errors && (
+				<Message tone="fail" title={problem.problem.title}>
+					{problem.problem.detail}
+				</Message>
+			)}
+			<div className="flex gap-2">
+				<Button type="submit" icon={<KeyIcon size={16} />} disabled={save.isPending}>
+					{save.isPending ? "Guardando…" : "Guardar contraseña"}
+				</Button>
+				<Button variant="quiet" onClick={onCancel}>
+					Cancelar
+				</Button>
+			</div>
+		</form>
+	);
+}
+
 /** Administración de usuarios y credenciales (solo Administrador). */
 export function AdminUsersPage() {
 	const session = useSession();
 	const { data: users, error, isPending } = useQuery(usersQuery);
-	const [credential, setCredential] = useState<{ username: string; password: string } | null>(null);
-
-	const reset = useMutation({
-		mutationFn: (user: AdminUser) =>
-			api<{ temporaryPassword: string }>(`/admin/users/${user.id}/password`, {
-				method: "POST",
-				body: {},
-			}).then((r) => ({
-				username: user.username,
-				password: r.temporaryPassword,
-			})),
-		onSuccess: async (data) => {
-			setCredential(data);
-			await queryClient.invalidateQueries({ queryKey: usersQuery.queryKey });
-		},
-	});
+	const [credential, setCredential] = useState<Credential | null>(null);
+	const [resetting, setResetting] = useState<AdminUser | null>(null);
 	const toggle = useMutation({
 		mutationFn: (user: AdminUser) =>
 			api(`/admin/users/${user.id}`, { method: "PATCH", body: { active: !user.active } }),
@@ -202,19 +332,30 @@ export function AdminUsersPage() {
 		mutationFn: (user: AdminUser) => api(`/admin/users/${user.id}/unlock`, { method: "POST" }),
 		onSuccess: () => queryClient.invalidateQueries({ queryKey: usersQuery.queryKey }),
 	});
-	const actionError = [reset.error, toggle.error, unlock.error].find(
-		(e) => e instanceof ApiProblem,
-	) as ApiProblem | undefined;
+	const actionError = [toggle.error, unlock.error].find((e) => e instanceof ApiProblem) as
+		| ApiProblem
+		| undefined;
 
 	return (
 		<>
 			<PageHeader title="Usuarios" eyebrow="Administración">
-				Cree cuentas, restablezca contraseñas y active o desactive el acceso. Cada cambio queda en
-				la bitácora de auditoría.
+				Cree cuentas, asigne contraseñas y active o desactive el acceso. Cada cambio queda en la
+				bitácora de auditoría, sin la contraseña.
 			</PageHeader>
 			<div className="grid items-start gap-8 px-4 py-6 md:px-8 2xl:grid-cols-[1fr_22rem]">
 				<div className="flex min-w-0 flex-col gap-4">
-					{credential && <OneTimeCredential {...credential} onClose={() => setCredential(null)} />}
+					{credential && <AssignedCredential {...credential} onClose={() => setCredential(null)} />}
+					{resetting && (
+						<ResetPasswordPanel
+							key={resetting.id}
+							user={resetting}
+							onCancel={() => setResetting(null)}
+							onDone={(data) => {
+								setResetting(null);
+								setCredential(data);
+							}}
+						/>
+					)}
 					{actionError && (
 						<Message tone="fail" title={actionError.problem.title}>
 							{actionError.problem.detail}
@@ -232,7 +373,12 @@ export function AdminUsersPage() {
 						</EmptyState>
 					)}
 					{users && users.length > 0 && (
-						<div className="overflow-x-auto border-t border-ink">
+						<div
+							className="overflow-x-auto border-t border-ink"
+							tabIndex={0}
+							role="region"
+							aria-label="Usuarios (desplazable)"
+						>
 							<table className="w-full min-w-[52rem] border-collapse text-sm">
 								<caption className="sr-only">Usuarios de la aplicación</caption>
 								<thead>
@@ -298,10 +444,13 @@ export function AdminUsersPage() {
 														<Button
 															variant="quiet"
 															icon={<KeyIcon size={16} />}
-															onClick={() => reset.mutate(u)}
-															aria-label={`Restablecer contraseña de ${u.fullName}`}
+															onClick={() => {
+																setCredential(null);
+																setResetting(u);
+															}}
+															aria-label={`Asignar contraseña a ${u.fullName}`}
 														>
-															Restablecer
+															Contraseña
 														</Button>
 														{u.id !== session.id && (
 															<Button
@@ -322,11 +471,7 @@ export function AdminUsersPage() {
 						</div>
 					)}
 				</div>
-				<CreateUserForm
-					onCreated={(username, password) => {
-						if (password) setCredential({ username, password });
-					}}
-				/>
+				<CreateUserForm onCreated={setCredential} />
 			</div>
 		</>
 	);

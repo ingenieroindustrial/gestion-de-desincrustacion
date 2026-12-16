@@ -201,7 +201,9 @@ const HEAT_STEPS = [
 	},
 	{
 		max: 0.3,
-		className: "bg-[color-mix(in_oklab,var(--color-fail)_70%,var(--color-paper))] text-on-status",
+		// ≥ 4,5:1 en ambos temas: texto oscuro de día; de noche, fondo más intenso y texto del estado.
+		className:
+			"bg-[color-mix(in_oklab,var(--color-fail)_70%,var(--color-paper))] text-ink night:bg-[color-mix(in_oklab,var(--color-fail)_78%,var(--color-paper))] night:text-on-status",
 	},
 	{ max: Infinity, className: "bg-fail text-on-status" },
 ];
@@ -214,7 +216,12 @@ function heatClass(p: number) {
 function Heatmap({ data, weeks }: { data: DashboardData["heatmap"]; weeks: string[] }) {
 	const labelEvery = weeks.length > 13 ? 2 : 1;
 	return (
-		<div className="overflow-x-auto">
+		<div
+			className="overflow-x-auto"
+			tabIndex={0}
+			role="region"
+			aria-label="Mapa de calor (desplazable)"
+		>
 			<table className="w-full border-separate border-spacing-0.5 text-xs">
 				<caption className="sr-only">
 					Conformidad ATP al primer intento por servicio y semana
@@ -409,6 +416,7 @@ export function DashboardPage() {
 
 			{data && (
 				<div className="flex flex-col gap-8 px-4 py-6 md:px-8">
+					<h2 className="sr-only">Indicadores</h2>
 					<div className="grid grid-cols-1 gap-x-6 gap-y-6 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-6">
 						{data.indicators.map((ind) => (
 							<Indicator
