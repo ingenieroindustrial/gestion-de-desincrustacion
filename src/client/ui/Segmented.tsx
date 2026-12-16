@@ -29,7 +29,7 @@ export function Segmented<T extends string>({
 					<label
 						key={option.value}
 						className={cx(
-							"relative flex flex-1 cursor-pointer items-center justify-center rounded-xs px-3 text-center font-semibold",
+							"relative flex flex-1 cursor-pointer items-center justify-center rounded-xs px-3 text-center font-semibold whitespace-nowrap",
 							"has-[:focus-visible]:shadow-[0_0_0_2px_var(--color-highlight),0_0_0_3px_var(--color-ink)]",
 							size === "field" ? "min-h-13 text-base" : "min-h-8 text-sm",
 							option.value === value ? "bg-ink text-paper" : "text-graphite hover:text-ink",

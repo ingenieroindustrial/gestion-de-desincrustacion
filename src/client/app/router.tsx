@@ -20,6 +20,7 @@ import {
 	SuppliesSection,
 	TypesSection,
 } from "../routes/catalog/CatalogSections.tsx";
+import { ImportPage } from "../routes/catalog/import/ImportPage.tsx";
 import { ProtocolsSection, TemplatesSection } from "../routes/catalog/VersionedEditors.tsx";
 import { PhasePending } from "../routes/common/PhasePending.tsx";
 import { ProfilePage } from "../routes/common/ProfilePage.tsx";
@@ -144,6 +145,12 @@ const catalogSections = (
 	}),
 );
 
+const catalogImportRoute = createRoute({
+	getParentRoute: () => catalogRoute,
+	path: "importar",
+	component: () => <ImportPage roles={useCatalogRoles()} />,
+});
+
 const DESCRIPTIONS: Record<string, string> = {
 	"/programacion":
 		"Programación manual y planes masivos con previsualización, calendario y línea de tiempo por cuadrilla.",
@@ -188,7 +195,7 @@ export const router = createRouter({
 			dashboardRoute,
 			shiftRoute,
 			fieldOrderRoute,
-			catalogRoute.addChildren([catalogIndexRoute, ...catalogSections]),
+			catalogRoute.addChildren([catalogIndexRoute, ...catalogSections, catalogImportRoute]),
 			...pendingRoutes,
 		]),
 	]),
