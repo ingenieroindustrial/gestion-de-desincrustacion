@@ -124,7 +124,7 @@ export function Reading({
 				<span className="eyebrow">{label}</span>
 				{meta && <span className="font-mono text-2xs text-graphite">{meta}</span>}
 			</figcaption>
-			<div className="mt-2 flex items-end justify-between gap-4">
+			<div className="mt-2 flex flex-wrap items-end justify-between gap-x-4 gap-y-2">
 				<p className="flex items-baseline gap-2">
 					<data
 						key={value}

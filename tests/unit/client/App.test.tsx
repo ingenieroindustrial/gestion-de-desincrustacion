@@ -14,11 +14,12 @@ function respond(status: number, body: unknown) {
 function mockSession(session: unknown) {
 	vi.stubGlobal(
 		"fetch",
-		vi.fn(async () =>
-			session
-				? respond(200, session)
-				: respond(401, { title: "Sesión requerida", status: 401, code: "unauthenticated" }),
-		),
+		vi.fn(async (url: string) => {
+			if (!session)
+				return respond(401, { title: "Sesión requerida", status: 401, code: "unauthenticated" });
+			if (url.endsWith("/field/shift")) return respond(200, { date: "2026-12-16", orders: [] });
+			return respond(200, session);
+		}),
 	);
 }
 

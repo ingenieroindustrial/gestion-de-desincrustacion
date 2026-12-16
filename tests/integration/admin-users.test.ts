@@ -39,15 +39,15 @@ describe("administración de usuarios", () => {
 			roles: [{ role: "operator", siteId: "site-kennedy" }],
 		});
 		expect(response.status).toBe(201);
-		const body = (await response.json()) as { user: UserBody; temporaryPassword: string };
+		const body = (await response.json()) as { user: UserBody; password: string };
 		expect(body.user.username).toBe("diana.perez");
 		expect(body.user.mustChangePassword).toBe(true);
 		expect(body.user.roles).toEqual([{ role: "operator", siteId: "site-kennedy", unitId: null }]);
-		expect(body.temporaryPassword).toMatch(/^[A-Za-z2-9]{4}-[A-Za-z2-9]{4}-[A-Za-z2-9]{4}$/);
+		expect(body.password).toMatch(/^[A-Za-z2-9]{4}-[A-Za-z2-9]{4}-[A-Za-z2-9]{4}$/);
 		expect(JSON.stringify(body)).not.toContain("pbkdf2");
 
 		const person = new Client();
-		const login = await person.login("diana.perez", body.temporaryPassword);
+		const login = await person.login("diana.perez", body.password);
 		expect(await login.json()).toMatchObject({ mustChangePassword: true });
 		expect(await auditActions(body.user.id)).toEqual(["user.created", "auth.login"]);
 	});
@@ -63,11 +63,16 @@ describe("administración de usuarios", () => {
 			fullName: "Jorge Méndez",
 			username: "JMENDEZ",
 			password: "Jorge-Clave-2026",
+			mustChangePassword: false,
 			roles: [{ role: "biomedical" }],
 		});
-		const body = (await chosen.json()) as { user: UserBody; temporaryPassword?: string };
+		const body = (await chosen.json()) as { user: UserBody; password: string };
 		expect(body.user.username).toBe("jmendez");
-		expect(body.temporaryPassword).toBeUndefined();
+		// El Administrador ve la contraseña que asignó, y puede no exigir el cambio.
+		expect(body.password).toBe("Jorge-Clave-2026");
+		expect(body.user.mustChangePassword).toBe(false);
+		const jorge = await new Client().login("jmendez", "Jorge-Clave-2026");
+		expect(await jorge.json()).toMatchObject({ mustChangePassword: false });
 
 		const duplicate = await admin.request("POST", "/api/v1/admin/users", {
 			fullName: "Otro Jorge",
@@ -124,13 +129,31 @@ describe("administración de usuarios", () => {
 		expect(((await renamed.json()) as UserBody).username).toBe("slopez");
 
 		const reset = await admin.request("POST", `/api/v1/admin/users/${user.id}/password`, {});
-		const { temporaryPassword } = (await reset.json()) as { temporaryPassword: string };
-		expect(temporaryPassword).toBeTruthy();
+		const { password } = (await reset.json()) as { password: string };
+		expect(password).toBeTruthy();
 		expect((await sandra.request("GET", "/api/v1/auth/me")).status).toBe(401);
-		expect((await new Client().login("slopez", temporaryPassword)).status).toBe(200);
+		expect((await new Client().login("slopez", password)).status).toBe(200);
 		expect(await auditActions(user.id)).toEqual(
 			expect.arrayContaining(["user.updated", "user.password_reset"]),
 		);
+
+		// Asignar una contraseña elegida sin exigir cambio; la bitácora no la guarda.
+		const chosen = await admin.request("POST", `/api/v1/admin/users/${user.id}/password`, {
+			password: "Sandra-Nueva-77",
+			mustChangePassword: false,
+		});
+		expect(await chosen.json()).toEqual({ password: "Sandra-Nueva-77", mustChangePassword: false });
+		const login = await new Client().login("slopez", "Sandra-Nueva-77");
+		expect(await login.json()).toMatchObject({ mustChangePassword: false });
+		const { results } = await env.DB.prepare("SELECT diff_json FROM audit_log WHERE entity_id = ?")
+			.bind(user.id)
+			.all();
+		expect(JSON.stringify(results)).not.toContain("Sandra-Nueva-77");
+
+		const toggled = await admin.request("PATCH", `/api/v1/admin/users/${user.id}`, {
+			mustChangePassword: true,
+		});
+		expect(((await toggled.json()) as UserBody).mustChangePassword).toBe(true);
 	});
 
 	it("desactiva un usuario y cierra sus sesiones", async () => {

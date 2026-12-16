@@ -5,7 +5,7 @@ import { cx } from "./cx.ts";
 const STYLES: Record<Band, { className: string; Icon: typeof CheckCircleIcon }> = {
 	pass: { className: "bg-ok-wash text-ok border-ok/40", Icon: CheckCircleIcon },
 	caution: { className: "bg-caution-wash text-caution border-caution/40", Icon: WarningIcon },
-	fail: { className: "bg-fail-wash text-fail border-fail/40", Icon: XCircleIcon },
+	fail: { className: "bg-fail-wash text-fail-strong border-fail/40", Icon: XCircleIcon },
 };
 
 /** Resultado de una lectura: siempre icono más texto, nunca solo color (§5.2). */

@@ -55,7 +55,7 @@ export function LoginPage() {
 						className="h-12 w-auto night:rounded-xs night:bg-white"
 					/>
 					<div className="border-l border-rule pl-4">
-						<p className="font-semibold leading-tight">Gestión de Desincrustación</p>
+						<h1 className="font-semibold leading-tight">Gestión de Desincrustación</h1>
 						<p className="text-sm text-graphite">Ingrese con su usuario</p>
 					</div>
 				</div>
