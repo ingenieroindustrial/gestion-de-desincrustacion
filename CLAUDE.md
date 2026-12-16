@@ -1,0 +1,97 @@
+# CLAUDE.md · Gestión de Desincrustación (Medical)
+
+La fuente de verdad es [`docs/ESPECIFICACION.md`](docs/ESPECIFICACION.md). Las decisiones que la ajustan están en [`docs/decisiones/`](docs/decisiones/). Si un ADR contradice la especificación, gana el ADR.
+Nombre del producto: **Gestión de Desincrustación**. No uses "Traza", el nombre clave de la especificación (ADR 0001).
+
+## Producto
+Aplicación para la clínica **Medical** que programa, ejecuta y verifica la **desincrustación** (limpieza profunda) de habitaciones y equipos biomédicos:
+programación manual y masiva → ejecución en campo (móvil, sin conexión) → luminometría ATP con bandas configurables → reproceso o escalamiento →
+verificación biomédica (equipos **y habitaciones**, ADR 0005) → entrega con firma electrónica y acta PDF verificable por QR → tablero de indicadores.
+
+## Cómo trabajar
+- Habla siempre en **español**. La interfaz va en español de Colombia; el código (identificadores, tablas, endpoints) en inglés.
+- Trabaja **por fases** (§12): plan → aprobación de Andrés → implementación → Definición de terminado (§13).
+- **Nunca hagas commits en `main`.** Usa una rama por funcionalidad (`feat/…`, `fix/…`, `docs/…`, `chore/…`), commits convencionales pequeños y **un PR por funcionalidad** con capturas.
+- **Puerta de diseño de la Fase 0:** al terminar los prototipos de luminometría móvil y tablero de escritorio, detente y espera la aprobación visual.
+- **No inventes reglas clínicas.** Umbrales RLU, frecuencias, protocolos, puntos de control, checklists y metas son configurables. Los valores sembrados se rotulan "EJEMPLO — validar con el Comité de Infecciones".
+- Si algo de la especificación es inviable o hay una opción claramente mejor, avisa **antes** de cambiarlo y regístralo como ADR.
+- Herramientas obligatorias:
+  - Plugin Cloudflare: consulta `cf-cli`, `workers-best-practices`, `frameworks-on-cloudflare`, `cloudflare-app-bootstrap`, `cloudflare-email-service` y `cloudflare-one` antes de tocar infraestructura. No traduzcas comandos de Wrangler de memoria.
+  - Skill Impeccable para toda la UI. Antes de cerrar una fase con UI, ejecuta `/impeccable critique` y `/impeccable audit`.
+  - Playwright MCP (`.mcp.json`): revisa cada pantalla en 390, 820 y 1440 px y adjunta las capturas al PR.
+
+## Stack (§6.2)
+Un Worker de Cloudflare con Static Assets (SPA + API). CLI `cf` 1.0 con `cloudflare.config.ts`, sin Wrangler salvo una excepción documentada en un ADR.
+React + TypeScript `strict` + Vite + `@cloudflare/vite-plugin` · TanStack Router/Query/Table · React Hook Form + Zod · Tailwind v4 con tokens propios ·
+React Aria Components · visx/D3 · dnd-kit · Hono + `@hono/zod-openapi` · D1 + Drizzle · R2 privado · Queues · Cron Triggers · Browser Run (PDF) ·
+Cloudflare Access (ADR 0002) · PWA + Dexie · Vitest + `@cloudflare/vitest-pool-workers`, Testing Library, Playwright, axe.
+
+## Comandos
+> Se crean en la Fase 0. Actualiza esta sección cuando cambien.
+
+| Tarea | Comando |
+|---|---|
+| Instalar | `npm ci` |
+| Desarrollo local | `npm run dev` (`cf dev`) |
+| Typecheck | `npm run typecheck` |
+| Lint y formato | `npm run lint` · `npm run format` |
+| Pruebas unitarias e integración | `npm test` |
+| Cobertura de `src/shared` | `npm run test:coverage` |
+| E2E | `npm run e2e` |
+| Build | `npm run build` (`cf build`) |
+| Migración nueva | `npm run db:generate` (Drizzle) |
+| Aplicar migraciones local | `npm run db:migrate:local` |
+| Datos semilla | `npm run db:seed` |
+| Preview | `cf previews deploy` (lo hace la CI en cada PR) |
+| Despliegue | Solo por CI: staging al fusionar en `main`, producción con tag y aprobación manual |
+
+## Estructura (§9)
+```
+docs/            ESPECIFICACION.md · decisiones/ (ADR) · manual/ · marca/
+src/client/      app/ · design-system/ · features/ · offline/
+src/worker/      routes/ · services/ · jobs/ · pdf/ · auth/ · index.ts
+src/shared/      zod, tipos, máquina de estados, bandas, KPI (módulos puros, cobertura ≥ 90 %)
+db/              schema, migraciones, seed
+tests/           unit · integration · e2e
+```
+
+## Convenciones
+- IDs UUIDv7 en texto. Tiempos en UTC (ISO 8601); se muestran en `America/Bogota`.
+- Formatos de UI: fecha `dd/mm/aaaa`, hora de 24 h, miles con punto (`1.250 RLU`).
+- La máquina de estados de la OD vive en `src/shared/` y la usan cliente y servidor. Las transiciones son endpoints explícitos, nunca un `PATCH status`.
+- La autorización por rol y alcance (sede/servicio) siempre se valida en el servidor.
+- Errores de API en `application/problem+json`, con mensaje en español y código estable.
+- Las mutaciones offline llevan `Idempotency-Key`; se guardan `captured_at` y `received_at`.
+- Una OD CERRADA es inmutable: las correcciones van como adenda. La bitácora es solo de inserción. El catálogo usa borrado lógico.
+- No se guardan datos de pacientes. Los binarios van a R2, nunca a D1. Nunca subas secretos al repositorio.
+- Textos de UI centralizados. Botones en infinitivo, trato de usted, sin emojis ni toasts para todo.
+
+## Diseño (§5 + ADR 0001)
+"Instrumento de precisión" con la marca Medical: blanco frío, tinta azul marino y azul claro como resaltador.
+Tokens: `--paper #FAFBFD`, `--paper-sunk #EDF1F6`, `--ink #0F2340`, `--graphite #4D5A6C`, `--rule #D3DBE6`, `--brand #21529C`,
+`--highlight #CFE3FA` (solo relleno detrás de `--ink`), `--ok #17714A`, `--caution #8A5700`, `--fail #C23A1A`, `--night #0B1626`.
+Tipografía: Atkinson Hyperlegible Next y Mono (Fontsource), con `tabular-nums`. Radios de 2–4 px, líneas de 1 px, retícula de 4 px, iconos Phosphor regular.
+Respeta la lista de prohibiciones de §5.6. El estado nunca se comunica solo con color. WCAG 2.2 AA. Objetivos táctiles ≥ 48 px en las vistas de campo.
+
+## Glosario (UI → código)
+| UI | Código | UI | Código |
+|---|---|---|---|
+| Desincrustación | `deep_clean` | Verificación biomédica | `biomed_check` |
+| Orden de desincrustación (OD) | `work_order` | Entrega | `handover` |
+| Activo | `asset` | Acta de entrega | `handover_certificate` |
+| Punto de control | `checkpoint` | Novedad | `issue` |
+| Plantilla de puntos | `checkpoint_template` | Cuadrilla | `crew` |
+| Protocolo | `protocol` | Plan de programación | `schedule_plan` |
+| Lectura ATP | `atp_reading` | Servicio / área | `unit` |
+| Bandas / umbrales | `threshold_set` | Adenda | `addendum` |
+| Reproceso | `rework` | Lote de programación | `schedule_batch` |
+
+Estados de la OD: PROGRAMADA `scheduled` · ASIGNADA `assigned` · EN_EJECUCION `in_progress` · PENDIENTE_LUMINOMETRIA `pending_atp` ·
+REPROCESO `rework` · ESCALADA `escalated` · PENDIENTE_VERIFICACION_BIOMEDICA `pending_biomed` · NO_APTO `unfit` ·
+PENDIENTE_ENTREGA `pending_handover` · CERRADA `closed` · NO_EJECUTADA `not_executed` · CANCELADA `cancelled`. VENCIDA (`overdue`) es una marca derivada, no un estado.
+
+## Decisiones vigentes (resumen)
+0001 nombre y paleta azul · 0002 Access (PIN por correo, luego Entra ID) · 0003 bandas de ejemplo, sin luminómetro definido ·
+0004 mide el operario, segregación apagada · 0005 biomédico también en habitaciones · 0006 receptor mixto · 0007 correo apagado hasta confirmar dominio y plan ·
+0008 volumen 1.500 OD/mes · 0009 frecuencias de ejemplo · 0010 plantilla estándar de programación · 0011 máximo 2 reprocesos ·
+0012 retención indefinida · 0013 commit inicial y Playwright MCP.
