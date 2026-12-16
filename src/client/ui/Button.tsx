@@ -26,6 +26,22 @@ export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
 	block?: boolean;
 }
 
+/** Clases de botón para usarlas también en enlaces con aspecto de botón. */
+export function buttonClasses(
+	variant: ButtonVariant = "primary",
+	size: ButtonSize = "desk",
+	block = false,
+): string {
+	return cx(
+		"inline-flex items-center justify-center rounded-sm border font-semibold whitespace-nowrap no-underline",
+		"transition-[background-color,border-color,transform] duration-(--duration-quick) ease-(--ease-settle)",
+		"disabled:cursor-not-allowed disabled:opacity-45 disabled:active:translate-y-0",
+		VARIANTS[variant],
+		SIZES[size],
+		block && "w-full",
+	);
+}
+
 export function Button({
 	variant = "primary",
 	size = "desk",
@@ -37,19 +53,7 @@ export function Button({
 	...rest
 }: ButtonProps) {
 	return (
-		<button
-			type={type}
-			className={cx(
-				"inline-flex items-center justify-center rounded-sm border font-semibold whitespace-nowrap",
-				"transition-[background-color,border-color,transform] duration-(--duration-quick) ease-(--ease-settle)",
-				"disabled:cursor-not-allowed disabled:opacity-45 disabled:active:translate-y-0",
-				VARIANTS[variant],
-				SIZES[size],
-				block && "w-full",
-				className,
-			)}
-			{...rest}
-		>
+		<button type={type} className={cx(buttonClasses(variant, size, block), className)} {...rest}>
 			{icon && (
 				<span aria-hidden="true" className="flex shrink-0">
 					{icon}
