@@ -362,6 +362,7 @@ const settingsRows: Array<[string, unknown]> = [
 	["auth.max_failed_logins", { value: 5, isExample: true, source: "ADR 0015" }],
 	["auth.lockout_minutes", { value: 15, isExample: true, source: "ADR 0015" }],
 	["auth.password_min_length", { value: 10, isExample: true, source: "ADR 0015" }],
+	["kpi.hotspot_min_readings", { value: 20, isExample: true }],
 ];
 for (const [key, value] of settingsRows)
 	insert("settings", {
@@ -553,8 +554,10 @@ for (const asset of assetsList) {
 			status = chance(0.5) ? "assigned" : "scheduled";
 		} else if (isPast && chance(0.015)) {
 			status = "cancelled";
-		} else if (isPast && chance(0.05)) {
+		} else if (isPast && chance(date >= addDays(TODAY, -7) ? 0.05 : 0.006)) {
+			// Casi todas las novedades antiguas ya se reprogramaron; quedan pocas abiertas.
 			status = "not_executed";
+			agg(date, asset).scheduled++; // cuenta como programada no cumplida
 		} else {
 			// Ejecución
 			agg(date, asset).scheduled++;
@@ -688,7 +691,8 @@ for (const asset of assetsList) {
 					if (stopAt === "pending_biomed" || stopAt === "pending_handover") {
 						finalStatus = stopAt;
 					} else {
-						const unfit = asset.typeKey.startsWith("eq:") && chance(0.008);
+						const unfit =
+							asset.typeKey.startsWith("eq:") && date >= addDays(TODAY, -10) && chance(0.03);
 						if (unfit) {
 							finalStatus = "unfit";
 						} else {
