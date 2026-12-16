@@ -1,11 +1,12 @@
-import { defineConfig } from "cf/config";
+import { bindings, defineConfig } from "cf/config";
 import * as entrypoint from "./src/worker/index.ts" with { type: "cf-worker" };
 
 /**
  * Configuración de Cloudflare (cf 1.x).
  * Modos: development (local), test (Vitest), staging y production (`--mode`).
  * Las previews de cada PR usan `isPreview`.
- * D1, R2 y Queues se agregan en los PR siguientes (ver plan de la Fase 0).
+ * Cada entorno tiene su propia D1 y su propio bucket R2 (privado). Las previews
+ * comparten una D1 y un bucket de preview con datos ficticios (ADR 0014).
  */
 export default defineConfig(({ mode, isPreview }) => {
 	const environment = isPreview ? "preview" : (mode ?? "development");
@@ -16,6 +17,8 @@ export default defineConfig(({ mode, isPreview }) => {
 			: environment === "staging" || environment === "preview"
 				? "gestion-desincrustacion-staging"
 				: "gestion-desincrustacion-dev";
+	const resourceSuffix =
+		environment === "development" || environment === "test" ? "dev" : environment;
 
 	return {
 		worker: {
@@ -27,7 +30,11 @@ export default defineConfig(({ mode, isPreview }) => {
 				runWorkerFirst: ["/api/*"],
 			},
 			observability: { enabled: true },
-			env: {},
+			env: {
+				DB: bindings.d1({ name: `gestion-desincrustacion-${resourceSuffix}` }),
+				FILES: bindings.r2({ name: `gestion-desincrustacion-${resourceSuffix}` }),
+				APP_ENV: bindings.text(environment),
+			},
 		},
 	};
 });
