@@ -29,6 +29,8 @@
 	--color-caution-wash: #f6ecdb;
 	--color-fail: #c23a1a;
 	--color-fail-wash: #f9e6e1;
+	/* Texto no conforme sobre su fondo lavado: 5,6:1. */
+	--color-fail-strong: #a8301a;
 	--color-on-status: #ffffff;
 	--color-night: #0b1626;
 
@@ -88,6 +90,7 @@
 	--color-caution-wash: #33290f;
 	--color-fail: #ff8a70;
 	--color-fail-wash: #3a1d19;
+	--color-fail-strong: #ff8a70;
 	--color-on-status: #0b1626;
 	--shadow-float: 0 1px 2px rgb(0 0 0 / 0.4), 0 8px 24px rgb(0 0 0 / 0.5);
 	color-scheme: dark;

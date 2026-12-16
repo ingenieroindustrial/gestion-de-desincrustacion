@@ -299,7 +299,12 @@ export function DesignPage() {
 						title="Color"
 						intro="Papel y tinta en azul. El azul de marca se usa plano. El azul claro solo rellena detrás de texto en tinta. Contraste medido sobre papel claro (WCAG AA ≥ 4,5:1 para texto, ≥ 3:1 para controles)."
 					>
-						<div className="overflow-x-auto">
+						<div
+							className="overflow-x-auto"
+							tabIndex={0}
+							role="region"
+							aria-label="Tabla de colores (desplazable)"
+						>
 							<table className="w-full min-w-[40rem] border-collapse text-sm">
 								<thead>
 									<tr className="border-b border-ink text-left">
@@ -638,7 +643,12 @@ export function DesignPage() {
 						title="Tablas"
 						intro="Densas y tranquilas: filas de 44 px, cifras en mono alineadas a la derecha y filete de 1 px. En teléfono se desplazan horizontalmente sin romper columnas."
 					>
-						<div className="overflow-x-auto border-t border-ink">
+						<div
+							className="overflow-x-auto border-t border-ink"
+							tabIndex={0}
+							role="region"
+							aria-label="Tabla de ejemplo (desplazable)"
+						>
 							<table className="w-full min-w-[46rem] border-collapse text-sm">
 								<caption className="sr-only">
 									Órdenes de desincrustación de hoy, Sede Kennedy

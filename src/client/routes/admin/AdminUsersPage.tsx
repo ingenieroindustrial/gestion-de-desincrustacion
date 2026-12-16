@@ -373,7 +373,12 @@ export function AdminUsersPage() {
 						</EmptyState>
 					)}
 					{users && users.length > 0 && (
-						<div className="overflow-x-auto border-t border-ink">
+						<div
+							className="overflow-x-auto border-t border-ink"
+							tabIndex={0}
+							role="region"
+							aria-label="Usuarios (desplazable)"
+						>
 							<table className="w-full min-w-[52rem] border-collapse text-sm">
 								<caption className="sr-only">Usuarios de la aplicación</caption>
 								<thead>
