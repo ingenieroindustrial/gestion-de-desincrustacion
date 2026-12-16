@@ -1,2 +1,10 @@
-/** Módulos puros compartidos entre cliente y servidor (PR 4). */
+/** Módulos puros compartidos entre cliente y servidor. */
 export const PRODUCT_NAME = "Gestión de Desincrustación";
+
+export * from "./work-order/states.ts";
+export * from "./work-order/state-machine.ts";
+export * from "./work-order/overdue.ts";
+export * from "./bands/evaluate.ts";
+export * from "./kpi/stats.ts";
+export * from "./kpi/p-chart.ts";
+export * from "./schemas/reading.ts";

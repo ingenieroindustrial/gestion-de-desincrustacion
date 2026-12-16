@@ -1,0 +1,37 @@
+name: Staging
+
+on:
+  push:
+    branches: [main]
+
+concurrency:
+  group: staging
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    name: Verificar y desplegar a staging
+    runs-on: ubuntu-latest
+    environment: staging
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .node-version
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run lint
+      - run: npm test
+      - name: Preparar D1 y R2 de staging
+        if: env.CLOUDFLARE_API_TOKEN != ''
+        run: scripts/ci-d1-migrate.sh staging
+      - name: Desplegar
+        if: env.CLOUDFLARE_API_TOKEN != ''
+        run: npx cf deploy --mode staging --message "staging ${GITHUB_SHA::7}"

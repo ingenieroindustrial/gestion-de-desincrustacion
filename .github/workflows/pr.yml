@@ -1,0 +1,97 @@
+name: PR
+
+on:
+  pull_request:
+
+concurrency:
+  group: pr-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    name: Verificaciones
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .node-version
+          cache: npm
+      - run: npm ci
+      - name: Typecheck
+        run: npm run typecheck
+      - name: Lint
+        run: npm run lint
+      - name: Formato
+        run: npm run format:check
+      - name: Pruebas
+        run: npm test
+      - name: Cobertura del dominio (src/shared ≥ 90 %)
+        run: npm run test:coverage
+      - name: Build
+        run: npm run build
+
+  preview:
+    name: Preview
+    needs: checks
+    runs-on: ubuntu-latest
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    permissions:
+      contents: read
+      pull-requests: write
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+    steps:
+      - name: Comprobar secretos de Cloudflare
+        id: secrets
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ACCOUNT_ID" ]; then
+            echo "Faltan CLOUDFLARE_API_TOKEN o CLOUDFLARE_ACCOUNT_ID; se omite la preview." >> "$GITHUB_STEP_SUMMARY"
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/checkout@v4
+        if: steps.secrets.outputs.ready == 'true'
+      - uses: actions/setup-node@v4
+        if: steps.secrets.outputs.ready == 'true'
+        with:
+          node-version-file: .node-version
+          cache: npm
+      - run: npm ci
+        if: steps.secrets.outputs.ready == 'true'
+      # Solo migraciones: la semilla de preview se carga una sola vez, no en cada push,
+      # para no gastar las 100 000 escrituras diarias del plan gratuito en cada push (ADR 0014).
+      - name: Preparar D1 y R2 de preview
+        if: steps.secrets.outputs.ready == 'true'
+        run: scripts/ci-d1-migrate.sh preview
+      - name: Desplegar preview
+        id: deploy
+        if: steps.secrets.outputs.ready == 'true'
+        run: |
+          set -o pipefail
+          npx cf previews deploy --preview-name "pr-${{ github.event.pull_request.number }}" | tee preview.log
+          url=$(grep -oE 'https://[^"[:space:]]+\.workers\.dev[^"[:space:]]*' preview.log | head -1)
+          echo "url=$url" >> "$GITHUB_OUTPUT"
+      - name: Comentar la URL en el PR
+        if: steps.deploy.outputs.url != ''
+        uses: actions/github-script@v7
+        env:
+          PREVIEW_URL: ${{ steps.deploy.outputs.url }}
+        with:
+          script: |
+            const marker = "<!-- preview-url -->";
+            const body = `${marker}\n**Preview:** ${process.env.PREVIEW_URL}\n\nCommit \`${context.sha.slice(0, 7)}\`. Solo datos semilla ficticios.`;
+            const { owner, repo } = context.repo;
+            const issue_number = context.payload.pull_request.number;
+            const comments = await github.paginate(github.rest.issues.listComments, { owner, repo, issue_number });
+            const existing = comments.find((c) => c.body?.includes(marker));
+            if (existing) {
+              await github.rest.issues.updateComment({ owner, repo, comment_id: existing.id, body });
+            } else {
+              await github.rest.issues.createComment({ owner, repo, issue_number, body });
+            }
