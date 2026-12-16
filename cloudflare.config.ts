@@ -9,10 +9,13 @@ import * as entrypoint from "./src/worker/index.ts" with { type: "cf-worker" };
  */
 export default defineConfig(({ mode, isPreview }) => {
 	const environment = isPreview ? "preview" : (mode ?? "development");
+	// Las previews de cada PR se publican como versiones del Worker de staging.
 	const name =
 		environment === "production"
 			? "gestion-desincrustacion"
-			: `gestion-desincrustacion-${environment === "development" || environment === "test" ? "dev" : environment}`;
+			: environment === "staging" || environment === "preview"
+				? "gestion-desincrustacion-staging"
+				: "gestion-desincrustacion-dev";
 
 	return {
 		worker: {
