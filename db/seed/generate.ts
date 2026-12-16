@@ -11,7 +11,9 @@
  */
 import { mkdirSync, writeFileSync } from "node:fs";
 import { parseArgs } from "node:util";
+import { generatePassword } from "../../src/shared/auth/credentials.ts";
 import { evaluateReading } from "../../src/shared/bands/evaluate.ts";
+import { DEFAULT_ITERATIONS, hashSecret } from "../../src/worker/security/password.ts";
 import { workOrderCode } from "../../src/shared/ids.ts";
 import {
 	DEMO_USERS,
@@ -105,14 +107,21 @@ for (const [key, name] of Object.entries(ROLE_NAMES)) {
 	roleIds[key] = id();
 	insert("roles", { id: roleIds[key], key, name });
 }
+// Contraseñas de demostración: aleatorias en cada generación (o la de
+// SEED_DEMO_PASSWORD) y escritas solo en db/seed/out, que no se versiona.
+const demoCredentials: string[] = [];
 const userIds: Record<string, string> = {};
 for (const u of DEMO_USERS) {
 	userIds[u.username] = id();
+	const password = process.env.SEED_DEMO_PASSWORD ?? generatePassword();
+	demoCredentials.push(`${u.username}\t${password}\t${u.roles.join(", ")}`);
 	insert("users", {
 		id: userIds[u.username],
 		username: u.username,
 		full_name: u.fullName,
 		job_title: u.jobTitle,
+		password_hash: await hashSecret(password, DEFAULT_ITERATIONS),
+		must_change_password: false,
 		active: true,
 		created_at: createdAt,
 		updated_at: createdAt,
@@ -348,6 +357,11 @@ const settingsRows: Array<[string, unknown]> = [
 	["records.max_backdate_hours", { value: 24, isExample: true }],
 	["email.enabled", { value: false, source: "ADR 0014" }],
 	["auth.force_password_change", { value: true, source: "ADR 0002" }],
+	["auth.session_hours", { value: 12, isExample: true, source: "ADR 0015" }],
+	["auth.idle_minutes", { value: 120, isExample: true, source: "ADR 0015" }],
+	["auth.max_failed_logins", { value: 5, isExample: true, source: "ADR 0015" }],
+	["auth.lockout_minutes", { value: 15, isExample: true, source: "ADR 0015" }],
+	["auth.password_min_length", { value: 10, isExample: true, source: "ADR 0015" }],
 ];
 for (const [key, value] of settingsRows)
 	insert("settings", {
@@ -752,6 +766,10 @@ for (const [k, v] of daily) {
 
 mkdirSync("db/seed/out", { recursive: true });
 writeFileSync(args.out as string, `${lines.join("\n")}\n`);
+writeFileSync(
+	"db/seed/out/credenciales-demo.tsv",
+	`usuario\tcontraseña\troles\n${demoCredentials.join("\n")}\n`,
+);
 const count = (table: string) => lines.filter((l) => l.startsWith(`INSERT INTO ${table} `)).length;
 console.log(
 	JSON.stringify(

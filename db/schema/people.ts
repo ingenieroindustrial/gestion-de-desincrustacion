@@ -10,8 +10,8 @@ import { sites, units } from "./catalog.ts";
 import { id, timestamps } from "./common.ts";
 
 /**
- * Usuarios del personal (no pacientes). Credenciales de ingreso en el PR 6
- * (ADR 0002). `pin_hash` es el PIN de firma (PBKDF2).
+ * Usuarios del personal (no pacientes). Ingreso con usuario y contraseña
+ * (ADR 0002 y 0015): `password_hash` y `pin_hash` (PIN de firma) usan PBKDF2.
  */
 export const users = sqliteTable(
 	"users",
@@ -23,6 +23,14 @@ export const users = sqliteTable(
 		documentType: text("document_type"),
 		documentNumber: text("document_number"),
 		jobTitle: text("job_title"),
+		passwordHash: text("password_hash"),
+		mustChangePassword: integer("must_change_password", { mode: "boolean" })
+			.notNull()
+			.default(true),
+		passwordChangedAt: text("password_changed_at"),
+		failedLogins: integer("failed_logins").notNull().default(0),
+		lockedUntil: text("locked_until"),
+		lastLoginAt: text("last_login_at"),
 		pinHash: text("pin_hash"),
 		active: integer("active", { mode: "boolean" }).notNull().default(true),
 		...timestamps,
@@ -41,6 +49,7 @@ export const ROLE_KEYS = [
 	"management",
 	"requester",
 ] as const;
+export type RoleKey = (typeof ROLE_KEYS)[number];
 
 export const roles = sqliteTable("roles", {
 	id: id(),
@@ -87,4 +96,24 @@ export const crewMembers = sqliteTable(
 			.references(() => users.id),
 	},
 	(t) => [primaryKey({ columns: [t.crewId, t.userId] })],
+);
+
+/**
+ * Sesiones de ingreso. El `id` es el SHA-256 del token de la cookie: si la tabla
+ * se filtra, los tokens no sirven para entrar (ADR 0015).
+ */
+export const sessions = sqliteTable(
+	"sessions",
+	{
+		id: text("id").primaryKey(),
+		userId: text("user_id")
+			.notNull()
+			.references(() => users.id),
+		createdAt: text("created_at").notNull(),
+		expiresAt: text("expires_at").notNull(),
+		lastSeenAt: text("last_seen_at").notNull(),
+		ip: text("ip"),
+		userAgent: text("user_agent"),
+	},
+	(t) => [index("sessions_user_idx").on(t.userId)],
 );
