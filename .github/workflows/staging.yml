@@ -29,7 +29,7 @@ jobs:
       - run: npm run typecheck
       - run: npm run lint
       - run: npm test
-      - name: Migrar D1 de staging
+      - name: Preparar D1 y R2 de staging
         if: env.CLOUDFLARE_API_TOKEN != ''
         run: scripts/ci-d1-migrate.sh staging
       - name: Desplegar
