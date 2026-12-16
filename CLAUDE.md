@@ -63,6 +63,7 @@ tests/           unit · integration · e2e
 - Errores de API en `application/problem+json`, con mensaje en español y código estable.
 - Las mutaciones offline llevan `Idempotency-Key`; se guardan `captured_at` y `received_at`.
 - Una OD CERRADA es inmutable: las correcciones van como adenda. La bitácora es solo de inserción. El catálogo usa borrado lógico.
+- Plan Workers Free (ADR 0014): máximo 10 ms de CPU por solicitud; lo pesado va a Queues o al navegador. Vigila `rows_read` de D1.
 - No se guardan datos de pacientes. Los binarios van a R2, nunca a D1. Nunca subas secretos al repositorio.
 - Textos de UI centralizados. Botones en infinitivo, trato de usted, sin emojis ni toasts para todo.
 
@@ -92,6 +93,6 @@ PENDIENTE_ENTREGA `pending_handover` · CERRADA `closed` · NO_EJECUTADA `not_ex
 
 ## Decisiones vigentes (resumen)
 0001 nombre y paleta azul · 0002 usuario y contraseña generados, gestionados por el Administrador, sin Zero Trust ni MFA por ahora · 0003 bandas de ejemplo, sin luminómetro definido ·
-0004 mide el operario, segregación apagada · 0005 biomédico también en habitaciones · 0006 receptor mixto · 0007 correo apagado hasta confirmar dominio y plan ·
+0004 mide el operario, segregación apagada · 0005 biomédico también en habitaciones · 0006 receptor mixto · 0007 sin dominio, plan Workers Free en workers.dev ·
 0008 dos sedes (Kennedy y Santa Ana), 1.500 OD/mes · 0009 frecuencias de ejemplo · 0010 plantilla estándar de programación · 0011 máximo 2 reprocesos ·
-0012 retención indefinida · 0013 commit inicial y Playwright MCP.
+0012 retención indefinida · 0013 commit inicial y Playwright MCP · 0014 plan gratuito de Workers (CPU 10 ms, sin correo, PDF limitados, respaldo por GitHub Actions).

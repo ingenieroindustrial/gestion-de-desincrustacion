@@ -1,11 +1,8 @@
-# 0007 · Dominio en Cloudflare y plan Workers Paid
+# 0007 · Sin dominio propio y plan gratuito de Workers
 
-- **Estado:** aceptada por valor por defecto (16/12/2026)
-- **Origen:** pregunta 7 de §14, sin respuesta
+- **Estado:** aceptada (16/12/2026). Reemplaza el valor por defecto inicial
+- **Origen:** pregunta 7 de §14. Respuesta de Andrés: "ningún dominio, ya que solo utilizaremos las funciones gratuitas de Cloudflare por Workers"
 
 ## Decisión
-Se asume que existe dominio propio en Cloudflare y plan Workers Paid. El **envío de correo queda desactivado** (bandera de configuración) hasta confirmarlo; las notificaciones funcionan en la app.
-
-## Consecuencias
-- Para desplegar previews y staging se necesita una cuenta de Cloudflare y un token de API en GitHub Secrets.
-- Browser Run (PDF), Queues y D1 Time Travel de 30 días requieren plan pago.
+- La app se publica en un subdominio `*.workers.dev` del plan **Workers Free**. No hay dominio propio.
+- Las adaptaciones que esto obliga están en el ADR 0014.
