@@ -21,6 +21,7 @@ import { audit } from "../audit.ts";
 import { requireAuth } from "../auth/middleware.ts";
 import type { AppEnv, CurrentUser } from "../env.ts";
 import { ApiError, readJson } from "../http/problem.ts";
+import { assetImportRoutes } from "./catalog-import.ts";
 import { checkpointPhotoRoutes, protocolRoutes, templateRoutes } from "./catalog-versions.ts";
 
 /** Quién lee y quién edita el catálogo (§2). La autorización se valida aquí, nunca en el cliente. */
@@ -389,6 +390,7 @@ const assets = resource({
 		unitId: "t.unit_id = ?",
 		class: "t.class = ?",
 		roomId: "t.room_id = ?",
+		qrToken: "t.qr_token = ?",
 	},
 	check: async (db, body, current) => {
 		const type = await mustExist(
@@ -544,6 +546,7 @@ export const catalogRoutes = new Hono<AppEnv>()
 	.route("/floors", floors)
 	.route("/units", units)
 	.route("/asset-types", assetTypes)
+	.route("/assets/import", assetImportRoutes)
 	.route("/assets", assets)
 	.route("/products", products)
 	.route("/luminometers", luminometers)

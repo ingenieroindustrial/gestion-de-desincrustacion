@@ -9,6 +9,7 @@ import { ApiError, onError, problemResponse } from "./http/problem.ts";
 import { adminUserRoutes } from "./routes/admin-users.ts";
 import { authRoutes } from "./routes/auth.ts";
 import { catalogRoutes } from "./routes/catalog.ts";
+import { savedFilterRoutes, workOrderRoutes } from "./routes/work-orders.ts";
 import { dashboardRoutes } from "./routes/dashboard.ts";
 import { fieldRoutes } from "./routes/field.ts";
 
@@ -71,6 +72,8 @@ export function createApp() {
 	app.route(`/api/${API_VERSION}/field`, fieldRoutes);
 	app.route(`/api/${API_VERSION}/dashboard`, dashboardRoutes);
 	app.route(`/api/${API_VERSION}/catalog`, catalogRoutes);
+	app.route(`/api/${API_VERSION}/work-orders`, workOrderRoutes);
+	app.route(`/api/${API_VERSION}/saved-filters`, savedFilterRoutes);
 
 	app.onError(onError);
 	app.notFound((c) =>

@@ -1,4 +1,5 @@
-import { UsersThreeIcon } from "@phosphor-icons/react";
+import { FileArrowUpIcon, QrCodeIcon, UsersThreeIcon } from "@phosphor-icons/react";
+import { Link } from "@tanstack/react-router";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import type { Role } from "../../../shared/auth/roles.ts";
@@ -12,7 +13,8 @@ import {
 } from "../../../shared/schemas/catalog-input.ts";
 import { queryClient } from "../../auth/session.ts";
 import { api, ApiProblem } from "../../lib/api.ts";
-import { Button } from "../../ui/Button.tsx";
+import { Button, buttonClasses } from "../../ui/Button.tsx";
+import { cx } from "../../ui/cx.ts";
 import { Message } from "../../ui/Message.tsx";
 import { Segmented } from "../../ui/Segmented.tsx";
 import { Checkbox, Select } from "../../ui/Select.tsx";
@@ -206,6 +208,16 @@ export function AssetsSection({ roles }: { roles: Role[] }) {
 						value={unitId}
 						onChange={(e) => setUnitId(e.target.value)}
 					/>
+					<Link to="/catalogo/etiquetas" className={cx(buttonClasses("quiet"), "gap-2")}>
+						<QrCodeIcon aria-hidden="true" size={18} />
+						Imprimir etiquetas QR
+					</Link>
+					{canWrite && (
+						<Link to="/catalogo/importar" className={cx(buttonClasses("quiet"), "gap-2")}>
+							<FileArrowUpIcon aria-hidden="true" size={18} />
+							Importar desde Excel
+						</Link>
+					)}
 				</div>
 			}
 			columns={[
