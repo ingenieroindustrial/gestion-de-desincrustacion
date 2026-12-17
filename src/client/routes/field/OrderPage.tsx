@@ -242,8 +242,10 @@ function ExecutionStep({
 			{detail.equipment.length > 0 && (
 				<section className="flex flex-col gap-4" aria-labelledby="equipos-titulo">
 					<h2 id="equipos-titulo" className="eyebrow">
-						2 · Estado de{" "}
-						{detail.equipment.length === 1 ? "el equipo" : `los ${detail.equipment.length} equipos`}
+						2 · Estado{" "}
+						{detail.equipment.length === 1
+							? "del equipo"
+							: `de los ${detail.equipment.length} equipos`}
 					</h2>
 					{detail.equipment.map((item) => (
 						<EquipmentCard
