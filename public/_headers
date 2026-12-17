@@ -7,3 +7,6 @@
   Referrer-Policy: same-origin
   Permissions-Policy: camera=(self), geolocation=(self), microphone=(), payment=(), usb=()
   Cross-Origin-Opener-Policy: same-origin
+/sw.js
+  Cache-Control: no-cache
+  Service-Worker-Allowed: /
