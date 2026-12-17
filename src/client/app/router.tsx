@@ -20,6 +20,7 @@ import {
 	SuppliesSection,
 	TypesSection,
 } from "../routes/catalog/CatalogSections.tsx";
+import { ScheduleImportPage } from "../routes/schedule/import/ScheduleImportPage.tsx";
 import { BatchesPage } from "../routes/schedule/plans/BatchesPage.tsx";
 import { HolidaysPage } from "../routes/schedule/plans/HolidaysPage.tsx";
 import { PlanWizardPage } from "../routes/schedule/plans/PlanWizardPage.tsx";
@@ -186,6 +187,11 @@ const batchesRoute = createRoute({
 	path: "/programacion/lotes",
 	component: () => <BatchesPage roles={useCatalogRoles()} />,
 });
+const scheduleImportRoute = createRoute({
+	getParentRoute: () => appRoute,
+	path: "/programacion/importar",
+	component: () => <ScheduleImportPage roles={useCatalogRoles()} />,
+});
 const holidaysRoute = createRoute({
 	getParentRoute: () => appRoute,
 	path: "/admin/configuracion/festivos",
@@ -262,6 +268,7 @@ export const router = createRouter({
 			planWizardRoute,
 			batchesRoute,
 			holidaysRoute,
+			scheduleImportRoute,
 			...pendingRoutes,
 		]),
 	]),

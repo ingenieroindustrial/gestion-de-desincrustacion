@@ -40,7 +40,7 @@ function describe(b: Batch): string {
 			? `Mover ${a.days > 0 ? "+" : ""}${a.days} días`
 			: (ACTION_LABELS[a.action] ?? a.action);
 	}
-	return "Importación";
+	return b.summary.fileName || "Importación";
 }
 
 function statusText(b: Batch): string {
