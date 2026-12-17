@@ -407,3 +407,108 @@ export const sequences = sqliteTable("sequences", {
 	name: text("name").primaryKey(),
 	value: integer("value").notNull().default(0),
 });
+
+/**
+ * Entrega de una OD al servicio (ADR 0023): firmada o rechazada. Solo inserción.
+ * `payload_json` es el JSON canónico firmado; `payload_sha256` su hash.
+ */
+export const handovers = sqliteTable(
+	"handovers",
+	{
+		id: id(),
+		workOrderId: text("work_order_id")
+			.notNull()
+			.references(() => workOrders.id),
+		attempt: integer("attempt").notNull(),
+		outcome: text("outcome", { enum: ["signed", "rejected"] }).notNull(),
+		presentedBy: text("presented_by")
+			.notNull()
+			.references(() => users.id),
+		receiverKind: text("receiver_kind", { enum: ["user", "external"] }),
+		receiverUserId: text("receiver_user_id").references(() => users.id),
+		receiverName: text("receiver_name"),
+		receiverDocumentType: text("receiver_document_type"),
+		receiverDocumentNumber: text("receiver_document_number"),
+		receiverJobTitle: text("receiver_job_title"),
+		receiverUnit: text("receiver_unit"),
+		rejectionReason: text("rejection_reason"),
+		signatureSvgKey: text("signature_svg_key"),
+		signaturePngKey: text("signature_png_key"),
+		signatureSha256: text("signature_sha256"),
+		payloadJson: text("payload_json"),
+		payloadSha256: text("payload_sha256"),
+		policyVersion: integer("policy_version"),
+		ip: text("ip"),
+		userAgent: text("user_agent"),
+		geoJson: text("geo_json"),
+		/** Hora del servidor. */
+		signedAt: text("signed_at").notNull(),
+		...timestamps,
+	},
+	(t) => [index("handovers_wo_idx").on(t.workOrderId, t.signedAt)],
+);
+
+/** Acta en PDF de una entrega firmada y su código de verificación pública (ADR 0023). */
+export const handoverCertificates = sqliteTable(
+	"handover_certificates",
+	{
+		id: id(),
+		handoverId: text("handover_id")
+			.notNull()
+			.references(() => handovers.id),
+		workOrderId: text("work_order_id")
+			.notNull()
+			.references(() => workOrders.id),
+		verificationCode: text("verification_code").notNull(),
+		status: text("status", { enum: ["pending", "ready"] })
+			.notNull()
+			.default("pending"),
+		pdfKey: text("pdf_key"),
+		pdfSha256: text("pdf_sha256"),
+		attempts: integer("attempts").notNull().default(0),
+		lastError: text("last_error"),
+		generatedAt: text("generated_at"),
+		...timestamps,
+	},
+	(t) => [
+		uniqueIndex("handover_certificates_code_uq").on(t.verificationCode),
+		uniqueIndex("handover_certificates_handover_uq").on(t.handoverId),
+		index("handover_certificates_wo_idx").on(t.workOrderId),
+	],
+);
+
+/** Adenda sobre una OD cerrada: la corrección no cambia el acta ni su hash (§3, ADR 0023). */
+export const addenda = sqliteTable(
+	"addenda",
+	{
+		id: id(),
+		workOrderId: text("work_order_id")
+			.notNull()
+			.references(() => workOrders.id),
+		reason: text("reason").notNull(),
+		body: text("body").notNull(),
+		signedBy: text("signed_by")
+			.notNull()
+			.references(() => users.id),
+		signedAt: text("signed_at").notNull(),
+		...timestamps,
+	},
+	(t) => [index("addenda_wo_idx").on(t.workOrderId, t.signedAt)],
+);
+
+/** Política interna de firma electrónica, versionada (§4.6). Solo inserción. */
+export const signaturePolicies = sqliteTable(
+	"signature_policies",
+	{
+		id: id(),
+		version: integer("version").notNull(),
+		title: text("title").notNull(),
+		body: text("body").notNull(),
+		acceptanceText: text("acceptance_text").notNull(),
+		isExample: integer("is_example", { mode: "boolean" }).notNull().default(false),
+		publishedBy: text("published_by").references(() => users.id),
+		publishedAt: text("published_at").notNull(),
+		...timestamps,
+	},
+	(t) => [uniqueIndex("signature_policies_version_uq").on(t.version)],
+);

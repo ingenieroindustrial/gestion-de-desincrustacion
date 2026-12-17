@@ -55,6 +55,7 @@ const OPEN_STATUSES: WorkOrderStatus[] = [
 	"rework",
 	"escalated",
 	"unfit",
+	"pending_handover",
 ];
 /** Días hacia atrás que Mi turno sigue mostrando una OD abierta (vencida). */
 const CARRY_OVER_DAYS = 7;
@@ -67,6 +68,7 @@ const ACTION_ORDER: Partial<Record<WorkOrderStatus, number>> = {
 	assigned: 3,
 	scheduled: 3,
 	escalated: 4,
+	pending_handover: 5,
 };
 
 interface Snapshot {
@@ -576,7 +578,7 @@ export const fieldRoutes = new Hono<AppEnv>()
 				).results
 			: [];
 
-		const [lums, lots, execution, issue, photos, acceptance] = await Promise.all([
+		const [lums, lots, execution, issue, photos, acceptance, rejection] = await Promise.all([
 			db
 				.prepare(
 					`SELECT id, serial, model, verification_due_at AS verificationDueAt FROM luminometers
@@ -632,6 +634,17 @@ export const fieldRoutes = new Hono<AppEnv>()
 				)
 				.bind(order.id)
 				.first<{ justification: string; acceptedAt: string; acceptedBy: string }>(),
+			// Rechazo del receptor que abrió este intento (ADR 0023): se relimpia y se mide todo.
+			order.status === "rework"
+				? db
+						.prepare(
+							`SELECT rejection_reason AS reason, receiver_name AS receiverName, signed_at AS rejectedAt
+							FROM handovers WHERE work_order_id = ? AND outcome = 'rejected' AND attempt = ?
+							ORDER BY signed_at DESC LIMIT 1`,
+						)
+						.bind(order.id, order.attempt - 1)
+						.first<{ reason: string; receiverName: string | null; rejectedAt: string }>()
+				: null,
 		]);
 
 		return c.json({
@@ -670,6 +683,7 @@ export const fieldRoutes = new Hono<AppEnv>()
 			execution: execution ?? null,
 			issue: issue ?? null,
 			acceptance: acceptance ?? null,
+			rejection: rejection ?? null,
 			photos: photos.results,
 			luminometerModel: order.snapshot.luminometerModel,
 			checkpoints: points.map((p) => {

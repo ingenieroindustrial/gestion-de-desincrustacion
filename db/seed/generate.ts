@@ -14,6 +14,7 @@ import { parseArgs } from "node:util";
 import { generatePassword } from "../../src/shared/auth/credentials.ts";
 import { evaluateReading } from "../../src/shared/bands/evaluate.ts";
 import { DEFAULT_ITERATIONS, hashSecret } from "../../src/worker/security/password.ts";
+import { weakPin } from "../../src/shared/handover/schemas.ts";
 import { workOrderCode } from "../../src/shared/ids.ts";
 import { DEFAULT_ISSUE_REASONS, FIELD_SETTING_KEYS } from "../../src/shared/field/settings.ts";
 import {
@@ -115,6 +116,14 @@ for (const [key, name] of Object.entries(ROLE_NAMES)) {
 		`INSERT OR IGNORE INTO roles (id, key, name) VALUES (${q(`role-${key}`)}, ${q(key)}, ${q(name)});`,
 	);
 }
+/** PIN de 6 dígitos aleatorio que no sea obvio. */
+function generatePin(): string {
+	for (;;) {
+		const n = crypto.getRandomValues(new Uint32Array(1))[0] ?? 0;
+		const pin = String(n % 1_000_000).padStart(6, "0");
+		if (!weakPin(pin)) return pin;
+	}
+}
 // Contraseñas de demostración: aleatorias en cada generación (o la de
 // SEED_DEMO_PASSWORD) y escritas solo en db/seed/out, que no se versiona.
 const demoCredentials: string[] = [];
@@ -122,13 +131,16 @@ const userIds: Record<string, string> = {};
 for (const u of DEMO_USERS) {
 	userIds[u.username] = id();
 	const password = process.env.SEED_DEMO_PASSWORD ?? generatePassword();
-	demoCredentials.push(`${u.username}\t${password}\t${u.roles.join(", ")}`);
+	// PIN de firma solo para receptores (ADR 0023), también aleatorio y fuera del repositorio.
+	const pin = u.roles.includes("receiver") ? generatePin() : "";
+	demoCredentials.push(`${u.username}\t${password}\t${u.roles.join(", ")}\t${pin}`);
 	insert("users", {
 		id: userIds[u.username],
 		username: u.username,
 		full_name: u.fullName,
 		job_title: u.jobTitle,
 		password_hash: await hashSecret(password, DEFAULT_ITERATIONS),
+		pin_hash: pin ? await hashSecret(pin, DEFAULT_ITERATIONS) : null,
 		must_change_password: false,
 		active: true,
 		created_at: createdAt,
@@ -954,7 +966,7 @@ for (const [year, value] of Object.entries(yearSeq)) {
 writeFileSync(args.out as string, `${lines.join("\n")}\n`);
 writeFileSync(
 	"db/seed/out/credenciales-demo.tsv",
-	`usuario\tcontraseña\troles\n${demoCredentials.join("\n")}\n`,
+	`usuario\tcontraseña\troles\tpin\n${demoCredentials.join("\n")}\n`,
 );
 const count = (table: string) => lines.filter((l) => l.startsWith(`INSERT INTO ${table} `)).length;
 console.log(
