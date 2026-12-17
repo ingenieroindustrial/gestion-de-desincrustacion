@@ -34,6 +34,25 @@ jobs:
       - name: Build
         run: npm run build
 
+  e2e:
+    name: E2E (flujos 2, 3, 4 y 6)
+    needs: checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .node-version
+          cache: npm
+      - run: npm ci
+      - name: Instalar Chromium de Playwright
+        run: npx playwright install --with-deps chromium
+      # Siembra una D1 local nueva con credenciales generadas en la corrida; no se suben
+      # reportes, trazas ni capturas porque el repositorio es público.
+      - name: Pruebas E2E
+        run: npm run e2e
+
   preview:
     name: Preview
     needs: checks
