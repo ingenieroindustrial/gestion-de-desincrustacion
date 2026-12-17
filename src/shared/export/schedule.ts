@@ -121,7 +121,7 @@ export function sortForExport<T extends ExportOrder>(orders: readonly T[]): T[] 
 	);
 }
 
-function csvCell(value: string): string {
+export function csvCell(value: string): string {
 	// Las celdas que empiezan con = + - @ se neutralizan para que Excel no las evalúe.
 	const safe = /^[=+\-@\t\r]/.test(value) ? `'${value}` : value;
 	return /[";\n\r]/.test(safe) ? `"${safe.replaceAll('"', '""')}"` : safe;

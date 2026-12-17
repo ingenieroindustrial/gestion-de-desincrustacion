@@ -1,4 +1,4 @@
-import { bindings, defineConfig } from "cf/config";
+import { bindings, defineConfig, triggers } from "cf/config";
 import * as entrypoint from "./src/worker/index.ts" with { type: "cf-worker" };
 
 /**
@@ -30,6 +30,9 @@ export default defineConfig(({ mode, isPreview }) => {
 				runWorkerFirst: ["/api/*"],
 			},
 			observability: { enabled: true },
+			// Un solo cron (el plan gratuito admite 5 por cuenta): recalcula agregados y crea
+			// notificaciones; el resumen diario sale en el primer ciclo después de su hora (ADR 0024).
+			triggers: [triggers.scheduled({ schedule: "*/15 * * * *" })],
 			env: {
 				DB: bindings.d1({ name: `gestion-desincrustacion-${resourceSuffix}` }),
 				FILES: bindings.r2({ name: `gestion-desincrustacion-${resourceSuffix}` }),

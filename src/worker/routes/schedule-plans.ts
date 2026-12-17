@@ -976,12 +976,13 @@ export const scheduleBatchRoutes = new Hono<AppEnv>()
 				db
 					.prepare(
 						`UPDATE work_orders SET status = 'cancelled', cancel_reason = 'batch_undone', updated_at = ${NOW}
-						WHERE batch_id = ? AND staged = 0 AND status IN ('scheduled', 'assigned')`,
+						WHERE batch_id = ? AND staged = 0 AND status IN ('scheduled', 'assigned') RETURNING id`,
 					)
 					.bind(batch.id),
 				markUndone(db, batch.id, user.id, { kept }),
 			]);
-			undo = { cancelled: cancelled?.meta.changes ?? 0, kept };
+			// RETURNING y no meta.changes: D1 suma las filas que escriben los triggers (ADR 0024).
+			undo = { cancelled: cancelled?.results.length ?? 0, kept };
 			await db
 				.prepare(
 					"UPDATE schedule_batches SET summary_json = json_set(summary_json, '$.undo', json(?)) WHERE id = ?",

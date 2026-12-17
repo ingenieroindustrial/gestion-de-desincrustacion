@@ -60,6 +60,7 @@ export const workOrders = sqliteTable(
 		index("work_orders_assignee_date_idx").on(t.assigneeId, t.scheduledDate),
 		index("work_orders_crew_date_idx").on(t.crewId, t.scheduledDate),
 		index("work_orders_batch_idx").on(t.batchId),
+		index("work_orders_date_idx").on(t.scheduledDate),
 	],
 );
 
@@ -511,4 +512,69 @@ export const signaturePolicies = sqliteTable(
 		...timestamps,
 	},
 	(t) => [uniqueIndex("signature_policies_version_uq").on(t.version)],
+);
+
+/** Día y servicio cuyos agregados deben recalcularse (ADR 0024). Lo llenan triggers de SQLite. */
+export const kpiDirty = sqliteTable(
+	"kpi_dirty",
+	{
+		date: text("date").notNull(),
+		unitId: text("unit_id").notNull(),
+		markedAt: text("marked_at").notNull(),
+		/** Lote del recálculo que lo tomó; se limpia si se vuelve a marcar durante el recálculo. */
+		claim: text("claim"),
+	},
+	(t) => [uniqueIndex("kpi_dirty_uq").on(t.date, t.unitId)],
+);
+
+/** Notificación en la aplicación (§4.8). Una por usuario, tipo y entidad. */
+export const notifications = sqliteTable(
+	"notifications",
+	{
+		id: id(),
+		userId: text("user_id")
+			.notNull()
+			.references(() => users.id),
+		kind: text("kind").notNull(),
+		entityId: text("entity_id").notNull(),
+		title: text("title").notNull(),
+		body: text("body").notNull(),
+		link: text("link"),
+		readAt: text("read_at"),
+		...timestamps,
+	},
+	(t) => [
+		uniqueIndex("notifications_user_kind_entity_uq").on(t.userId, t.kind, t.entityId),
+		index("notifications_user_created_idx").on(t.userId, t.createdAt),
+	],
+);
+
+/** Tipos de notificación que cada usuario decide no recibir. */
+export const notificationPreferences = sqliteTable(
+	"notification_preferences",
+	{
+		userId: text("user_id")
+			.notNull()
+			.references(() => users.id),
+		kind: text("kind").notNull(),
+		enabled: integer("enabled", { mode: "boolean" }).notNull(),
+		updatedAt: text("updated_at").notNull(),
+	},
+	(t) => [uniqueIndex("notification_preferences_uq").on(t.userId, t.kind)],
+);
+
+/** Acciones de mejora del informe mensual al Comité de Infecciones. Solo inserción. */
+export const reportNotes = sqliteTable(
+	"report_notes",
+	{
+		id: id(),
+		period: text("period").notNull(),
+		siteId: text("site_id"),
+		body: text("body").notNull(),
+		authorId: text("author_id")
+			.notNull()
+			.references(() => users.id),
+		...timestamps,
+	},
+	(t) => [index("report_notes_period_idx").on(t.period, t.createdAt)],
 );

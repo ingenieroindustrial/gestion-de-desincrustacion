@@ -131,7 +131,7 @@ async function receiversFor(db: D1, head: OrderHead) {
 	return results.map((r) => ({ ...r, hasPin: r.hasPin === 1 }));
 }
 
-async function certificateOf(db: D1, workOrderId: string) {
+export async function certificateOf(db: D1, workOrderId: string) {
 	return db
 		.prepare(
 			`SELECT c.id, c.verification_code AS code, c.status, c.generated_at AS generatedAt,
@@ -154,7 +154,7 @@ async function certificateOf(db: D1, workOrderId: string) {
 		}>();
 }
 
-function summaryJson(summary: OrderSummary) {
+export function summaryJson(summary: OrderSummary) {
 	const h = summary.head;
 	return {
 		order: {

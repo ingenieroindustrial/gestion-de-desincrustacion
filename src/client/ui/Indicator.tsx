@@ -1,4 +1,5 @@
 import { ArrowDownRightIcon, ArrowRightIcon, ArrowUpRightIcon } from "@phosphor-icons/react";
+import type { ReactNode } from "react";
 import { formatPercent, formatPointDelta } from "../../shared/format.ts";
 import { cx } from "./cx.ts";
 import { Sparkline } from "./Sparkline.tsx";
@@ -17,6 +18,8 @@ export function Indicator({
 	higherIsBetter = true,
 	targetIsExample = false,
 	detail,
+	format = "percent",
+	action,
 }: {
 	label: string;
 	value: number | null;
@@ -27,7 +30,22 @@ export function Indicator({
 	targetIsExample?: boolean;
 	/** Base del cálculo, p. ej. «412 de 455». */
 	detail?: string | undefined;
+	/** `average`: promedio con dos decimales (p. ej. intentos hasta conformidad). */
+	format?: "percent" | "average";
+	/** Enlace de profundización, al pie. */
+	action?: ReactNode;
 }) {
+	const show = (v: number) =>
+		format === "average"
+			? new Intl.NumberFormat("es-CO", {
+					minimumFractionDigits: 2,
+					maximumFractionDigits: 2,
+				}).format(v)
+			: formatPercent(v);
+	const showDelta = (v: number) =>
+		format === "average"
+			? `${v > 0 ? "+" : v < 0 ? "−" : ""}${new Intl.NumberFormat("es-CO", { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(Math.abs(v))}`
+			: formatPointDelta(v);
 	const change = value !== null && previous !== null ? value - previous : null;
 	const improving = change !== null && (higherIsBetter ? change > 0 : change < 0);
 	const meetsTarget =
@@ -51,7 +69,7 @@ export function Indicator({
 						value === null && "text-control",
 					)}
 				>
-					{value === null ? "Sin datos" : formatPercent(value)}
+					{value === null ? "Sin datos" : show(value)}
 				</data>
 				{change !== null && (
 					<p
@@ -61,7 +79,7 @@ export function Indicator({
 						)}
 					>
 						<Arrow aria-hidden="true" size={14} />
-						{formatPointDelta(change)}
+						{showDelta(change)}
 						<span className="sr-only">
 							frente al periodo anterior{" "}
 							{improving ? "(mejora)" : change === 0 ? "(sin cambio)" : "(empeora)"}
@@ -101,7 +119,12 @@ export function Indicator({
 					</>
 				)}
 			</p>
-			{detail && <p className="font-mono text-2xs text-graphite tabular">{detail}</p>}
+			{(detail || action) && (
+				<div className="mt-auto flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+					{detail && <p className="font-mono text-2xs text-graphite tabular">{detail}</p>}
+					{action}
+				</div>
+			)}
 		</section>
 	);
 }

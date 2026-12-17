@@ -16,6 +16,7 @@ import { evaluateReading } from "../../src/shared/bands/evaluate.ts";
 import { DEFAULT_ITERATIONS, hashSecret } from "../../src/worker/security/password.ts";
 import { weakPin } from "../../src/shared/handover/schemas.ts";
 import { workOrderCode } from "../../src/shared/ids.ts";
+import { clearDailySql, rebuildDailySql } from "../../src/shared/kpi/aggregate.ts";
 import { DEFAULT_ISSUE_REASONS, FIELD_SETTING_KEYS } from "../../src/shared/field/settings.ts";
 import {
 	type ProtocolStep,
@@ -654,38 +655,6 @@ function rluMedian(unitKey: string, cp: CheckpointRef, date: string, attempt: nu
 }
 
 // ---------- historia de OD ----------
-interface DailyAgg {
-	scheduled: number;
-	closed: number;
-	onTime: number;
-	atpOd: number;
-	firstPass: number;
-	cpMeasured: number;
-	cpPass: number;
-	reworkOd: number;
-}
-const daily = new Map<string, DailyAgg>();
-const aggKey = (date: string, a: AssetRef) =>
-	`${date}|${unitIds[a.unitKey]}|${assetTypeIds[a.typeKey]}`;
-function agg(date: string, a: AssetRef): DailyAgg {
-	const k = aggKey(date, a);
-	let v = daily.get(k);
-	if (!v) {
-		v = {
-			scheduled: 0,
-			closed: 0,
-			onTime: 0,
-			atpOd: 0,
-			firstPass: 0,
-			cpMeasured: 0,
-			cpPass: 0,
-			reworkOd: 0,
-		};
-		daily.set(k, v);
-	}
-	return v;
-}
-
 const startDate = addDays(TODAY, -MONTHS * 30);
 let seq = 0;
 const yearSeq: Record<string, number> = {};
@@ -728,10 +697,8 @@ for (const asset of assetsList) {
 		} else if (isPast && chance(date >= addDays(TODAY, -7) ? 0.05 : 0.006)) {
 			// Casi todas las novedades antiguas ya se reprogramaron; quedan pocas abiertas.
 			status = "not_executed";
-			agg(date, asset).scheduled++; // cuenta como programada no cumplida
 		} else {
 			// Ejecución
-			agg(date, asset).scheduled++;
 			const execStart = plusMinutes(windowStart, 30 + Math.floor(rand() * 560));
 			const lateDays = isPast && chance(0.08) ? 1 + Math.floor(rand() * 2) : 0;
 			const realStart = plusMinutes(execStart, lateDays * 1440);
@@ -751,9 +718,6 @@ for (const asset of assetsList) {
 				status = "assigned";
 			} else {
 				let attemptStart = realStart;
-				let measured = 0;
-				let passed = 0;
-				let firstPass = false;
 				let pendingCheckpoints = asset.template.checkpoints;
 				let finalStatus = "closed";
 				for (attempt = 1; ; attempt++) {
@@ -807,11 +771,8 @@ for (const asset of assetsList) {
 							created_at: t,
 							updated_at: t,
 						});
-						measured++;
 						if (band === "fail") failing.push(cp);
-						else passed++;
 					}
-					if (attempt === 1) firstPass = failing.length === 0;
 					if (failing.length === 0) break;
 					if (reworkCount >= MAX_REWORK) {
 						// Escalamiento: Coordinación acepta la no conformidad o autoriza un intento extra (ADR 0022).
@@ -842,13 +803,7 @@ for (const asset of assetsList) {
 					pendingCheckpoints = failing;
 					attemptStart = plusMinutes(t, 20);
 				}
-				const a = agg(date, asset);
 				if (finalStatus === "closed") {
-					a.atpOd++;
-					a.cpMeasured += measured;
-					a.cpPass += passed;
-					if (firstPass) a.firstPass++;
-					if (reworkCount > 0) a.reworkOd++;
 					if (stopAt === "pending_handover") {
 						finalStatus = stopAt;
 					} else {
@@ -859,8 +814,6 @@ for (const asset of assetsList) {
 							unfitCheckAt = plusMinutes(attemptStart, 10);
 						} else {
 							closedAt = plusMinutes(attemptStart, 40 + Math.floor(rand() * 120));
-							a.closed++;
-							if (closedAt <= windowEnd) a.onTime++;
 						}
 					}
 				}
@@ -934,28 +887,10 @@ for (const asset of assetsList) {
 }
 
 // ---------- agregados diarios ----------
-for (const [k, v] of daily) {
-	const [date, unitId, assetTypeId] = k.split("|");
-	const rows: Array<[string, number, number]> = [
-		["program_compliance", v.closed, v.scheduled],
-		["timeliness", v.onTime, v.closed],
-		["atp_first_pass", v.firstPass, v.atpOd],
-		["checkpoint_pass", v.cpPass, v.cpMeasured],
-		["rework_rate", v.reworkOd, v.atpOd],
-	];
-	for (const [metric, num, den] of rows) {
-		if (den === 0) continue;
-		insert("kpi_daily", {
-			date,
-			unit_id: unitId,
-			asset_type_id: assetTypeId,
-			crew_id: "",
-			metric_key: metric,
-			numerator: num,
-			denominator: den,
-		});
-	}
-}
+// La misma SQL del recálculo incremental (ADR 0024): D1 los calcula a partir de las OD sembradas.
+lines.push(`${clearDailySql("all")};`);
+lines.push(`${rebuildDailySql("all").replace(/\s*\n\s*/g, " ")};`);
+lines.push("DELETE FROM kpi_dirty;");
 
 mkdirSync("db/seed/out", { recursive: true });
 // Consecutivos de los códigos de OD: la API sigue desde el último sembrado.
@@ -977,7 +912,6 @@ console.log(
 			assets: count("assets"),
 			workOrders: count("work_orders"),
 			readings: count("atp_readings"),
-			kpiDaily: count("kpi_daily"),
 			trainingDate: TRAINING_DATE,
 			today: todayOrders,
 		},
