@@ -5,7 +5,8 @@ import { defineConfig, devices } from "@playwright/test";
  * Sin trazas, videos ni reportes subidos: el repositorio es público y las sesiones
  * usan las credenciales de demostración generadas en la propia corrida.
  */
-const PORT = 8790;
+// El servidor lo levanta scripts/e2e.mjs (npm run e2e); también sirve un `cf dev` ya abierto.
+const BASE_URL = process.env.E2E_BASE_URL ?? "http://localhost:8790";
 
 export default defineConfig({
 	testDir: "tests/e2e",
@@ -16,7 +17,7 @@ export default defineConfig({
 	expect: { timeout: 15_000 },
 	reporter: process.env.CI ? [["list"], ["github"]] : "list",
 	use: {
-		baseURL: `http://localhost:${PORT}`,
+		baseURL: BASE_URL,
 		locale: "es-CO",
 		timezoneId: "America/Bogota",
 		trace: "off",
@@ -24,14 +25,4 @@ export default defineConfig({
 		screenshot: "off",
 	},
 	projects: [{ name: "movil", use: { ...devices["Pixel 7"], browserName: "chromium" } }],
-	webServer: {
-		command: `npm run db:seed:generate && npm run db:reset && npx cf dev --port ${PORT}`,
-		url: `http://localhost:${PORT}/api/v1/health`,
-		timeout: 240_000,
-		reuseExistingServer: !process.env.CI,
-		stdout: "ignore",
-		stderr: "pipe",
-		// Browser Run local lanza Chrome con --no-sandbox solo si CI está definido.
-		env: { CI: "1" },
-	},
 });
