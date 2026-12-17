@@ -12,35 +12,66 @@ import { DESK_NAV, FIELD_NAV, homePathFor } from "../../shared/auth/roles.ts";
 import { ChangePasswordPage } from "../auth/ChangePasswordPage.tsx";
 import { LoginPage } from "../auth/LoginPage.tsx";
 import { queryClient, rolesOf, sessionQuery } from "../auth/session.ts";
-import { AdminUsersPage } from "../routes/admin/AdminUsersPage.tsx";
 import { CatalogPage, useCatalogRoles } from "../routes/catalog/CatalogPage.tsx";
-import {
-	AssetsSection,
-	CrewsSection,
-	StructureSection,
-	SuppliesSection,
-	TypesSection,
-} from "../routes/catalog/CatalogSections.tsx";
-import { RequestsPage } from "../routes/requests/RequestsPage.tsx";
-import { ScheduleImportPage } from "../routes/schedule/import/ScheduleImportPage.tsx";
-import { CalendarPage } from "../routes/schedule/calendar/CalendarPage.tsx";
-import { CrewTimelinePage } from "../routes/schedule/calendar/CrewTimelinePage.tsx";
-import { BatchesPage } from "../routes/schedule/plans/BatchesPage.tsx";
-import { HolidaysPage } from "../routes/schedule/plans/HolidaysPage.tsx";
-import { PlanWizardPage } from "../routes/schedule/plans/PlanWizardPage.tsx";
-import { SchedulePage } from "../routes/schedule/SchedulePage.tsx";
-import { ImportPage } from "../routes/catalog/import/ImportPage.tsx";
 import { AssetQrPage } from "../routes/catalog/labels/AssetQrPage.tsx";
-import { LabelsPage } from "../routes/catalog/labels/LabelsPage.tsx";
-import { ExportPage } from "../routes/schedule/export/ExportPage.tsx";
-import { ProtocolsSection, TemplatesSection } from "../routes/catalog/VersionedEditors.tsx";
 import { PhasePending } from "../routes/common/PhasePending.tsx";
 import { ProfilePage } from "../routes/common/ProfilePage.tsx";
-import { DashboardPage } from "../routes/dashboard/DashboardPage.tsx";
-import { DesignPage } from "../routes/design/DesignPage.tsx";
 import { OrderPage } from "../routes/field/OrderPage.tsx";
 import { ShiftPage } from "../routes/field/ShiftPage.tsx";
 import { Shell } from "../shell/Shell.tsx";
+import { lazyNamed } from "./lazy.tsx";
+
+// Pantallas de escritorio en fragmentos aparte (las de campo y el ingreso van en el principal).
+const catalogSectionsModule = () => import("../routes/catalog/CatalogSections.tsx");
+const versionedEditorsModule = () => import("../routes/catalog/VersionedEditors.tsx");
+const AdminUsersPage = lazyNamed(
+	() => import("../routes/admin/AdminUsersPage.tsx"),
+	"AdminUsersPage",
+);
+const RequestsPage = lazyNamed(() => import("../routes/requests/RequestsPage.tsx"), "RequestsPage");
+const ScheduleImportPage = lazyNamed(
+	() => import("../routes/schedule/import/ScheduleImportPage.tsx"),
+	"ScheduleImportPage",
+);
+const CalendarPage = lazyNamed(
+	() => import("../routes/schedule/calendar/CalendarPage.tsx"),
+	"CalendarPage",
+);
+const CrewTimelinePage = lazyNamed(
+	() => import("../routes/schedule/calendar/CrewTimelinePage.tsx"),
+	"CrewTimelinePage",
+);
+const BatchesPage = lazyNamed(
+	() => import("../routes/schedule/plans/BatchesPage.tsx"),
+	"BatchesPage",
+);
+const HolidaysPage = lazyNamed(
+	() => import("../routes/schedule/plans/HolidaysPage.tsx"),
+	"HolidaysPage",
+);
+const PlanWizardPage = lazyNamed(
+	() => import("../routes/schedule/plans/PlanWizardPage.tsx"),
+	"PlanWizardPage",
+);
+const SchedulePage = lazyNamed(() => import("../routes/schedule/SchedulePage.tsx"), "SchedulePage");
+const ImportPage = lazyNamed(() => import("../routes/catalog/import/ImportPage.tsx"), "ImportPage");
+const LabelsPage = lazyNamed(() => import("../routes/catalog/labels/LabelsPage.tsx"), "LabelsPage");
+const ExportPage = lazyNamed(
+	() => import("../routes/schedule/export/ExportPage.tsx"),
+	"ExportPage",
+);
+const DashboardPage = lazyNamed(
+	() => import("../routes/dashboard/DashboardPage.tsx"),
+	"DashboardPage",
+);
+const DesignPage = lazyNamed(() => import("../routes/design/DesignPage.tsx"), "DesignPage");
+const AssetsSection = lazyNamed(catalogSectionsModule, "AssetsSection");
+const CrewsSection = lazyNamed(catalogSectionsModule, "CrewsSection");
+const StructureSection = lazyNamed(catalogSectionsModule, "StructureSection");
+const SuppliesSection = lazyNamed(catalogSectionsModule, "SuppliesSection");
+const TypesSection = lazyNamed(catalogSectionsModule, "TypesSection");
+const ProtocolsSection = lazyNamed(versionedEditorsModule, "ProtocolsSection");
+const TemplatesSection = lazyNamed(versionedEditorsModule, "TemplatesSection");
 
 const rootRoute = createRootRoute({
 	component: () => (

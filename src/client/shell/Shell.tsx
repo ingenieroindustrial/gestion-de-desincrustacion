@@ -1,3 +1,5 @@
+import { ScreenSuspense } from "../app/lazy.tsx";
+import { cx } from "../ui/cx.ts";
 import {
 	BookOpenIcon,
 	CalendarDotsIcon,
@@ -97,7 +99,9 @@ function DeskShell() {
 					</ul>
 				</nav>
 				<main id="contenido" className="min-w-0 flex-1">
-					<Outlet />
+					<ScreenSuspense>
+						<Outlet />
+					</ScreenSuspense>
 				</main>
 			</div>
 			{/* En pantallas angostas, la navegación de escritorio pasa abajo. */}
@@ -112,15 +116,19 @@ function BottomNav({ items, className }: { items: ReturnType<typeof navFor>; cla
 			aria-label="Principal"
 			className={`sticky bottom-0 z-10 border-t border-rule bg-paper-raised pb-[env(safe-area-inset-bottom)] ${className ?? ""}`}
 		>
-			<ul className="flex overflow-x-auto">
+			<ul className="flex">
 				{items.map((item) => {
 					const Icon = ICONS[item.icon];
 					return (
-						<li key={item.to} className="min-w-20 flex-1">
+						<li key={item.to} className="min-w-0 flex-1">
 							<Link
 								to={item.to}
 								activeOptions={{ exact: item.to === "/campo" }}
-								className="flex min-h-16 flex-col items-center justify-center gap-1 px-2 text-xs font-semibold text-graphite no-underline"
+								className={cx(
+									"flex min-h-16 flex-col items-center justify-center gap-1 font-semibold whitespace-nowrap text-graphite no-underline",
+									// Cinco destinos caben en 390 px sin desplazarse ni cortar la etiqueta.
+									items.length > 4 ? "px-0.5 text-[11px] tracking-tight" : "px-2 text-xs",
+								)}
 								activeProps={{ className: "text-ink bg-highlight", "aria-current": "page" }}
 							>
 								<Icon aria-hidden size={26} />
@@ -145,7 +153,9 @@ function FieldShell() {
 		<div className="flex min-h-dvh flex-col">
 			<AppBar context={session.fullName} />
 			<main id="contenido" className="flex-1">
-				<Outlet />
+				<ScreenSuspense>
+					<Outlet />
+				</ScreenSuspense>
 			</main>
 			<BottomNav items={nav} />
 		</div>

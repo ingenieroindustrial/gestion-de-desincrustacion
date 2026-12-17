@@ -20,7 +20,7 @@ import { holidayDates } from "../../../../shared/scheduling/holidays.ts";
 import { isoWeekday, WEEKDAY_LABELS } from "../../../../shared/scheduling/recurrence.ts";
 import { minutesOfDay } from "../../../../shared/schemas/common.ts";
 import { bogotaHhmm } from "../../../../shared/schemas/work-orders.ts";
-import { buttonClasses } from "../../../ui/Button.tsx";
+import { Button, buttonClasses } from "../../../ui/Button.tsx";
 import { cx } from "../../../ui/cx.ts";
 import { EmptyState, Message } from "../../../ui/Message.tsx";
 import { Segmented } from "../../../ui/Segmented.tsx";
@@ -625,58 +625,75 @@ function Agenda({
 	onOpen,
 	showEmpty = false,
 }: ViewProps & { dates: string[]; showEmpty?: boolean }) {
-	const shown = dates.filter((d) => showEmpty || (byDate.get(d)?.length ?? 0) > 0);
+	const [showPast, setShowPast] = useState(false);
+	const withOrders = dates.filter((d) => showEmpty || (byDate.get(d)?.length ?? 0) > 0);
+	// En el teléfono la agenda del mes empieza hoy; los días pasados quedan a un toque.
+	const today = todayInBogota();
+	const past = withOrders.filter((d) => d < today);
+	const hidePast = !showPast && past.length > 0 && past.length < withOrders.length;
+	const shown = hidePast ? withOrders.filter((d) => d >= today) : withOrders;
 	if (shown.length === 0)
 		return (
 			<EmptyState title="No hay órdenes en el período">Cambie de mes o de cuadrilla.</EmptyState>
 		);
 	return (
-		<ol className="flex flex-col gap-5">
-			{shown.map((date) => {
-				const list = byDate.get(date) ?? [];
-				const holiday = holidays.has(date);
-				const s = dayStats(date, list, crews, holiday);
-				return (
-					<li key={date} className="flex flex-col gap-2">
-						<div className="flex flex-col gap-1 border-b border-rule pb-1.5">
-							<span className="flex items-baseline justify-between gap-2">
-								<h3 className="font-semibold tabular-nums">{dayTitle(date)}</h3>
-								<DayFlags overloaded={s.overloaded} holiday={holiday} noShift={s.capacity === 0} />
-							</span>
-							<span className="text-sm text-graphite tabular-nums">
-								{formatInteger(list.length)} OD · {formatInteger(s.minutes)} de{" "}
-								{formatInteger(s.capacity)} min
-							</span>
-							<Density minutes={s.minutes} capacity={s.capacity} />
-						</div>
-						{list.length === 0 ? (
-							<p className="text-sm text-graphite">Sin órdenes.</p>
-						) : (
-							<ul className="flex flex-col divide-y divide-rule">
-								{list.map((o) => (
-									<li key={o.id}>
-										<button
-											type="button"
-											onClick={() => onOpen(o)}
-											className="flex min-h-12 w-full items-center justify-between gap-3 py-2 text-left hover:bg-paper-sunk"
-										>
-											<span className="flex min-w-0 flex-col">
-												<span className="truncate font-semibold">{o.assetName}</span>
-												<span className="truncate text-sm text-graphite">
-													{o.code} · {o.unitName} · {o.crewName ?? "Sin cuadrilla"}
+		<div className="flex flex-col gap-4">
+			{hidePast && (
+				<Button variant="secondary" className="self-start" onClick={() => setShowPast(true)}>
+					Mostrar {past.length} {past.length === 1 ? "día anterior" : "días anteriores"}
+				</Button>
+			)}
+			<ol className="flex flex-col gap-5">
+				{shown.map((date) => {
+					const list = byDate.get(date) ?? [];
+					const holiday = holidays.has(date);
+					const s = dayStats(date, list, crews, holiday);
+					return (
+						<li key={date} className="flex flex-col gap-2">
+							<div className="flex flex-col gap-1 border-b border-rule pb-1.5">
+								<span className="flex items-baseline justify-between gap-2">
+									<h3 className="font-semibold tabular-nums">{dayTitle(date)}</h3>
+									<DayFlags
+										overloaded={s.overloaded}
+										holiday={holiday}
+										noShift={s.capacity === 0}
+									/>
+								</span>
+								<span className="text-sm text-graphite tabular-nums">
+									{formatInteger(list.length)} OD · {formatInteger(s.minutes)} de{" "}
+									{formatInteger(s.capacity)} min
+								</span>
+								<Density minutes={s.minutes} capacity={s.capacity} />
+							</div>
+							{list.length === 0 ? (
+								<p className="text-sm text-graphite">Sin órdenes.</p>
+							) : (
+								<ul className="flex flex-col divide-y divide-rule">
+									{list.map((o) => (
+										<li key={o.id}>
+											<button
+												type="button"
+												onClick={() => onOpen(o)}
+												className="flex min-h-12 w-full items-center justify-between gap-3 py-2 text-left hover:bg-paper-sunk"
+											>
+												<span className="flex min-w-0 flex-col">
+													<span className="truncate font-semibold">{o.assetName}</span>
+													<span className="truncate text-sm text-graphite">
+														{o.code} · {o.unitName} · {o.crewName ?? "Sin cuadrilla"}
+													</span>
 												</span>
-											</span>
-											<span className="shrink-0 font-mono text-sm tabular-nums">
-												{timeRange(o)}
-											</span>
-										</button>
-									</li>
-								))}
-							</ul>
-						)}
-					</li>
-				);
-			})}
-		</ol>
+												<span className="shrink-0 font-mono text-sm tabular-nums">
+													{timeRange(o)}
+												</span>
+											</button>
+										</li>
+									))}
+								</ul>
+							)}
+						</li>
+					);
+				})}
+			</ol>
+		</div>
 	);
 }
