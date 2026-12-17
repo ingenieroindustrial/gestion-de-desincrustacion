@@ -20,6 +20,7 @@ import {
 	SuppliesSection,
 	TypesSection,
 } from "../routes/catalog/CatalogSections.tsx";
+import { SchedulePage } from "../routes/schedule/SchedulePage.tsx";
 import { ImportPage } from "../routes/catalog/import/ImportPage.tsx";
 import { AssetQrPage } from "../routes/catalog/labels/AssetQrPage.tsx";
 import { LabelsPage } from "../routes/catalog/labels/LabelsPage.tsx";
@@ -167,6 +168,17 @@ const assetQrRoute = createRoute({
 	},
 });
 
+const scheduleRoute = createRoute({
+	getParentRoute: () => appRoute,
+	path: "/programacion",
+	component: () => <SchedulePage roles={useCatalogRoles()} />,
+});
+const ordersRoute = createRoute({
+	getParentRoute: () => appRoute,
+	path: "/ordenes",
+	component: () => <SchedulePage roles={useCatalogRoles()} mode="orders" />,
+});
+
 const DESCRIPTIONS: Record<string, string> = {
 	"/programacion":
 		"Programación manual y planes masivos con previsualización, calendario y línea de tiempo por cuadrilla.",
@@ -183,7 +195,16 @@ const DESCRIPTIONS: Record<string, string> = {
 /** Secciones planeadas: muestran la fase en la que llegan. */
 const pendingRoutes = [...DESK_NAV, ...FIELD_NAV]
 	.filter(
-		(item) => !["/admin/usuarios", "/perfil", "/campo", "/tablero", "/catalogo"].includes(item.to),
+		(item) =>
+			![
+				"/admin/usuarios",
+				"/perfil",
+				"/campo",
+				"/tablero",
+				"/catalogo",
+				"/programacion",
+				"/ordenes",
+			].includes(item.to),
 	)
 	.map((item) =>
 		createRoute({
@@ -218,6 +239,8 @@ export const router = createRouter({
 				catalogLabelsRoute,
 			]),
 			assetQrRoute,
+			scheduleRoute,
+			ordersRoute,
 			...pendingRoutes,
 		]),
 	]),
