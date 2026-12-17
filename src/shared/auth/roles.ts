@@ -84,8 +84,8 @@ export const DESK_NAV: ReadonlyArray<NavItem> = [
 		to: "/catalogo",
 		label: "Catálogo",
 		icon: "catalog",
-		roles: ["coordinator", "admin"],
-		phase: 1,
+		roles: ["coordinator", "quality", "admin"],
+		phase: 0,
 	},
 	{
 		to: "/solicitudes",

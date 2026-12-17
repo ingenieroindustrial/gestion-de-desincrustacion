@@ -8,6 +8,7 @@ import type { AppEnv } from "./env.ts";
 import { ApiError, onError, problemResponse } from "./http/problem.ts";
 import { adminUserRoutes } from "./routes/admin-users.ts";
 import { authRoutes } from "./routes/auth.ts";
+import { catalogRoutes } from "./routes/catalog.ts";
 import { dashboardRoutes } from "./routes/dashboard.ts";
 import { fieldRoutes } from "./routes/field.ts";
 
@@ -38,7 +39,15 @@ export function createApp() {
 		if (method !== "GET" && method !== "HEAD" && method !== "OPTIONS") {
 			const type = c.req.header("content-type") ?? "";
 			const length = c.req.header("content-length");
-			if (!type.startsWith("application/json") && length !== undefined && length !== "0") {
+			// Única excepción: la foto de referencia de un punto de control se sube como imagen.
+			const isPhoto =
+				method === "PUT" && c.req.path.endsWith("/reference-photo") && type.startsWith("image/");
+			if (
+				!isPhoto &&
+				!type.startsWith("application/json") &&
+				length !== undefined &&
+				length !== "0"
+			) {
 				throw new ApiError(
 					415,
 					"unsupported_media_type",
@@ -61,6 +70,7 @@ export function createApp() {
 	app.route(`/api/${API_VERSION}/admin/users`, adminUserRoutes);
 	app.route(`/api/${API_VERSION}/field`, fieldRoutes);
 	app.route(`/api/${API_VERSION}/dashboard`, dashboardRoutes);
+	app.route(`/api/${API_VERSION}/catalog`, catalogRoutes);
 
 	app.onError(onError);
 	app.notFound((c) =>
