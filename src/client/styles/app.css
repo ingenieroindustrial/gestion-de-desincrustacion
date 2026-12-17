@@ -276,3 +276,39 @@
 		break-after: auto;
 	}
 }
+
+/* Programación imprimible (§4.8): A4 horizontal, una hoja por semana o por ronda. */
+.schedule-preview .print-sheet {
+	background: #fff;
+	padding: 10mm;
+	width: 277mm;
+	max-width: 100%;
+	box-shadow: 0 1px 2px rgb(15 35 64 / 0.12);
+}
+
+@page schedule {
+	size: A4 landscape;
+	margin: 10mm;
+}
+
+@media print {
+	body:has(.schedule-print-root) > :not(.schedule-print-root) {
+		display: none !important;
+	}
+	body:has(.schedule-print-root) {
+		background: #fff;
+	}
+	.schedule-print-root {
+		page: schedule;
+		color: #0f2340;
+	}
+	.schedule-print-root .print-sheet {
+		break-after: page;
+	}
+	.schedule-print-root .print-sheet:last-child {
+		break-after: auto;
+	}
+	.schedule-print-root thead {
+		display: table-header-group;
+	}
+}

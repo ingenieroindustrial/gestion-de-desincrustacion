@@ -7,6 +7,7 @@ import {
 	redirect,
 } from "@tanstack/react-router";
 import { z } from "zod";
+import { isoDateSchema } from "../../shared/schemas/common.ts";
 import { DESK_NAV, FIELD_NAV, homePathFor } from "../../shared/auth/roles.ts";
 import { ChangePasswordPage } from "../auth/ChangePasswordPage.tsx";
 import { LoginPage } from "../auth/LoginPage.tsx";
@@ -31,6 +32,7 @@ import { SchedulePage } from "../routes/schedule/SchedulePage.tsx";
 import { ImportPage } from "../routes/catalog/import/ImportPage.tsx";
 import { AssetQrPage } from "../routes/catalog/labels/AssetQrPage.tsx";
 import { LabelsPage } from "../routes/catalog/labels/LabelsPage.tsx";
+import { ExportPage } from "../routes/schedule/export/ExportPage.tsx";
 import { ProtocolsSection, TemplatesSection } from "../routes/catalog/VersionedEditors.tsx";
 import { PhasePending } from "../routes/common/PhasePending.tsx";
 import { ProfilePage } from "../routes/common/ProfilePage.tsx";
@@ -205,6 +207,20 @@ const crewTimelineRoute = createRoute({
 	path: "/programacion/cuadrillas",
 	component: () => <CrewTimelinePage roles={useCatalogRoles()} />,
 });
+const scheduleExportRoute = createRoute({
+	getParentRoute: () => appRoute,
+	path: "/programacion/exportar",
+	validateSearch: z.object({
+		siteId: z.string().optional(),
+		unitId: z.string().optional(),
+		crewId: z.string().optional(),
+		from: isoDateSchema.optional().catch(undefined),
+		to: isoDateSchema.optional().catch(undefined),
+	}),
+	component: function ScheduleExport() {
+		return <ExportPage search={scheduleExportRoute.useSearch()} />;
+	},
+});
 const requestsRoute = createRoute({
 	getParentRoute: () => appRoute,
 	path: "/solicitudes",
@@ -290,6 +306,7 @@ export const router = createRouter({
 			scheduleImportRoute,
 			calendarRoute,
 			crewTimelineRoute,
+			scheduleExportRoute,
 			requestsRoute,
 			...pendingRoutes,
 		]),
