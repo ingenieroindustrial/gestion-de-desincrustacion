@@ -29,7 +29,7 @@ export function addDays(date: string, days: number): string {
 	return d.toISOString().slice(0, 10);
 }
 
-const windowRefine = <
+export const windowRefine = <
 	T extends { windowStart?: string | undefined; windowEnd?: string | undefined },
 >(
 	v: T,
@@ -37,7 +37,7 @@ const windowRefine = <
 	v.windowStart === undefined ||
 	v.windowEnd === undefined ||
 	minutesOfDay(v.windowEnd) > minutesOfDay(v.windowStart);
-const windowIssue = {
+export const windowIssue = {
 	message: "La hora de fin debe ser posterior a la de inicio.",
 	path: ["windowEnd"],
 };
@@ -60,17 +60,21 @@ const priority = z.union([z.literal(1), z.literal(2), z.literal(3)], {
 });
 
 /** OD manual. Sin ventana, se usa la del servicio del activo. */
-export const workOrderCreateSchema = z
-	.object({
+/** Programación de una OD: fecha, ventana, prioridad y asignación (sin activo ni tipo). */
+export const orderPlacementFields = z.object({
+	scheduledDate: isoDateSchema,
+	windowStart: hhmmSchema.optional(),
+	windowEnd: hhmmSchema.optional(),
+	priority: priority.default(3),
+	crewId: z.string().min(1).nullable().optional(),
+	assigneeId: z.string().min(1).nullable().optional(),
+	notes,
+});
+
+export const workOrderCreateSchema = orderPlacementFields
+	.extend({
 		assetId: z.string({ error: "Elija el activo." }).min(1, "Elija el activo."),
-		scheduledDate: isoDateSchema,
-		windowStart: hhmmSchema.optional(),
-		windowEnd: hhmmSchema.optional(),
 		kind: z.enum(WORK_ORDER_KINDS, { error: "Elija el tipo de orden." }),
-		priority: priority.default(3),
-		crewId: z.string().min(1).nullable().optional(),
-		assigneeId: z.string().min(1).nullable().optional(),
-		notes,
 	})
 	.refine(windowRefine, windowIssue);
 export type WorkOrderCreate = z.infer<typeof workOrderCreateSchema>;
