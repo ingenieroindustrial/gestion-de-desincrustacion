@@ -7,7 +7,8 @@ import { existsSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 
 const PORT = 8799;
-const BASE = `http://127.0.0.1:${PORT}/cdn-cgi/local/explorer/api/d1/database`;
+// `localhost`: en la CI Vite escucha solo en ::1.
+const BASE = `http://localhost:${PORT}/cdn-cgi/local/explorer/api/d1/database`;
 const DB_ID = "DB-gestion-desincrustacion-dev";
 const MIGRATIONS_DIR = "db/migrations";
 const SEED_FILE = "db/seed/out/seed.sql";
