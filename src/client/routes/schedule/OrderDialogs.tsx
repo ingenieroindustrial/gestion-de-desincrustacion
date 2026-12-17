@@ -32,7 +32,7 @@ function GeneralError({ error }: { error: unknown }) {
 }
 
 /** Cuadrilla y operario, con los operarios de la cuadrilla elegida primero. */
-function AssignFields({
+export function AssignFields({
 	siteId,
 	crewId,
 	assigneeId,

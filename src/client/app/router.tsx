@@ -20,6 +20,7 @@ import {
 	SuppliesSection,
 	TypesSection,
 } from "../routes/catalog/CatalogSections.tsx";
+import { RequestsPage } from "../routes/requests/RequestsPage.tsx";
 import { ScheduleImportPage } from "../routes/schedule/import/ScheduleImportPage.tsx";
 import { CalendarPage } from "../routes/schedule/calendar/CalendarPage.tsx";
 import { CrewTimelinePage } from "../routes/schedule/calendar/CrewTimelinePage.tsx";
@@ -204,6 +205,11 @@ const crewTimelineRoute = createRoute({
 	path: "/programacion/cuadrillas",
 	component: () => <CrewTimelinePage roles={useCatalogRoles()} />,
 });
+const requestsRoute = createRoute({
+	getParentRoute: () => appRoute,
+	path: "/solicitudes",
+	component: () => <RequestsPage roles={useCatalogRoles()} />,
+});
 const holidaysRoute = createRoute({
 	getParentRoute: () => appRoute,
 	path: "/admin/configuracion/festivos",
@@ -240,6 +246,7 @@ const pendingRoutes = [...DESK_NAV, ...FIELD_NAV]
 				"/catalogo",
 				"/programacion",
 				"/ordenes",
+				"/solicitudes",
 			].includes(item.to),
 	)
 	.map((item) =>
@@ -283,6 +290,7 @@ export const router = createRouter({
 			scheduleImportRoute,
 			calendarRoute,
 			crewTimelineRoute,
+			requestsRoute,
 			...pendingRoutes,
 		]),
 	]),
