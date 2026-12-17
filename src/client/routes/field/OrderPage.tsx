@@ -1,52 +1,64 @@
 import {
-	ArrowCounterClockwiseIcon,
 	ArrowLeftIcon,
 	BroomIcon,
-	FlaskIcon,
+	CheckCircleIcon,
+	QrCodeIcon,
+	WarningIcon,
 } from "@phosphor-icons/react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Link, useParams } from "@tanstack/react-router";
-import { useEffect, useRef, useState } from "react";
-import { type Band, evaluateReading } from "../../../shared/bands/evaluate.ts";
-import { formatDate, formatInteger, formatTime } from "../../../shared/format.ts";
-import { WORK_ORDER_STATUS_LABELS } from "../../../shared/work-order/states.ts";
-import { api, ApiProblem } from "../../lib/api.ts";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { Link, useParams, useSearch } from "@tanstack/react-router";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { tokenFromQr } from "../../../shared/asset-qr.ts";
+import { type Band, evaluateAttempt, evaluateReading } from "../../../shared/bands/evaluate.ts";
+import { formatDate, formatIsoDay, formatTime } from "../../../shared/format.ts";
+import { addDays } from "../../../shared/schemas/work-orders.ts";
+import {
+	WORK_ORDER_STATUS_LABELS,
+	type WorkOrderStatus,
+} from "../../../shared/work-order/states.ts";
+import type { OutboxEntry } from "../../offline/db.ts";
+import { enqueue } from "../../offline/outbox.ts";
+import { useOutbox } from "../../offline/useOutbox.ts";
 import { Button } from "../../ui/Button.tsx";
-import { cx } from "../../ui/cx.ts";
 import { Message } from "../../ui/Message.tsx";
 import { OrderStateBadge } from "../../ui/OrderStateBadge.tsx";
-import { BandScale, Reading } from "../../ui/Reading.tsx";
-import { Sparkline } from "../../ui/Sparkline.tsx";
-import { StatusTag } from "../../ui/StatusTag.tsx";
+import { type AtpResult, type CheckpointToMeasure, type OrderDetail, orderQuery } from "./api.ts";
 import {
-	type AtpResult,
-	CATEGORY_LABELS,
-	type CheckpointToMeasure,
-	type OrderDetail,
-	orderQuery,
-} from "./api.ts";
-import { Keypad } from "./Keypad.tsx";
+	ADVANCE_MS,
+	type Captured,
+	CaptureStep,
+	CheckpointList,
+	LUMINOMETER_KEY,
+	LuminometerStep,
+	problemText,
+	ResultStep,
+	SummaryStep,
+} from "./AtpSteps.tsx";
+import {
+	ChoiceChips,
+	EquipmentCard,
+	type EquipmentDraft,
+	emptyDraft,
+	PhotoSection,
+	SyncBar,
+	TextInput,
+} from "./parts.tsx";
+import { projected } from "./projection.ts";
+import { Scanner } from "./Scanner.tsx";
 
-function countPoints(n: number) {
-	return n === 1 ? "1 punto" : `${n} puntos`;
-}
+const nowIso = () => new Date().toISOString();
+const bogotaToday = () =>
+	new Intl.DateTimeFormat("en-CA", { timeZone: "America/Bogota" }).format(new Date());
 
-const LUMINOMETER_KEY = "gd.luminometro";
-/** Tiempo para ver el resultado antes de pasar al siguiente punto. */
-const ADVANCE_MS = 1100;
-
-interface Captured {
-	checkpointId: string;
-	rlu: number;
-	capturedAt: string;
-}
-
-function problemText(error: unknown) {
-	if (error instanceof ApiProblem) return error.problem.detail ?? error.problem.title;
-	return "Intente de nuevo.";
-}
-
-function OrderHeader({ detail, compact }: { detail: OrderDetail; compact: boolean }) {
+function OrderHeader({
+	detail,
+	status,
+	compact,
+}: {
+	detail: OrderDetail;
+	status: WorkOrderStatus;
+	compact: boolean;
+}) {
 	const { order, asset } = detail;
 	// Durante la captura el teclado manda: encabezado de una línea para que todo quepa sin desplazarse.
 	if (compact) {
@@ -77,17 +89,18 @@ function OrderHeader({ detail, compact }: { detail: OrderDetail; compact: boolea
 			</p>
 			<h1 className="text-2xl leading-8 font-semibold">{asset.name}</h1>
 			<p className="text-sm text-graphite">
-				{asset.typeName} · <span className="font-mono">{order.code}</span>
+				{asset.typeName} · <span className="font-mono">{asset.code}</span> ·{" "}
+				<span className="font-mono">{order.code}</span>
 			</p>
 			<div className="flex flex-wrap items-center gap-2">
-				<OrderStateBadge status={order.status} />
+				<OrderStateBadge status={status} />
 				<span className="font-mono text-xs text-graphite">
 					{formatDate(order.windowStart)} {formatTime(order.windowStart)}–
 					{formatTime(order.windowEnd)}
 				</span>
 				{order.reworkCount > 0 && (
 					<span className="text-xs font-semibold text-caution">
-						Reproceso {order.reworkCount} de {order.maxReworkAttempts}
+						Reproceso {order.reworkCount} de {order.maxReworkAttempts + order.extraAttempts}
 					</span>
 				)}
 			</div>
@@ -95,439 +108,552 @@ function OrderHeader({ detail, compact }: { detail: OrderDetail; compact: boolea
 	);
 }
 
-function CheckpointList({ points, title }: { points: CheckpointToMeasure[]; title: string }) {
+type Drafts = Record<string, EquipmentDraft>;
+
+function draftsComplete(drafts: Drafts, ids: string[]) {
+	return ids.every((id) => drafts[id]?.physicalState && drafts[id]?.functionalState);
+}
+
+function equipmentBody(drafts: Drafts, ids: string[]) {
+	return ids.map((assetId) => {
+		const d = drafts[assetId] ?? emptyDraft;
+		return {
+			assetId,
+			physicalState: d.physicalState,
+			functionalState: d.functionalState,
+			maintenanceReport: d.maintenanceReport.trim() || null,
+			notes: d.notes.trim() || null,
+		};
+	});
+}
+
+/** Confirmar el activo, el estado de los equipos y que la desincrustación se hizo (ADR 0022). */
+function ExecutionStep({
+	detail,
+	scannedToken,
+	onIssue,
+}: {
+	detail: OrderDetail;
+	scannedToken: string | null;
+	onIssue: () => void;
+}) {
+	const queryClient = useQueryClient();
+	const [token, setToken] = useState<string | null>(scannedToken);
+	const [confirmedByCode, setConfirmedByCode] = useState(false);
+	const [scanning, setScanning] = useState(false);
+	const [scanError, setScanError] = useState<string | null>(null);
+	const [drafts, setDrafts] = useState<Drafts>({});
+	const [notes, setNotes] = useState("");
+	const [showErrors, setShowErrors] = useState(false);
+	const [saving, setSaving] = useState(false);
+	const ids = detail.equipment.map((e) => e.id);
+	const qrOk = token !== null && token === detail.asset.qrToken.toLowerCase();
+	const confirmed = qrOk || confirmedByCode;
+	const blocking = new Set(detail.settings.blockingFunctionalStates.map((s) => s.toLowerCase()));
+
+	const onScan = useCallback(
+		(text: string) => {
+			setScanning(false);
+			const read = tokenFromQr(text);
+			if (read === detail.asset.qrToken.toLowerCase()) {
+				setToken(read);
+				setScanError(null);
+			} else {
+				setScanError(
+					`El código QR leído no es el de ${detail.asset.name}. Verifique que está en el activo correcto.`,
+				);
+			}
+		},
+		[detail.asset],
+	);
+
+	async function submit() {
+		setShowErrors(true);
+		if (!confirmed || !draftsComplete(drafts, ids)) return;
+		setSaving(true);
+		const equipment = equipmentBody(drafts, ids);
+		await enqueue(
+			{
+				orderId: detail.order.id,
+				orderCode: detail.order.code,
+				action: {
+					kind: "execution",
+					unfitEquipment: equipment.some((e) => blocking.has(e.functionalState.toLowerCase())),
+				},
+				label: "Registro de la ejecución",
+				path: `/field/orders/${detail.order.id}/execution`,
+				body: {
+					method: qrOk ? "qr" : "code",
+					qrToken: qrOk ? token : null,
+					capturedAt: nowIso(),
+					notes: notes.trim() || null,
+					equipment,
+				},
+			},
+			queryClient,
+		);
+		setSaving(false);
+		window.scrollTo({ top: 0 });
+	}
+
 	return (
-		<section className="flex flex-col gap-2">
-			<h2 className="eyebrow">{title}</h2>
-			<ol className="border-t border-ink">
-				{points.map((p, index) => (
-					<li key={p.id} className="flex items-center gap-3 border-b border-rule py-3">
-						<span className="w-6 font-mono text-sm text-graphite tabular">{index + 1}</span>
-						<span className="flex flex-1 flex-col">
-							<span className="font-semibold">{p.name}</span>
-							<span className="text-xs text-graphite">{CATEGORY_LABELS[p.category]}</span>
-						</span>
-					</li>
+		<div className="flex flex-col gap-6 p-4">
+			<section className="flex flex-col gap-3" aria-labelledby="activo-titulo">
+				<h2 id="activo-titulo" className="eyebrow">
+					1 · Confirmar el activo
+				</h2>
+				{qrOk ? (
+					<p className="flex items-center gap-2 font-semibold text-ok">
+						<CheckCircleIcon aria-hidden size={22} weight="fill" />
+						Activo confirmado con su código QR
+					</p>
+				) : (
+					<>
+						<Button size="field" variant="secondary" block onClick={() => setScanning(true)}>
+							<QrCodeIcon aria-hidden size={24} />
+							Escanear el QR del activo
+						</Button>
+						<label className="flex min-h-12 items-center gap-3 text-base">
+							<input
+								type="checkbox"
+								checked={confirmedByCode}
+								onChange={(e) => setConfirmedByCode(e.target.checked)}
+								className="size-6 accent-(--color-brand)"
+							/>
+							<span>
+								La etiqueta no se puede leer: confirmo que estoy en{" "}
+								<strong className="font-mono">{detail.asset.code}</strong>
+							</span>
+						</label>
+						{scanError && (
+							<Message tone="fail" title="El QR no corresponde">
+								{scanError}
+							</Message>
+						)}
+						{showErrors && !confirmed && (
+							<p role="alert" className="text-sm font-semibold text-fail">
+								Escanee el QR o confirme el activo por su código.
+							</p>
+						)}
+					</>
+				)}
+			</section>
+
+			{detail.equipment.length > 0 && (
+				<section className="flex flex-col gap-4" aria-labelledby="equipos-titulo">
+					<h2 id="equipos-titulo" className="eyebrow">
+						2 · Estado de{" "}
+						{detail.equipment.length === 1 ? "el equipo" : `los ${detail.equipment.length} equipos`}
+					</h2>
+					{detail.equipment.map((item) => (
+						<EquipmentCard
+							key={item.id}
+							item={item}
+							draft={drafts[item.id] ?? emptyDraft}
+							config={detail.settings}
+							showErrors={showErrors}
+							onChange={(draft) => setDrafts((all) => ({ ...all, [item.id]: draft }))}
+						/>
+					))}
+				</section>
+			)}
+
+			<section className="flex flex-col gap-4" aria-labelledby="ejecucion-titulo">
+				<h2 id="ejecucion-titulo" className="eyebrow">
+					{detail.equipment.length > 0 ? "3" : "2"} · Desincrustación realizada
+				</h2>
+				<TextInput
+					label="Observaciones"
+					hint="Opcional"
+					value={notes}
+					onChange={setNotes}
+					maxLength={1000}
+					multiline
+				/>
+			</section>
+
+			<Button size="field" block onClick={() => void submit()} disabled={saving}>
+				<BroomIcon aria-hidden size={24} />
+				{saving ? "Guardando…" : "Registrar ejecución"}
+			</Button>
+			<Button size="field" variant="secondary" block onClick={onIssue}>
+				<WarningIcon aria-hidden size={22} />
+				No se pudo ejecutar
+			</Button>
+			<Scanner open={scanning} onClose={() => setScanning(false)} onResult={onScan} />
+		</div>
+	);
+}
+
+/** Novedad: la OD no se ejecutó; queda con fecha sugerida para que Coordinación reprograme (§4.3). */
+function IssueStep({ detail, onCancel }: { detail: OrderDetail; onCancel: () => void }) {
+	const queryClient = useQueryClient();
+	const today = bogotaToday();
+	const [reason, setReason] = useState("");
+	const [detailText, setDetailText] = useState("");
+	const [date, setDate] = useState(addDays(today, 1));
+	const [showErrors, setShowErrors] = useState(false);
+	const needsDetail = reason === "other";
+	const errors = {
+		reason: !reason ? "Seleccione el motivo." : undefined,
+		detail: needsDetail && !detailText.trim() ? "Describa la novedad." : undefined,
+		date: !date || date < today ? "La fecha sugerida no puede ser anterior a hoy." : undefined,
+	};
+	async function submit() {
+		setShowErrors(true);
+		if (errors.reason || errors.detail || errors.date) return;
+		await enqueue(
+			{
+				orderId: detail.order.id,
+				orderCode: detail.order.code,
+				action: { kind: "issue" },
+				label: "Novedad",
+				path: `/field/orders/${detail.order.id}/issue`,
+				body: {
+					reasonCode: reason,
+					detail: detailText.trim() || null,
+					suggestedDate: date,
+					capturedAt: nowIso(),
+				},
+			},
+			queryClient,
+		);
+	}
+	return (
+		<div className="flex flex-col gap-6 p-4">
+			<div>
+				<h2 className="text-xl font-semibold">Registrar novedad</h2>
+				<p className="text-sm text-graphite">
+					La orden queda como no ejecutada y Coordinación decide si la reprograma.
+				</p>
+			</div>
+			<ChoiceChips
+				legend="Motivo"
+				options={detail.settings.issueReasons.map((r) => ({ value: r.code, label: r.label }))}
+				value={reason}
+				onChange={setReason}
+				error={showErrors ? errors.reason : undefined}
+			/>
+			<TextInput
+				label="Detalle"
+				hint={needsDetail ? "Obligatorio" : "Opcional"}
+				value={detailText}
+				onChange={setDetailText}
+				maxLength={500}
+				multiline
+				error={showErrors ? errors.detail : undefined}
+			/>
+			<TextInput
+				label="Fecha sugerida para reprogramar"
+				type="date"
+				min={today}
+				value={date}
+				onChange={setDate}
+				error={showErrors ? errors.date : undefined}
+			/>
+			<Button size="field" block onClick={() => void submit()}>
+				Registrar novedad
+			</Button>
+			<Button size="field" variant="quiet" block onClick={onCancel}>
+				Volver al registro
+			</Button>
+		</div>
+	);
+}
+
+/** Reproceso: el operario relimpia los puntos no conformes y Biomédica lo registra (ADR 0022). */
+function ReworkStep({ detail, points }: { detail: OrderDetail; points: CheckpointToMeasure[] }) {
+	const queryClient = useQueryClient();
+	const [notes, setNotes] = useState("");
+	const [saving, setSaving] = useState(false);
+	async function submit() {
+		setSaving(true);
+		await enqueue(
+			{
+				orderId: detail.order.id,
+				orderCode: detail.order.code,
+				action: { kind: "rework_done" },
+				label: "Relimpieza",
+				path: `/field/orders/${detail.order.id}/rework-done`,
+				body: { capturedAt: nowIso(), notes: notes.trim() || null },
+			},
+			queryClient,
+		);
+		setSaving(false);
+	}
+	return (
+		<div className="flex flex-col gap-5 p-4">
+			<Message tone="caution" title="Relimpieza de los puntos no conformes">
+				Cuando el operario termine de relimpiar estos puntos, regístrelo y vuelva a medirlos.
+			</Message>
+			<CheckpointList points={points} title="Puntos a relimpiar" />
+			<TextInput
+				label="Observaciones"
+				hint="Opcional"
+				value={notes}
+				onChange={setNotes}
+				multiline
+			/>
+			<Button size="field" block onClick={() => void submit()} disabled={saving}>
+				<BroomIcon aria-hidden size={24} />
+				Registrar relimpieza y medir
+			</Button>
+		</div>
+	);
+}
+
+/** NO APTO: Biomédica reverifica los equipos que bloquean la entrega. */
+function ReverifyStep({ detail }: { detail: OrderDetail }) {
+	const queryClient = useQueryClient();
+	const pending = detail.checks.filter((c) => c.unfit);
+	const ids = pending.map((c) => c.assetId);
+	const [drafts, setDrafts] = useState<Drafts>({});
+	const [showErrors, setShowErrors] = useState(false);
+	const blocking = new Set(detail.settings.blockingFunctionalStates.map((s) => s.toLowerCase()));
+	async function submit() {
+		setShowErrors(true);
+		if (!draftsComplete(drafts, ids)) return;
+		const equipment = equipmentBody(drafts, ids);
+		await enqueue(
+			{
+				orderId: detail.order.id,
+				orderCode: detail.order.code,
+				action: {
+					kind: "reverify",
+					allFit: equipment.every((e) => !blocking.has(e.functionalState.toLowerCase())),
+				},
+				label: "Reverificación de equipos",
+				path: `/field/orders/${detail.order.id}/reverify`,
+				body: { capturedAt: nowIso(), equipment },
+			},
+			queryClient,
+		);
+	}
+	return (
+		<div className="flex flex-col gap-5 p-4">
+			<Message tone="fail" title="Equipo fuera de servicio">
+				La entrega espera hasta que el equipo vuelva a funcionar. Cuando mantenimiento lo repare,
+				registre su nuevo estado.
+			</Message>
+			{pending.map((check) => (
+				<div key={check.assetId} className="flex flex-col gap-2">
+					<p className="text-sm text-graphite">
+						Último registro: {check.functionalState} · {formatDate(check.capturedAt)}{" "}
+						{formatTime(check.capturedAt)}
+						{check.maintenanceReport ? ` · Reporte ${check.maintenanceReport}` : ""}
+					</p>
+					<EquipmentCard
+						item={{ id: check.assetId, code: check.code, name: check.name }}
+						draft={drafts[check.assetId] ?? emptyDraft}
+						config={detail.settings}
+						showErrors={showErrors}
+						onChange={(draft) => setDrafts((all) => ({ ...all, [check.assetId]: draft }))}
+					/>
+				</div>
+			))}
+			<Button size="field" block onClick={() => void submit()}>
+				Registrar reverificación
+			</Button>
+		</div>
+	);
+}
+
+/** Resumen de lo registrado: queda para la entrega con firma del receptor (Fase 3). */
+function RecordSummary({ detail }: { detail: OrderDetail }) {
+	return (
+		<section className="flex flex-col gap-3" aria-labelledby="registro-titulo">
+			<h2 id="registro-titulo" className="eyebrow">
+				Registro
+			</h2>
+			<dl className="flex flex-col border-t border-ink text-sm">
+				{detail.execution && (
+					<div className="flex justify-between gap-3 border-b border-rule py-2">
+						<dt className="text-graphite">Ejecución</dt>
+						<dd className="text-right">
+							{formatDate(detail.execution.capturedAt)} {formatTime(detail.execution.capturedAt)} ·{" "}
+							{detail.execution.executedBy}
+							{detail.execution.scanMethod === "qr" ? " · QR" : " · por código"}
+						</dd>
+					</div>
+				)}
+				{detail.checks.map((c) => (
+					<div key={c.assetId} className="flex justify-between gap-3 border-b border-rule py-2">
+						<dt className="text-graphite">
+							{c.name} <span className="font-mono">{c.code}</span>
+						</dt>
+						<dd className="text-right">
+							{c.physicalState} · {c.functionalState}
+						</dd>
+					</div>
 				))}
-			</ol>
+				{detail.acceptance && (
+					<div className="flex flex-col gap-1 border-b border-rule py-2">
+						<dt className="font-semibold text-caution">No conformidad aceptada por Coordinación</dt>
+						<dd>
+							{detail.acceptance.justification} · {detail.acceptance.acceptedBy}
+						</dd>
+					</div>
+				)}
+			</dl>
 		</section>
 	);
 }
 
-/** Paso de limpieza: en ejecución o en reproceso, solo con los puntos que fallaron (§4.4). */
-function CleaningStep({ detail, onDone }: { detail: OrderDetail; onDone: () => void }) {
-	const rework = detail.order.status === "rework";
-	const mutation = useMutation({
-		mutationFn: () =>
-			api<{ status: string }>(`/field/orders/${detail.order.id}/finish-cleaning`, {
-				method: "POST",
-				body: {},
-			}),
-		onSuccess: onDone,
-	});
-	return (
-		<div className="flex flex-col gap-5 p-4">
-			{rework && (
-				<Message tone="caution" title="Repita la limpieza en los puntos no conformes">
-					Después vuelva a medir solo estos puntos. Intento {detail.order.attempt} de{" "}
-					{detail.order.maxReworkAttempts + 1}.
-				</Message>
-			)}
-			<CheckpointList
-				points={detail.checkpoints}
-				title={rework ? "Puntos a repetir" : "Puntos de control de esta orden"}
-			/>
-			{mutation.error && (
-				<Message tone="fail" title="No se pudo finalizar la limpieza">
-					{problemText(mutation.error)}
-				</Message>
-			)}
-			<Button size="field" onClick={() => mutation.mutate()} disabled={mutation.isPending}>
-				<BroomIcon aria-hidden size={24} />
-				{mutation.isPending ? "Guardando…" : "Finalizar limpieza"}
-			</Button>
-		</div>
-	);
-}
+type AtpStage = "instrument" | "capture" | "summary";
 
-function ChipGroup<T extends { id: string }>({
-	label,
-	items,
-	selected,
-	onSelect,
-	render,
-	empty,
-}: {
-	label: string;
-	items: T[];
-	selected: string | null;
-	onSelect: (id: string) => void;
-	render: (item: T) => { title: string; meta: string; warn?: string | undefined };
-	empty: string;
-}) {
-	return (
-		<fieldset className="flex flex-col gap-2">
-			<legend className="eyebrow mb-2">{label}</legend>
-			{items.length === 0 && <p className="text-sm text-fail">{empty}</p>}
-			<div className="flex flex-wrap gap-2">
-				{items.map((item) => {
-					const { title, meta, warn } = render(item);
-					const active = item.id === selected;
-					return (
-						<button
-							key={item.id}
-							type="button"
-							aria-pressed={active}
-							onClick={() => onSelect(item.id)}
-							className={cx(
-								"flex min-h-14 flex-col items-start justify-center rounded-sm border px-4 py-2 text-left",
-								active
-									? "border-brand bg-highlight text-ink ring-2 ring-brand"
-									: "border-control bg-paper-raised text-ink",
-							)}
-						>
-							<span className="font-mono text-base font-semibold">{title}</span>
-							<span className="text-xs text-graphite">{meta}</span>
-							{warn && <span className="text-xs font-semibold text-caution">{warn}</span>}
-						</button>
-					);
-				})}
-			</div>
-		</fieldset>
-	);
-}
-
-/** Elección del equipo: luminómetro (recordado en el dispositivo) y lote de hisopos. */
-function EquipmentStep({
+/** Luminometría: instrumento, captura punto a punto, resumen y resultado (§4.4). */
+function AtpFlow({
 	detail,
-	luminometerId,
-	swabLotId,
-	onLuminometer,
-	onSwabLot,
-	onStart,
+	points,
+	entries,
+	onCompact,
+	onResult,
 }: {
 	detail: OrderDetail;
-	luminometerId: string | null;
-	swabLotId: string | null;
-	onLuminometer: (id: string) => void;
-	onSwabLot: (id: string) => void;
-	onStart: () => void;
-}) {
-	const missingBands = detail.checkpoints.some((p) => p.thresholds === null);
-	const exampleBands = detail.checkpoints.some((p) => p.thresholds?.isExample);
-	return (
-		<div className="flex flex-col gap-6 p-4">
-			<ChipGroup
-				label="Luminómetro"
-				items={detail.luminometers}
-				selected={luminometerId}
-				onSelect={onLuminometer}
-				empty={`No hay luminómetros activos del modelo ${detail.luminometerModel}.`}
-				render={(l) => ({
-					title: l.serial,
-					meta: l.model,
-					warn: l.verificationOverdue ? "Verificación vencida" : undefined,
-				})}
-			/>
-			<ChipGroup
-				label="Lote de hisopos"
-				items={detail.swabLots}
-				selected={swabLotId}
-				onSelect={onSwabLot}
-				empty="No hay lotes de hisopos vigentes."
-				render={(s) => ({ title: s.lot, meta: `Vence ${formatDate(s.expiresAt)}` })}
-			/>
-			<CheckpointList
-				points={detail.checkpoints}
-				title={`${countPoints(detail.checkpoints.length)} por medir`}
-			/>
-			{missingBands && (
-				<Message tone="fail" title="Faltan bandas de luminometría">
-					Calidad debe configurar las bandas de este modelo antes de registrar lecturas.
-				</Message>
-			)}
-			{exampleBands && !missingBands && (
-				<Message tone="caution" title="Bandas de ejemplo">
-					Los límites vigentes son valores de ejemplo, pendientes de validación por el Comité de
-					Infecciones.
-				</Message>
-			)}
-			<Button
-				size="field"
-				onClick={onStart}
-				disabled={!luminometerId || !swabLotId || missingBands || detail.checkpoints.length === 0}
-			>
-				<FlaskIcon aria-hidden size={24} />
-				Comenzar lecturas
-			</Button>
-		</div>
-	);
-}
-
-/** Un punto a la vez: teclado grande, resultado inmediato y avance automático (§4.4). */
-function CaptureStep({
-	points,
-	captured,
-	onCapture,
-	onUndo,
-}: {
 	points: CheckpointToMeasure[];
-	captured: Captured[];
-	onCapture: (entry: Captured) => void;
-	onUndo: () => void;
+	entries: OutboxEntry[];
+	onCompact: (compact: boolean) => void;
+	/** El resultado vive en la página: la sincronización y la recarga no deben borrarlo. */
+	onResult: (result: AtpResult) => void;
 }) {
-	const [draft, setDraft] = useState("");
-	const [shown, setShown] = useState<Captured | null>(null);
-	const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
-	useEffect(() => () => clearTimeout(timer.current), []);
-
-	const index = shown ? captured.length - 1 : captured.length;
-	const point = points[index];
-	if (!point?.thresholds) return null;
-	const limits = point.thresholds;
-
-	const submit = () => {
-		const entry = {
-			checkpointId: point.id,
-			rlu: Number(draft),
-			capturedAt: new Date().toISOString(),
-		};
-		setShown(entry);
-		setDraft("");
-		onCapture(entry);
-		timer.current = setTimeout(() => setShown(null), ADVANCE_MS);
-	};
-	const undo = () => {
-		clearTimeout(timer.current);
-		const last = captured.at(-1);
-		setShown(null);
-		setDraft(last ? String(last.rlu) : "");
-		onUndo();
-	};
-
-	return (
-		<div className="flex w-full flex-col gap-4 p-4 md:mx-auto md:max-w-xl md:pt-8">
-			<div className="flex items-center justify-between gap-3">
-				<p
-					className="shrink-0 font-mono text-sm font-semibold whitespace-nowrap text-graphite"
-					aria-live="polite"
-				>
-					Punto {index + 1} de {points.length}
-				</p>
-				<div className="flex min-w-0 gap-1" aria-hidden="true">
-					{points.map((p, i) => (
-						<span
-							key={p.id}
-							className={cx(
-								"h-1.5 w-5 min-w-1 shrink rounded-xs",
-								i < captured.length ? "bg-brand" : "bg-rule",
-							)}
-						/>
-					))}
-				</div>
-			</div>
-			<div className="flex flex-col gap-1">
-				<h2 className="text-xl leading-7 font-semibold">{point.name}</h2>
-				<p className="text-sm text-graphite">{CATEGORY_LABELS[point.category]}</p>
-			</div>
-
-			{shown ? (
-				<Reading
-					value={shown.rlu}
-					limits={limits}
-					history={[...point.history, shown.rlu].slice(-8)}
-					label="Lectura registrada"
-					meta={`Banda v${limits.version}`}
-				/>
-			) : (
-				<div className="border-t border-ink pt-3">
-					<div className="flex items-baseline justify-between gap-3">
-						<span className="eyebrow">Valor del luminómetro</span>
-						{point.history.length > 1 && (
-							<span className="flex items-center gap-2 text-xs text-graphite">
-								Histórico
-								<Sparkline
-									values={point.history}
-									threshold={limits.passMax}
-									width={96}
-									height={24}
-								/>
-							</span>
-						)}
-					</div>
-					<p className="mt-2 flex items-baseline gap-2" aria-live="polite">
-						<output
-							className={cx(
-								"font-mono text-display font-semibold tracking-tight",
-								draft === "" && "text-control",
-							)}
-						>
-							{draft === "" ? "0" : formatInteger(Number(draft))}
-						</output>
-						<span className="font-mono text-lg text-graphite">RLU</span>
-					</p>
-					<BandScale value={draft === "" ? null : Number(draft)} limits={limits} compact />
-				</div>
-			)}
-
-			<Keypad
-				value={draft}
-				onChange={setDraft}
-				onSubmit={submit}
-				submitLabel={index + 1 === points.length ? "Registrar último" : "Registrar"}
-				disabled={shown !== null}
-			/>
-			<Button variant="quiet" size="field" onClick={undo} disabled={captured.length === 0}>
-				<ArrowCounterClockwiseIcon aria-hidden size={22} />
-				Deshacer última lectura
-			</Button>
-		</div>
-	);
-}
-
-/** Resumen antes de enviar: las lecturas quedan en el dispositivo hasta este paso. */
-function SummaryStep({
-	points,
-	captured,
-	onEdit,
-	onSubmit,
-	pending,
-	error,
-}: {
-	points: CheckpointToMeasure[];
-	captured: Captured[];
-	onEdit: () => void;
-	onSubmit: () => void;
-	pending: boolean;
-	error: unknown;
-}) {
-	const rows = captured.map((entry) => {
-		const point = points.find((p) => p.id === entry.checkpointId) as CheckpointToMeasure;
-		const band: Band = point.thresholds ? evaluateReading(entry.rlu, point.thresholds) : "fail";
-		return { entry, point, band };
-	});
-	const counts = { pass: 0, caution: 0, fail: 0 };
-	for (const r of rows) counts[r.band] += 1;
-	return (
-		<div className="flex flex-col gap-5 p-4">
-			<div>
-				<h2 className="text-xl font-semibold">Revise antes de enviar</h2>
-				<p className="text-sm text-graphite">
-					{counts.pass} conformes · {counts.caution} en precaución · {counts.fail} no conformes
-				</p>
-			</div>
-			<ol className="border-t border-ink">
-				{rows.map(({ entry, point, band }) => (
-					<li
-						key={entry.checkpointId}
-						className="flex items-center gap-3 border-b border-rule py-3"
-					>
-						<span className="flex min-w-0 flex-1 flex-col">
-							<span className="truncate font-semibold">{point.name}</span>
-							<span className="font-mono text-sm text-graphite">
-								{formatInteger(entry.rlu)}&nbsp;RLU
-							</span>
-						</span>
-						<StatusTag band={band} />
-					</li>
-				))}
-			</ol>
-			{error !== null && (
-				<Message tone="fail" title="No se pudieron enviar las lecturas">
-					{problemText(error)} Las lecturas siguen guardadas en esta pantalla.
-				</Message>
-			)}
-			<Button size="field" onClick={onSubmit} disabled={pending}>
-				{pending ? "Enviando…" : "Enviar lecturas"}
-			</Button>
-			<Button variant="secondary" size="field" onClick={onEdit} disabled={pending}>
-				<ArrowCounterClockwiseIcon aria-hidden size={22} />
-				Corregir la última
-			</Button>
-		</div>
-	);
-}
-
-function ResultStep({ result, points }: { result: AtpResult; points: CheckpointToMeasure[] }) {
-	const failing = points.filter((p) => result.failingCheckpointIds.includes(p.id));
-	const next = WORK_ORDER_STATUS_LABELS[result.status];
-	return (
-		<div className="flex flex-col gap-5 p-4">
-			{result.allConforming ? (
-				<Message tone="ok" title="Todas las lecturas son conformes">
-					La orden pasa a «{next}».
-					{result.cautionCheckpointIds.length > 0 &&
-						` ${countPoints(result.cautionCheckpointIds.length)} en precaución quedan informados a Calidad.`}
-				</Message>
-			) : result.escalated ? (
-				<Message tone="fail" title="Se agotaron los reprocesos permitidos">
-					La orden quedó «{next}». Coordinación y Calidad ya fueron avisadas; no repita la limpieza
-					hasta recibir instrucciones.
-				</Message>
-			) : (
-				<Message
-					tone="caution"
-					title={
-						failing.length === 1 ? "1 punto no conforme" : `${failing.length} puntos no conformes`
-					}
-				>
-					La orden pasa a «{next}». Repita la limpieza solo en estos puntos y vuelva a medir.
-				</Message>
-			)}
-			{failing.length > 0 && <CheckpointList points={failing} title="Puntos no conformes" />}
-			<Link
-				to="/campo"
-				className="flex min-h-14 items-center justify-center rounded-sm bg-brand px-5 text-lg font-semibold text-on-brand no-underline"
-			>
-				Volver a Mi turno
-			</Link>
-		</div>
-	);
-}
-
-type Step = "equipment" | "capture" | "summary";
-
-/** Detalle de la OD en campo: limpieza, equipo, captura, resumen y resultado. */
-export function OrderPage() {
-	const { id } = useParams({ from: "/app/campo/orden/$id" });
 	const queryClient = useQueryClient();
-	const { data, error, isPending, refetch } = useQuery(orderQuery(id));
-	const [step, setStep] = useState<Step>("equipment");
+	const [stage, setStage] = useState<AtpStage>("instrument");
 	const [captured, setCaptured] = useState<Captured[]>([]);
 	const [luminometerId, setLuminometerId] = useState<string | null>(null);
 	const [swabLotId, setSwabLotId] = useState<string | null>(null);
-	const [result, setResult] = useState<AtpResult | null>(null);
+	const [error, setError] = useState<unknown>(null);
 	const toSummary = useRef<ReturnType<typeof setTimeout>>(undefined);
 	useEffect(() => () => clearTimeout(toSummary.current), []);
+	useEffect(() => onCompact(stage !== "instrument"), [stage, onCompact]);
 
 	// Preselecciona el último luminómetro usado y el lote que vence primero.
 	useEffect(() => {
-		if (!data) return;
 		const remembered = localStorage.getItem(LUMINOMETER_KEY);
 		setLuminometerId(
 			(current) =>
 				current ??
-				data.luminometers.find((l) => l.id === remembered)?.id ??
-				data.luminometers[0]?.id ??
+				detail.luminometers.find((l) => l.id === remembered && !l.verificationOverdue)?.id ??
+				detail.luminometers.find((l) => !l.verificationOverdue)?.id ??
 				null,
 		);
-		setSwabLotId((current) => current ?? data.swabLots[0]?.id ?? null);
-	}, [data]);
+		setSwabLotId((current) => current ?? detail.swabLots[0]?.id ?? null);
+	}, [detail]);
 
-	const submit = useMutation({
-		mutationFn: () =>
-			api<AtpResult>(`/field/orders/${id}/atp`, {
-				method: "POST",
-				body: { luminometerId, swabLotId, readings: captured },
-			}),
-		onSuccess: (res) => {
-			setResult(res);
-			void queryClient.invalidateQueries({ queryKey: ["field"] });
-		},
-	});
+	async function submit() {
+		setError(null);
+		try {
+			const bands = captured.map((c) => {
+				const point = points.find((p) => p.id === c.checkpointId);
+				const band: Band = point?.thresholds ? evaluateReading(c.rlu, point.thresholds) : "fail";
+				return { checkpointId: c.checkpointId, rlu: c.rlu, band };
+			});
+			const attempt = evaluateAttempt(bands, {
+				cautionCountsAsPass: detail.settings.cautionCountsAsPass,
+			});
+			const entry = await enqueue(
+				{
+					orderId: detail.order.id,
+					orderCode: detail.order.code,
+					action: { kind: "atp", allConforming: attempt.allConforming },
+					label: "Lecturas de luminometría",
+					path: `/field/orders/${detail.order.id}/atp`,
+					body: { luminometerId, swabLotId, readings: captured },
+					failing: attempt.failingCheckpointIds,
+				},
+				queryClient,
+			);
+			const next = projected(
+				{ ...detail.order, hasUnfitEquipment: detail.checks.some((c) => c.unfit) },
+				[...entries, entry],
+			);
+			onCompact(false);
+			onResult({
+				status: next.status,
+				escalated: next.status === "escalated",
+				attempt: detail.order.attempt,
+				allConforming: attempt.allConforming,
+				failingCheckpointIds: attempt.failingCheckpointIds,
+				cautionCheckpointIds: attempt.cautionCheckpointIds,
+				readings: bands,
+			});
+		} catch (e) {
+			setError(e);
+		}
+	}
+
+	if (stage === "instrument")
+		return (
+			<LuminometerStep
+				detail={{ ...detail, checkpoints: points }}
+				luminometerId={luminometerId}
+				swabLotId={swabLotId}
+				onLuminometer={(lid) => {
+					setLuminometerId(lid);
+					localStorage.setItem(LUMINOMETER_KEY, lid);
+				}}
+				onSwabLot={setSwabLotId}
+				onStart={() => setStage("capture")}
+			/>
+		);
+	if (stage === "capture")
+		return (
+			<CaptureStep
+				points={points}
+				captured={captured}
+				onCapture={(entry) => {
+					const next = [...captured, entry];
+					setCaptured(next);
+					if (next.length === points.length)
+						toSummary.current = setTimeout(() => setStage("summary"), ADVANCE_MS);
+				}}
+				onUndo={() => {
+					clearTimeout(toSummary.current);
+					setCaptured((list) => list.slice(0, -1));
+				}}
+			/>
+		);
+	return (
+		<SummaryStep
+			points={points}
+			captured={captured}
+			pending={false}
+			error={error}
+			onSubmit={() => void submit()}
+			onEdit={() => {
+				setStage("capture");
+				setCaptured((list) => list.slice(0, -1));
+			}}
+		/>
+	);
+}
+
+/** Detalle de la OD en campo para el responsable de Biomédica (ADR 0022). */
+export function OrderPage() {
+	const { id } = useParams({ from: "/app/campo/orden/$id" });
+	const search = useSearch({ from: "/app/campo/orden/$id" });
+	const { data, error, isPending, refetch } = useQuery(orderQuery(id));
+	const outbox = useOutbox(id);
+	const [reporting, setReporting] = useState(false);
+	const [compact, setCompact] = useState(false);
+	const [atpResult, setAtpResult] = useState<{
+		result: AtpResult;
+		points: CheckpointToMeasure[];
+	} | null>(null);
+	const onCompact = useCallback((value: boolean) => setCompact(value), []);
+
+	const pendingEntries = useMemo(
+		() => outbox.entries.filter((e) => e.state === "pending"),
+		[outbox.entries],
+	);
+	const projection = data
+		? projected(
+				{ ...data.order, hasUnfitEquipment: data.checks.some((c) => c.unfit) },
+				pendingEntries,
+			)
+		: null;
 
 	if (isPending) return <p className="p-4 text-graphite">Cargando la orden…</p>;
-	if (error || !data) {
+	if (error || !data || !projection) {
 		return (
 			<div className="p-4">
 				<Message
@@ -545,75 +671,125 @@ export function OrderPage() {
 		);
 	}
 
-	const status = data.order.status;
+	const status = projection.status;
+	// Sin señal, tras una lectura no conforme se miden solo los puntos que el teléfono marcó.
+	const lastAtp = [...pendingEntries].reverse().find((e) => e.action.kind === "atp");
+	const points =
+		lastAtp?.failing &&
+		lastAtp.failing.length > 0 &&
+		(status === "rework" || status === "pending_atp")
+			? data.checkpoints.filter((p) => lastAtp.failing?.includes(p.id))
+			: data.checkpoints;
+	const showPhotos = !["closed", "cancelled", "not_executed"].includes(status);
+
 	let body;
-	if (result) body = <ResultStep result={result} points={data.checkpoints} />;
-	else if (status === "in_progress" || status === "rework")
-		body = <CleaningStep detail={data} onDone={() => void refetch()} />;
-	else if (status !== "pending_atp")
+	if (atpResult) {
 		body = (
+			<ResultStep
+				result={atpResult.result}
+				points={atpResult.points}
+				queued={pendingEntries.some((e) => e.action.kind === "atp")}
+			/>
+		);
+	} else if (status === "scheduled" || status === "assigned") {
+		body = reporting ? (
+			<IssueStep detail={data} onCancel={() => setReporting(false)} />
+		) : (
+			<ExecutionStep
+				detail={data}
+				scannedToken={search.qr ?? null}
+				onIssue={() => setReporting(true)}
+			/>
+		);
+	} else if (status === "pending_atp") {
+		body = (
+			<AtpFlow
+				key={`${data.order.attempt}-${pendingEntries.length}`}
+				detail={data}
+				points={points}
+				entries={pendingEntries}
+				onCompact={onCompact}
+				onResult={(result) => setAtpResult({ result, points })}
+			/>
+		);
+	} else if (status === "rework") {
+		body = <ReworkStep detail={data} points={points} />;
+	} else if (status === "unfit") {
+		body = data.checks.some((c) => c.unfit) ? (
+			<ReverifyStep detail={data} />
+		) : (
 			<div className="p-4">
-				<Message title="Esta orden no espera lecturas">
-					{status === "assigned"
-						? "El inicio con escaneo del código QR llega en la Fase 2. En el prototipo, las órdenes «En ejecución» y «Pendiente de luminometría» ya están listas."
-						: `Estado actual: ${WORK_ORDER_STATUS_LABELS[status]}.`}
+				<Message tone="fail" title="Equipo fuera de servicio">
+					El registro está por enviarse. Cuando llegue al servidor podrá reverificar el equipo.
 				</Message>
 			</div>
 		);
-	else if (step === "equipment")
+	} else if (status === "escalated") {
 		body = (
-			<EquipmentStep
-				detail={data}
-				luminometerId={luminometerId}
-				swabLotId={swabLotId}
-				onLuminometer={(lid) => {
-					setLuminometerId(lid);
-					localStorage.setItem(LUMINOMETER_KEY, lid);
-				}}
-				onSwabLot={setSwabLotId}
-				onStart={() => setStep("capture")}
-			/>
+			<div className="p-4">
+				<Message tone="fail" title="Esperando la decisión de Coordinación">
+					Se agotaron los reprocesos permitidos. Coordinación debe autorizar un intento adicional o
+					aceptar la no conformidad.
+				</Message>
+			</div>
 		);
-	else if (step === "capture")
+	} else if (status === "pending_handover") {
 		body = (
-			<CaptureStep
-				points={data.checkpoints}
-				captured={captured}
-				onCapture={(entry) => {
-					const next = [...captured, entry];
-					setCaptured(next);
-					if (next.length === data.checkpoints.length)
-						toSummary.current = setTimeout(() => setStep("summary"), ADVANCE_MS);
-				}}
-				onUndo={() => {
-					clearTimeout(toSummary.current);
-					setCaptured((list) => list.slice(0, -1));
-				}}
-			/>
+			<div className="flex flex-col gap-5 p-4">
+				<Message tone="ok" title="Lista para la entrega">
+					La desincrustación y la luminometría quedaron registradas. El servicio recibirá y firmará
+					la entrega.
+				</Message>
+				<RecordSummary detail={data} />
+			</div>
 		);
-	else
+	} else if (status === "not_executed") {
 		body = (
-			<SummaryStep
-				points={data.checkpoints}
-				captured={captured}
-				pending={submit.isPending}
-				error={submit.error}
-				onSubmit={() => submit.mutate()}
-				onEdit={() => {
-					submit.reset();
-					setStep("capture");
-					setCaptured((list) => list.slice(0, -1));
-				}}
-			/>
+			<div className="p-4">
+				<Message tone="caution" title="Novedad registrada">
+					{data.issue
+						? `${data.issue.reason}. Fecha sugerida: ${formatIsoDay(data.issue.suggestedDate)}.`
+						: "La novedad está por enviarse."}{" "}
+					Coordinación decide la reprogramación.
+				</Message>
+			</div>
 		);
+	} else {
+		body = (
+			<div className="p-4">
+				<Message title={`Estado: ${WORK_ORDER_STATUS_LABELS[status]}`}>
+					Esta orden no espera registros en campo.
+				</Message>
+			</div>
+		);
+	}
 
+	const atpCompact = compact && status === "pending_atp";
 	return (
 		<div className="flex flex-col">
-			<OrderHeader
-				detail={data}
-				compact={!result && status === "pending_atp" && step !== "equipment"}
-			/>
+			<OrderHeader detail={data} status={status} compact={atpCompact} />
+			{!atpCompact &&
+				(outbox.pending > 0 ||
+					outbox.rejected.length > 0 ||
+					!outbox.online ||
+					data.offlineCopy) && (
+					<div className="border-b border-rule px-4 py-2">
+						<SyncBar state={outbox} />
+					</div>
+				)}
 			{body}
+			{showPhotos && !atpCompact && !reporting && (
+				<div className="border-t border-rule p-4">
+					<PhotoSection detail={data} queued={pendingEntries} />
+				</div>
+			)}
+			{(status === "pending_atp" || status === "rework") &&
+				!atpCompact &&
+				data.checks.length > 0 && (
+					<div className="border-t border-rule p-4">
+						<RecordSummary detail={data} />
+					</div>
+				)}
 		</div>
 	);
 }

@@ -400,7 +400,8 @@ export const fieldRoutes = new Hono<AppEnv>()
 		const { results } = await c.env.DB.prepare(
 			`SELECT wo.id, wo.code, wo.status, wo.priority, wo.kind, wo.scheduled_date AS scheduledDate,
 			wo.window_start AS windowStart, wo.window_end AS windowEnd, wo.attempt,
-			wo.rework_count AS reworkCount, a.id AS assetId, a.code AS assetCode, a.name AS assetName,
+			wo.rework_count AS reworkCount, wo.extra_attempts AS extraAttempts,
+			wo.versions_snapshot_json AS versionsSnapshotJson, a.id AS assetId, a.code AS assetCode, a.name AS assetName,
 			a.class AS assetClass, a.qr_token AS qrToken, u.name AS unit, f.name AS floor,
 			f.level AS floorLevel, s.name AS site
 			FROM work_orders wo
@@ -424,6 +425,8 @@ export const fieldRoutes = new Hono<AppEnv>()
 				windowEnd: string;
 				attempt: number;
 				reworkCount: number;
+				extraAttempts: number;
+				versionsSnapshotJson: string;
 				assetId: string;
 				assetCode: string;
 				assetName: string;
@@ -455,6 +458,8 @@ export const fieldRoutes = new Hono<AppEnv>()
 				windowEnd: r.windowEnd,
 				attempt: r.attempt,
 				reworkCount: r.reworkCount,
+				extraAttempts: r.extraAttempts,
+				maxReworkAttempts: (JSON.parse(r.versionsSnapshotJson) as Snapshot).maxReworkAttempts,
 				overdue: r.scheduledDate < today,
 				asset: {
 					id: r.assetId,
