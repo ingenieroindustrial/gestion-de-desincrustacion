@@ -20,6 +20,7 @@ import { savedFilterRoutes, workOrderRoutes } from "./routes/work-orders.ts";
 import { requestRoutes } from "./routes/requests.ts";
 import { dashboardRoutes } from "./routes/dashboard.ts";
 import { fieldRoutes } from "./routes/field.ts";
+import { followUpRoutes } from "./routes/follow-up.ts";
 
 export const API_VERSION = "v1";
 
@@ -48,9 +49,11 @@ export function createApp() {
 		if (method !== "GET" && method !== "HEAD" && method !== "OPTIONS") {
 			const type = c.req.header("content-type") ?? "";
 			const length = c.req.header("content-length");
-			// Única excepción: la foto de referencia de un punto de control se sube como imagen.
+			// Excepciones: la foto de referencia de un punto de control y las fotos de campo se suben como imagen.
 			const isPhoto =
-				method === "PUT" && c.req.path.endsWith("/reference-photo") && type.startsWith("image/");
+				type.startsWith("image/") &&
+				((method === "PUT" && c.req.path.endsWith("/reference-photo")) ||
+					(method === "POST" && /^\/api\/v1\/field\/orders\/[^/]+\/photos$/.test(c.req.path)));
 			if (
 				!isPhoto &&
 				!type.startsWith("application/json") &&
@@ -88,6 +91,7 @@ export function createApp() {
 	app.route(`/api/${API_VERSION}/holidays`, holidayRoutes);
 	app.route(`/api/${API_VERSION}/schedule-imports`, scheduleImportRoutes);
 	app.route(`/api/${API_VERSION}/requests`, requestRoutes);
+	app.route(`/api/${API_VERSION}/follow-up`, followUpRoutes);
 
 	app.onError(onError);
 	app.notFound((c) =>

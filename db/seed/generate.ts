@@ -15,6 +15,7 @@ import { generatePassword } from "../../src/shared/auth/credentials.ts";
 import { evaluateReading } from "../../src/shared/bands/evaluate.ts";
 import { DEFAULT_ITERATIONS, hashSecret } from "../../src/worker/security/password.ts";
 import { workOrderCode } from "../../src/shared/ids.ts";
+import { DEFAULT_ISSUE_REASONS, FIELD_SETTING_KEYS } from "../../src/shared/field/settings.ts";
 import {
 	type ProtocolStep,
 	SCHEDULING_SETTING_KEYS,
@@ -142,7 +143,6 @@ const operators = DEMO_USERS.filter((u) => u.roles.includes("operator")).map(
 	(u) => userIds[u.username] as string,
 );
 const biomedId = userIds["andres.castro"] as string;
-const qualityId = userIds["maria.torres"] as string;
 const coordinatorId = userIds["laura.gomez"] as string;
 
 // ---------- estructura física ----------
@@ -446,9 +446,10 @@ const settingsRows: Array<[string, unknown]> = [
 	["rework.max_attempts", { value: MAX_REWORK, isExample: false, source: "ADR 0011" }],
 	["atp.caution_counts_as_pass", { value: true }],
 	["atp.segregation_enabled", { value: false, source: "ADR 0004" }],
-	["photos.required", { value: true }],
+	["photos.required", { value: false, source: "ADR 0022" }],
+	["photos.max_per_order", { value: 4, isExample: true, source: "ADR 0022" }],
 	["geolocation.enabled", { value: false }],
-	["records.max_backdate_hours", { value: 24, isExample: true }],
+	["records.max_backdate_hours", { value: 12, isExample: true, source: "ADR 0022" }],
 	["email.enabled", { value: false, source: "ADR 0014" }],
 	["auth.force_password_change", { value: true, source: "ADR 0002" }],
 	["auth.session_hours", { value: 12, isExample: true, source: "ADR 0015" }],
@@ -466,15 +467,20 @@ const settingsRows: Array<[string, unknown]> = [
 		{ value: ["Funciona", "No funciona", "En mantenimiento"], isExample: true, source: "ADR 0018" },
 	],
 	[SCHEDULING_SETTING_KEYS.maxBatchWriteShare, { value: 0.5, source: "ADR 0019" }],
+	[
+		FIELD_SETTING_KEYS.blockingFunctionalStates,
+		{ value: ["No funciona"], isExample: true, source: "ADR 0022" },
+	],
+	[
+		FIELD_SETTING_KEYS.issueReasons,
+		{ value: DEFAULT_ISSUE_REASONS, isExample: true, source: "§4.3" },
+	],
 ];
+// OR IGNORE: la migración 0005 ya pudo sembrar algunas claves (ADR 0022).
 for (const [key, value] of settingsRows)
-	insert("settings", {
-		key,
-		value_json: JSON.stringify(value),
-		version: 1,
-		changed_by: null,
-		changed_at: createdAt,
-	});
+	lines.push(
+		`INSERT OR IGNORE INTO settings (key, value_json, version, changed_by, changed_at) VALUES (${q(key)}, ${q(JSON.stringify(value))}, 1, NULL, ${q(createdAt)});`,
+	);
 for (const [kpi, target] of EXAMPLE_KPI_TARGETS)
 	insert("kpi_targets", {
 		id: id(),
@@ -668,17 +674,13 @@ function agg(date: string, a: AssetRef): DailyAgg {
 	return v;
 }
 
-const ISSUE_REASONS = [
-	"room_occupied",
-	"patient_isolation",
-	"equipment_in_use",
-	"missing_supplies",
-	"access_denied",
-];
 const startDate = addDays(TODAY, -MONTHS * 30);
 let seq = 0;
 const yearSeq: Record<string, number> = {};
 const todayOrders: Array<{ id: string; code: string; status: string }> = [];
+/** Filas hijas que se escriben después de la OD (llaves foráneas). */
+const acceptances: Array<Record<string, string>> = [];
+let unfitCheckAt: string | null = null;
 
 for (const asset of assetsList) {
 	let date = addDays(startDate, Math.floor(rand() * asset.frequencyDays));
@@ -702,6 +704,7 @@ for (const asset of assetsList) {
 		const isToday = date === TODAY;
 		let status = "scheduled";
 		let reworkCount = 0;
+		let extraAttempts = 0;
 		let attempt = 1;
 		let closedAt: string | null = null;
 		const kind = chance(0.06) ? pick(["terminal", "isolation", "request"] as const) : "scheduled";
@@ -728,14 +731,7 @@ for (const asset of assetsList) {
 			// Estados abiertos para los días recientes (demo de bandejas y prototipos).
 			const recentOpen = isToday || (date >= addDays(TODAY, -2) && chance(0.35));
 			let stopAt: string | null = null;
-			if (recentOpen)
-				stopAt = pick([
-					"assigned",
-					"in_progress",
-					"pending_atp",
-					"pending_biomed",
-					"pending_handover",
-				]);
+			if (recentOpen) stopAt = pick(["assigned", "pending_atp", "pending_handover"]);
 			if (isToday && asset.code.startsWith("HAB-4") && todayOrders.length < 4)
 				stopAt = todayOrders.length === 0 ? "pending_atp" : "assigned";
 
@@ -758,17 +754,15 @@ for (const asset of assetsList) {
 						work_order_id: woId,
 						attempt,
 						started_at: attemptStart,
-						finished_at: stopAt === "in_progress" ? null : finish,
-						executed_by: assignee,
+						finished_at: finish,
+						// ADR 0022: el responsable de Biomédica registra la ejecución.
+						executed_by: biomedId,
+						scan_method: chance(0.85) ? "qr" : "code",
 						captured_at: attemptStart,
 						received_at: plusMinutes(attemptStart, 1),
 						created_at: attemptStart,
 						updated_at: finish,
 					});
-					if (stopAt === "in_progress") {
-						finalStatus = "in_progress";
-						break;
-					}
 					if (stopAt === "pending_atp" && attempt === 1) {
 						finalStatus = "pending_atp";
 						break;
@@ -794,7 +788,7 @@ for (const asset of assetsList) {
 							threshold_set_id: threshold.id,
 							luminometer_id: luminometerIds[rand() < 0.6 ? 0 : 1],
 							swab_lot_id: date < addDays(TODAY, -90) ? swabLotIds[0] : swabLotIds[1],
-							measured_by: assignee,
+							measured_by: biomedId,
 							measured_at: t,
 							captured_at: t,
 							received_at: plusMinutes(t, 2),
@@ -808,25 +802,24 @@ for (const asset of assetsList) {
 					if (attempt === 1) firstPass = failing.length === 0;
 					if (failing.length === 0) break;
 					if (reworkCount >= MAX_REWORK) {
-						// Escalamiento: Calidad acepta la no conformidad o Coordinación autoriza un intento extra.
+						// Escalamiento: Coordinación acepta la no conformidad o autoriza un intento extra (ADR 0022).
 						if (chance(0.5)) {
-							insert("audit_log", {
+							acceptances.push({
 								id: id(),
-								actor_id: qualityId,
-								action: "accept_nonconformity",
-								entity: "work_order",
-								entity_id: woId,
-								diff_json: JSON.stringify({
-									justification: "EJEMPLO: necesidad clínica de la cama",
-								}),
-								at: plusMinutes(t, 30),
+								work_order_id: woId,
+								accepted_by: coordinatorId,
+								justification: "EJEMPLO: necesidad clínica de la cama",
+								accepted_at: plusMinutes(t, 30),
+								created_at: plusMinutes(t, 30),
+								updated_at: plusMinutes(t, 30),
 							});
 							break;
 						}
+						extraAttempts++;
 						insert("audit_log", {
 							id: id(),
 							actor_id: coordinatorId,
-							action: "authorize_extra_attempt",
+							action: "work_order.authorize_extra_attempt",
 							entity: "work_order",
 							entity_id: woId,
 							diff_json: null,
@@ -844,13 +837,14 @@ for (const asset of assetsList) {
 					a.cpPass += passed;
 					if (firstPass) a.firstPass++;
 					if (reworkCount > 0) a.reworkOd++;
-					if (stopAt === "pending_biomed" || stopAt === "pending_handover") {
+					if (stopAt === "pending_handover") {
 						finalStatus = stopAt;
 					} else {
 						const unfit =
 							asset.typeKey.startsWith("eq:") && date >= addDays(TODAY, -10) && chance(0.03);
 						if (unfit) {
 							finalStatus = "unfit";
+							unfitCheckAt = plusMinutes(attemptStart, 10);
 						} else {
 							closedAt = plusMinutes(attemptStart, 40 + Math.floor(rand() * 120));
 							a.closed++;
@@ -876,21 +870,48 @@ for (const asset of assetsList) {
 			assignee_id: status === "scheduled" ? null : assignee,
 			attempt,
 			rework_count: reworkCount,
+			extra_attempts: extraAttempts,
 			versions_snapshot_json: snapshot,
 			closed_at: closedAt,
 			created_at: plusMinutes(windowStart, -7 * 1440),
 			updated_at: closedAt ?? windowStart,
 		});
 		lines.splice(mark, 0, lines.pop() as string);
-		if (status === "not_executed") {
-			insert("audit_log", {
+		for (const row of acceptances.splice(0)) insert("nonconformity_acceptances", row);
+		if (unfitCheckAt) {
+			insert("equipment_checks", {
 				id: id(),
-				actor_id: assignee,
-				action: "report_issue",
-				entity: "work_order",
-				entity_id: woId,
-				diff_json: JSON.stringify({ reasonCode: pick(ISSUE_REASONS) }),
-				at: plusMinutes(windowStart, 120),
+				work_order_id: woId,
+				asset_id: asset.id,
+				stage: "execution",
+				physical_state: "Regular",
+				functional_state: "No funciona",
+				maintenance_report: `EJEMPLO-${String(seq).padStart(5, "0")}`,
+				notes: null,
+				unfit: true,
+				checked_by: biomedId,
+				captured_at: unfitCheckAt,
+				received_at: plusMinutes(unfitCheckAt, 1),
+				created_at: unfitCheckAt,
+				updated_at: unfitCheckAt,
+			});
+			unfitCheckAt = null;
+		}
+		if (status === "not_executed") {
+			const reason = pick(DEFAULT_ISSUE_REASONS.slice(0, 5));
+			const reportedAt = plusMinutes(windowStart, 120);
+			insert("issues", {
+				id: id(),
+				work_order_id: woId,
+				reason_code: reason.code,
+				reason_label: reason.label,
+				detail: null,
+				suggested_date: addDays(date, 1),
+				reported_by: biomedId,
+				captured_at: reportedAt,
+				received_at: plusMinutes(reportedAt, 1),
+				created_at: reportedAt,
+				updated_at: reportedAt,
 			});
 		}
 		if (isToday && (status === "pending_atp" || status === "assigned"))

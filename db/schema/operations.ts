@@ -41,6 +41,8 @@ export const workOrders = sqliteTable(
 		batchId: text("batch_id"),
 		attempt: integer("attempt").notNull().default(1),
 		reworkCount: integer("rework_count").notNull().default(0),
+		/** Intentos extra autorizados por Coordinación desde ESCALADA. */
+		extraAttempts: integer("extra_attempts").notNull().default(0),
 		versionsSnapshotJson: text("versions_snapshot_json").notNull(),
 		closedAt: text("closed_at"),
 		notes: text("notes"),
@@ -172,11 +174,134 @@ export const executions = sqliteTable(
 			.references(() => users.id),
 		checklistJson: text("checklist_json"),
 		notes: text("notes"),
+		/** Cómo se confirmó el activo: escaneando el QR o buscando por código (ADR 0022). */
+		scanMethod: text("scan_method", { enum: ["qr", "code"] }),
+		/** Justificación de un registro tardío (§4.3, ALCOA+). */
+		lateJustification: text("late_justification"),
 		capturedAt: text("captured_at").notNull(),
 		receivedAt: text("received_at").notNull(),
 		...timestamps,
 	},
 	(t) => [index("executions_wo_idx").on(t.workOrderId, t.attempt)],
+);
+
+/** Novedad: la OD no se pudo ejecutar (§4.3). Queda con una fecha sugerida para reprogramar. */
+export const issues = sqliteTable(
+	"issues",
+	{
+		id: id(),
+		workOrderId: text("work_order_id")
+			.notNull()
+			.references(() => workOrders.id),
+		reasonCode: text("reason_code").notNull(),
+		reasonLabel: text("reason_label").notNull(),
+		detail: text("detail"),
+		suggestedDate: text("suggested_date").notNull(),
+		reportedBy: text("reported_by")
+			.notNull()
+			.references(() => users.id),
+		lateJustification: text("late_justification"),
+		capturedAt: text("captured_at").notNull(),
+		receivedAt: text("received_at").notNull(),
+		...timestamps,
+	},
+	(t) => [index("issues_wo_idx").on(t.workOrderId)],
+);
+
+/** Foto del antes o el después (§4.3). El binario vive en R2 privado; aquí solo la referencia. */
+export const evidencePhotos = sqliteTable(
+	"evidence_photos",
+	{
+		id: id(),
+		workOrderId: text("work_order_id")
+			.notNull()
+			.references(() => workOrders.id),
+		attempt: integer("attempt").notNull(),
+		kind: text("kind", { enum: ["before", "after", "luminometer_screen"] }).notNull(),
+		r2Key: text("r2_key").notNull(),
+		sha256: text("sha256").notNull(),
+		contentType: text("content_type").notNull(),
+		bytes: integer("bytes").notNull(),
+		uploadedBy: text("uploaded_by")
+			.notNull()
+			.references(() => users.id),
+		capturedAt: text("captured_at").notNull(),
+		receivedAt: text("received_at").notNull(),
+		...timestamps,
+	},
+	(t) => [index("evidence_photos_wo_idx").on(t.workOrderId)],
+);
+
+/**
+ * Estado de cada equipo registrado por Biomédica en la OD (ADR 0018 y 0022):
+ * al registrar la ejecución y al reverificar un NO_APTO. Solo inserción.
+ */
+export const equipmentChecks = sqliteTable(
+	"equipment_checks",
+	{
+		id: id(),
+		workOrderId: text("work_order_id")
+			.notNull()
+			.references(() => workOrders.id),
+		assetId: text("asset_id")
+			.notNull()
+			.references(() => assets.id),
+		stage: text("stage", { enum: ["execution", "reverification"] }).notNull(),
+		physicalState: text("physical_state").notNull(),
+		functionalState: text("functional_state").notNull(),
+		maintenanceReport: text("maintenance_report"),
+		notes: text("notes"),
+		/** El estado funcional bloquea la entrega (lista configurable). */
+		unfit: integer("unfit", { mode: "boolean" }).notNull().default(false),
+		checkedBy: text("checked_by")
+			.notNull()
+			.references(() => users.id),
+		capturedAt: text("captured_at").notNull(),
+		receivedAt: text("received_at").notNull(),
+		...timestamps,
+	},
+	(t) => [
+		index("equipment_checks_wo_idx").on(t.workOrderId),
+		index("equipment_checks_asset_idx").on(t.assetId, t.capturedAt),
+	],
+);
+
+/** Aceptación de una no conformidad por Coordinación, con justificación (§3 y ADR 0022). */
+export const nonconformityAcceptances = sqliteTable(
+	"nonconformity_acceptances",
+	{
+		id: id(),
+		workOrderId: text("work_order_id")
+			.notNull()
+			.references(() => workOrders.id),
+		acceptedBy: text("accepted_by")
+			.notNull()
+			.references(() => users.id),
+		justification: text("justification").notNull(),
+		acceptedAt: text("accepted_at").notNull(),
+		...timestamps,
+	},
+	(t) => [index("nonconformity_wo_idx").on(t.workOrderId)],
+);
+
+/**
+ * Respuestas ya entregadas a mutaciones con `Idempotency-Key` (§8): si el teléfono
+ * reintenta, recibe la misma respuesta sin repetir el cambio.
+ */
+export const idempotencyKeys = sqliteTable(
+	"idempotency_keys",
+	{
+		userId: text("user_id").notNull(),
+		key: text("key").notNull(),
+		route: text("route").notNull(),
+		status: integer("status").notNull(),
+		responseJson: text("response_json").notNull(),
+		createdAt: text("created_at").notNull(),
+	},
+	(t) => [
+		uniqueIndex("idempotency_user_key_uq").on(t.userId, t.key),
+		index("idempotency_created_idx").on(t.createdAt),
+	],
 );
 
 /** Lectura ATP: un valor RLU por punto e intento, con la banda y la versión usadas (§4.4). */

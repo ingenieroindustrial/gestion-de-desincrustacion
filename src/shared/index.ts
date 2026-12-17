@@ -19,3 +19,7 @@ export * from "./scheduling/plan.ts";
 export * from "./scheduling/schedule-import.ts";
 export * from "./scheduling/calendar.ts";
 export * from "./export/schedule.ts";
+export * from "./field/settings.ts";
+export * from "./field/records.ts";
+export * from "./field/schemas.ts";
+export * from "./field/optimistic.ts";
