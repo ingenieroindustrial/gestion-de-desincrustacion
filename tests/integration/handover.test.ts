@@ -25,7 +25,7 @@ const PNG = btoa(
 		0x0a,
 		0x1a,
 		0x0a,
-		...new Array<number>(200).fill(0),
+		...Array.from({ length: 200 }, () => 0),
 	),
 );
 const RECEIVER_PIN = "482915";

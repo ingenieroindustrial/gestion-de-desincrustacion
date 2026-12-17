@@ -11,6 +11,7 @@ import {
 	ListChecksIcon,
 	ListMagnifyingGlassIcon,
 	PaperPlaneTiltIcon,
+	SignatureIcon,
 	SignOutIcon,
 	StethoscopeIcon,
 	UserCircleIcon,
@@ -42,6 +43,7 @@ const ICONS: Record<
 	handover: HandshakeIcon,
 	followUp: ListMagnifyingGlassIcon,
 	profile: UserCircleIcon,
+	signature: SignatureIcon,
 };
 
 function useSignOut() {

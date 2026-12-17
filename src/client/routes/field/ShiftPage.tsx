@@ -148,6 +148,7 @@ export function ShiftPage() {
 		register: rows.filter((r) => TO_REGISTER.has(r.status)).length,
 		measure: rows.filter((r) => TO_MEASURE.has(r.status)).length,
 		unfit: rows.filter((r) => r.status === "unfit").length,
+		handover: rows.filter((r) => r.status === "pending_handover").length,
 	};
 	const onScan = useCallback(
 		(text: string) => {
@@ -205,11 +206,12 @@ export function ShiftPage() {
 					</Message>
 				)}
 				{rows.length > 0 && (
-					<dl className="mt-1 grid grid-cols-3 border-t border-ink pt-3">
+					<dl className="mt-1 grid grid-cols-2 gap-y-3 border-t border-ink pt-3 min-[420px]:grid-cols-4">
 						{[
 							["Por registrar", counts.register],
 							["Por medir", counts.measure],
 							["No aptas", counts.unfit],
+							["Por entregar", counts.handover],
 						].map(([label, value]) => (
 							<div key={label} className="flex flex-col">
 								<dt className="eyebrow">{label}</dt>
