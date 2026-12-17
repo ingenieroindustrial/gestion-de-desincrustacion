@@ -20,6 +20,10 @@ import {
 	SuppliesSection,
 	TypesSection,
 } from "../routes/catalog/CatalogSections.tsx";
+import { ScheduleImportPage } from "../routes/schedule/import/ScheduleImportPage.tsx";
+import { BatchesPage } from "../routes/schedule/plans/BatchesPage.tsx";
+import { HolidaysPage } from "../routes/schedule/plans/HolidaysPage.tsx";
+import { PlanWizardPage } from "../routes/schedule/plans/PlanWizardPage.tsx";
 import { SchedulePage } from "../routes/schedule/SchedulePage.tsx";
 import { ImportPage } from "../routes/catalog/import/ImportPage.tsx";
 import { AssetQrPage } from "../routes/catalog/labels/AssetQrPage.tsx";
@@ -173,6 +177,26 @@ const scheduleRoute = createRoute({
 	path: "/programacion",
 	component: () => <SchedulePage roles={useCatalogRoles()} />,
 });
+const planWizardRoute = createRoute({
+	getParentRoute: () => appRoute,
+	path: "/programacion/planes/nuevo",
+	component: PlanWizardPage,
+});
+const batchesRoute = createRoute({
+	getParentRoute: () => appRoute,
+	path: "/programacion/lotes",
+	component: () => <BatchesPage roles={useCatalogRoles()} />,
+});
+const scheduleImportRoute = createRoute({
+	getParentRoute: () => appRoute,
+	path: "/programacion/importar",
+	component: () => <ScheduleImportPage roles={useCatalogRoles()} />,
+});
+const holidaysRoute = createRoute({
+	getParentRoute: () => appRoute,
+	path: "/admin/configuracion/festivos",
+	component: () => <HolidaysPage roles={useCatalogRoles()} />,
+});
 const ordersRoute = createRoute({
 	getParentRoute: () => appRoute,
 	path: "/ordenes",
@@ -241,6 +265,10 @@ export const router = createRouter({
 			assetQrRoute,
 			scheduleRoute,
 			ordersRoute,
+			planWizardRoute,
+			batchesRoute,
+			holidaysRoute,
+			scheduleImportRoute,
 			...pendingRoutes,
 		]),
 	]),

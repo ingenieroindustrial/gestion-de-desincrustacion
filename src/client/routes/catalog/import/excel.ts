@@ -2,7 +2,7 @@ import { ASSET_IMPORT_COLUMNS, parseCsv } from "../../../../shared/catalog-impor
 import { ROOM_KIND_LABELS } from "../../../../shared/schemas/catalog-input.ts";
 
 /** ExcelJS pesa cerca de 1 MB: se carga solo en esta pantalla de escritorio. */
-async function excel() {
+export async function excel() {
 	const mod = await import("exceljs");
 	return (mod as unknown as { default?: typeof mod }).default ?? mod;
 }
@@ -104,19 +104,31 @@ export async function buildTemplate(lists: TemplateLists): Promise<Blob> {
 	});
 }
 
-/** Lee la hoja «Activos» (o la primera) de un .xlsx, o un .csv, como filas de texto. */
-export async function readRows(file: File): Promise<string[][]> {
+/** Texto de una celda; las fechas de Excel (medianoche UTC) salen como dd/mm/aaaa. */
+function cellText(value: unknown, text: string): string {
+	if (value instanceof Date) {
+		const iso = value.toISOString();
+		return `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}`;
+	}
+	return text.trim();
+}
+
+/** Lee una hoja (o la primera) de un .xlsx, o un .csv, como filas de texto. */
+export async function readRows(file: File, sheetName = "Activos"): Promise<string[][]> {
 	if (/\.csv$/i.test(file.name) || file.type === "text/csv") return parseCsv(await file.text());
 	const { Workbook } = await excel();
 	const wb = new Workbook();
 	await wb.xlsx.load(await file.arrayBuffer());
-	const sheet = wb.getWorksheet("Activos") ?? wb.worksheets[0];
+	const sheet = wb.getWorksheet(sheetName) ?? wb.worksheets[0];
 	if (!sheet) return [];
 	const width = sheet.columnCount;
 	const rows: string[][] = [];
 	sheet.eachRow({ includeEmpty: true }, (row) => {
 		const cells: string[] = [];
-		for (let i = 1; i <= width; i++) cells.push(row.getCell(i).text.trim());
+		for (let i = 1; i <= width; i++) {
+			const cell = row.getCell(i);
+			cells.push(cellText(cell.value, cell.text));
+		}
 		rows.push(cells);
 	});
 	// Se quitan las filas vacías del final, que Excel deja por las validaciones.
