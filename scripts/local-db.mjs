@@ -19,9 +19,16 @@ if (command === "reset") {
 }
 
 const dev = spawn("npx", ["cf", "dev", "--port", String(PORT)], {
-	stdio: "ignore",
+	stdio: ["ignore", "pipe", "pipe"],
 	detached: true,
 });
+// Se guarda la salida de `cf dev` para mostrarla solo si no arranca.
+let devLog = "";
+const keep = (chunk) => {
+	devLog = (devLog + chunk.toString()).slice(-8000);
+};
+dev.stdout.on("data", keep);
+dev.stderr.on("data", keep);
 const stop = () => {
 	try {
 		if (dev.pid) process.kill(-dev.pid, "SIGTERM");
@@ -30,13 +37,15 @@ const stop = () => {
 process.on("exit", stop);
 
 async function waitForDev() {
-	for (let i = 0; i < 60; i++) {
+	// La primera vez en la CI, `cf dev` tarda en preparar Vite y workerd.
+	for (let i = 0; i < 240; i++) {
 		try {
 			const r = await fetch(BASE);
 			if (r.ok) return;
 		} catch {}
 		await new Promise((r) => setTimeout(r, 500));
 	}
+	console.error(devLog);
 	throw new Error("cf dev no respondió a tiempo.");
 }
 

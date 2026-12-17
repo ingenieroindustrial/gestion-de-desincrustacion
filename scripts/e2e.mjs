@@ -14,10 +14,16 @@ run("npm", ["run", "db:reset", "--silent"]);
 
 // Browser Run local lanza Chrome con --no-sandbox solo si CI está definido.
 const dev = spawn("npx", ["cf", "dev", "--port", String(PORT)], {
-	stdio: "ignore",
+	stdio: ["ignore", "pipe", "pipe"],
 	detached: true,
 	env: { ...process.env, CI: "1" },
 });
+let devLog = "";
+const keep = (chunk) => {
+	devLog = (devLog + chunk.toString()).slice(-8000);
+};
+dev.stdout.on("data", keep);
+dev.stderr.on("data", keep);
 const stop = () => {
 	try {
 		if (dev.pid) process.kill(-dev.pid, "SIGTERM");
@@ -38,6 +44,7 @@ for (let i = 0; i < 120 && !ready; i++) {
 	if (!ready) await new Promise((r) => setTimeout(r, 1000));
 }
 if (!ready) {
+	console.error(devLog);
 	console.error("cf dev no respondió a tiempo.");
 	process.exit(1);
 }
