@@ -24,3 +24,5 @@ Con el ADR 0022, Biomédica registra todo en campo y la OD conforme queda en PEN
 ## Consecuencias
 - Tablas nuevas: `handovers` y `addenda` (solo inserción), `handover_certificates` y `signature_policies`; columnas de bloqueo del PIN en `users`.
 - La bandeja «Entregas» del receptor y el contador «Por entregar» de Mi turno muestran las OD en PENDIENTE_ENTREGA de su alcance.
+- Las fuentes Atkinson del acta van incrustadas en el paquete del Worker (`src/worker/pdf/fonts`, ~70 KB): el PDF no depende de que Browser Run descargue archivos de la aplicación.
+- E2E: `npm run e2e` siembra una D1 local, levanta `cf dev` (Browser Run local con Chrome) y corre los flujos 2, 3, 4 y 6; la CI lo ejecuta en cada PR sin subir reportes ni trazas.
