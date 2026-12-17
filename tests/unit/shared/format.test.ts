@@ -2,6 +2,8 @@ import { describe, expect, it } from "vite-plus/test";
 import {
 	formatDate,
 	formatDateTime,
+	formatIsoDay,
+	formatMonth,
 	formatInteger,
 	formatPercent,
 	formatPointDelta,
@@ -28,5 +30,11 @@ describe("formatos es-CO", () => {
 		expect(formatDate("2026-12-16T03:30:00Z")).toBe("15/12/2026");
 		expect(formatTime("2026-12-16T03:30:00Z")).toBe("22:30");
 		expect(formatDateTime(new Date("2026-12-16T18:05:00Z"))).toBe("16/12/2026 13:05");
+	});
+
+	it("formatea fechas de calendario y meses sin zona horaria", () => {
+		expect(formatIsoDay("2027-01-04")).toBe("04/01/2027");
+		expect(formatMonth("2027-02")).toBe("febrero de 2027");
+		expect(formatMonth("2027-13")).toBe(" de 2027");
 	});
 });

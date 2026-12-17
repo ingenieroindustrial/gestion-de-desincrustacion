@@ -132,6 +132,11 @@ describe("estructura y activos", () => {
 		roomId = room.id as string;
 		expect(room).toMatchObject({ code: "HAB-301", siteId: "sk", status: "active" });
 		expect(room.qrToken).toMatch(/^[0-9a-f-]{36}$/);
+		// El QR impreso abre el activo por su token.
+		const byQr = await json(
+			await quality.request("GET", `/api/v1/catalog/assets?qrToken=${String(room.qrToken)}`),
+		);
+		expect(byQr.map((a) => a.code)).toEqual(["HAB-301"]);
 
 		const pump = await json(
 			await admin.request("POST", "/api/v1/catalog/assets", {

@@ -20,6 +20,16 @@ import {
 	SuppliesSection,
 	TypesSection,
 } from "../routes/catalog/CatalogSections.tsx";
+import { ScheduleImportPage } from "../routes/schedule/import/ScheduleImportPage.tsx";
+import { CalendarPage } from "../routes/schedule/calendar/CalendarPage.tsx";
+import { CrewTimelinePage } from "../routes/schedule/calendar/CrewTimelinePage.tsx";
+import { BatchesPage } from "../routes/schedule/plans/BatchesPage.tsx";
+import { HolidaysPage } from "../routes/schedule/plans/HolidaysPage.tsx";
+import { PlanWizardPage } from "../routes/schedule/plans/PlanWizardPage.tsx";
+import { SchedulePage } from "../routes/schedule/SchedulePage.tsx";
+import { ImportPage } from "../routes/catalog/import/ImportPage.tsx";
+import { AssetQrPage } from "../routes/catalog/labels/AssetQrPage.tsx";
+import { LabelsPage } from "../routes/catalog/labels/LabelsPage.tsx";
 import { ProtocolsSection, TemplatesSection } from "../routes/catalog/VersionedEditors.tsx";
 import { PhasePending } from "../routes/common/PhasePending.tsx";
 import { ProfilePage } from "../routes/common/ProfilePage.tsx";
@@ -144,6 +154,67 @@ const catalogSections = (
 	}),
 );
 
+const catalogImportRoute = createRoute({
+	getParentRoute: () => catalogRoute,
+	path: "importar",
+	component: () => <ImportPage roles={useCatalogRoles()} />,
+});
+
+const catalogLabelsRoute = createRoute({
+	getParentRoute: () => catalogRoute,
+	path: "etiquetas",
+	component: LabelsPage,
+});
+const assetQrRoute = createRoute({
+	getParentRoute: () => appRoute,
+	path: "/a/$token",
+	component: function AssetQr() {
+		const { token } = assetQrRoute.useParams();
+		return <AssetQrPage token={token} roles={useCatalogRoles()} />;
+	},
+});
+
+const scheduleRoute = createRoute({
+	getParentRoute: () => appRoute,
+	path: "/programacion",
+	component: () => <SchedulePage roles={useCatalogRoles()} />,
+});
+const planWizardRoute = createRoute({
+	getParentRoute: () => appRoute,
+	path: "/programacion/planes/nuevo",
+	component: PlanWizardPage,
+});
+const batchesRoute = createRoute({
+	getParentRoute: () => appRoute,
+	path: "/programacion/lotes",
+	component: () => <BatchesPage roles={useCatalogRoles()} />,
+});
+const scheduleImportRoute = createRoute({
+	getParentRoute: () => appRoute,
+	path: "/programacion/importar",
+	component: () => <ScheduleImportPage roles={useCatalogRoles()} />,
+});
+const calendarRoute = createRoute({
+	getParentRoute: () => appRoute,
+	path: "/programacion/calendario",
+	component: () => <CalendarPage roles={useCatalogRoles()} />,
+});
+const crewTimelineRoute = createRoute({
+	getParentRoute: () => appRoute,
+	path: "/programacion/cuadrillas",
+	component: () => <CrewTimelinePage roles={useCatalogRoles()} />,
+});
+const holidaysRoute = createRoute({
+	getParentRoute: () => appRoute,
+	path: "/admin/configuracion/festivos",
+	component: () => <HolidaysPage roles={useCatalogRoles()} />,
+});
+const ordersRoute = createRoute({
+	getParentRoute: () => appRoute,
+	path: "/ordenes",
+	component: () => <SchedulePage roles={useCatalogRoles()} mode="orders" />,
+});
+
 const DESCRIPTIONS: Record<string, string> = {
 	"/programacion":
 		"Programación manual y planes masivos con previsualización, calendario y línea de tiempo por cuadrilla.",
@@ -160,7 +231,16 @@ const DESCRIPTIONS: Record<string, string> = {
 /** Secciones planeadas: muestran la fase en la que llegan. */
 const pendingRoutes = [...DESK_NAV, ...FIELD_NAV]
 	.filter(
-		(item) => !["/admin/usuarios", "/perfil", "/campo", "/tablero", "/catalogo"].includes(item.to),
+		(item) =>
+			![
+				"/admin/usuarios",
+				"/perfil",
+				"/campo",
+				"/tablero",
+				"/catalogo",
+				"/programacion",
+				"/ordenes",
+			].includes(item.to),
 	)
 	.map((item) =>
 		createRoute({
@@ -188,7 +268,21 @@ export const router = createRouter({
 			dashboardRoute,
 			shiftRoute,
 			fieldOrderRoute,
-			catalogRoute.addChildren([catalogIndexRoute, ...catalogSections]),
+			catalogRoute.addChildren([
+				catalogIndexRoute,
+				...catalogSections,
+				catalogImportRoute,
+				catalogLabelsRoute,
+			]),
+			assetQrRoute,
+			scheduleRoute,
+			ordersRoute,
+			planWizardRoute,
+			batchesRoute,
+			holidaysRoute,
+			scheduleImportRoute,
+			calendarRoute,
+			crewTimelineRoute,
 			...pendingRoutes,
 		]),
 	]),
