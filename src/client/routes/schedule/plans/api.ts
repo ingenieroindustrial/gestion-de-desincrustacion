@@ -37,6 +37,7 @@ export interface Batch {
 	workOrderCount: number;
 	summary: {
 		months?: string[];
+		fileName?: string;
 		expectedOrders?: number;
 		chunks?: Record<string, { orders: number; conflicts: number; moved: number }>;
 		action?: { action: "reassign" | "move" | "window" | "cancel"; days?: number };

@@ -89,6 +89,9 @@ export function SchedulePage({
 							<Link to="/programacion/lotes" className={buttonClasses("quiet")}>
 								Lotes
 							</Link>
+							<Link to="/programacion/importar" className={buttonClasses("quiet")}>
+								Importar
+							</Link>
 							<Link to="/programacion/planes/nuevo" className={buttonClasses("secondary")}>
 								<CalendarPlusIcon aria-hidden="true" size={18} />
 								Plan masivo

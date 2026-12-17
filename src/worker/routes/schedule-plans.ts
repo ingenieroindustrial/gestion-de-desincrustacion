@@ -31,6 +31,15 @@ import {
 	monthsBetween,
 	toRrule,
 } from "../../shared/scheduling/recurrence.ts";
+import {
+	SCHEDULE_IMPORT_CHUNK_ROWS,
+	SCHEDULE_IMPORT_MAX_ROWS,
+	scheduleImportChunkSchema,
+	type ScheduleImportRow,
+	scheduleImportValidateSchema,
+	type ScheduleRowResult,
+} from "../../shared/scheduling/schedule-import.ts";
+import { normalizeText } from "../../shared/catalog-import.ts";
 import type { WorkOrderStatus } from "../../shared/work-order/states.ts";
 import { audit } from "../audit.ts";
 import { requireAuth } from "../auth/middleware.ts";
@@ -492,11 +501,25 @@ async function loadBatch(db: D1, id: string): Promise<BatchRow> {
 	return row;
 }
 
-const createBatchSchema = z.object({
-	planId: z.string({ error: "Indique el plan." }).min(1, "Indique el plan."),
-	/** Cantidad que mostró la previsualización; el servidor no deja que los tramos la pasen del cupo. */
-	expectedOrders: z.number().int().min(0).max(1_000_000),
-});
+const expectedOrders = z.number().int().min(0).max(1_000_000);
+const createBatchSchema = z.union([
+	z.object({
+		planId: z.string({ error: "Indique el plan." }).min(1, "Indique el plan."),
+		/** Cantidad que mostró la previsualización; el servidor no deja que los tramos la pasen del cupo. */
+		expectedOrders,
+	}),
+	z.object({
+		source: z.literal("import"),
+		siteId: z.string({ error: "Elija la sede." }).min(1, "Elija la sede."),
+		expectedOrders,
+		expectedChunks: z
+			.number()
+			.int()
+			.min(1)
+			.max(SCHEDULE_IMPORT_MAX_ROWS / SCHEDULE_IMPORT_CHUNK_ROWS),
+		fileName: z.string().trim().max(120).default(""),
+	}),
+]);
 const chunkSchema = z.object({
 	month: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, "El tramo debe ser un mes AAAA-MM."),
 });
@@ -550,29 +573,36 @@ export const scheduleBatchRoutes = new Hono<AppEnv>()
 		if (!hasRole(user, WRITE)) forbidden();
 		const body = await readJson(c, createBatchSchema);
 		const db = c.env.DB;
-		const plan = await loadPlan(db, body.planId);
-		await ensureScope(db, user, WRITE, plan.siteId);
+		const isImport = "source" in body;
+		const plan = isImport ? null : await loadPlan(db, body.planId);
+		const siteId = isImport ? body.siteId : (plan?.siteId ?? "");
+		await ensureScope(db, user, WRITE, siteId);
 		const budget = writeBudget(body.expectedOrders, await maxBatchWriteShare(db));
 		if (budget.blocked)
 			throw new ApiError(
 				422,
 				"batch_write_limit",
 				"El lote es demasiado grande",
-				`Escribiría unas ${budget.writes} filas y el máximo por lote es ${budget.limit}. Acorte la vigencia o divida la selección.`,
+				`Escribiría unas ${budget.writes} filas y el máximo por lote es ${budget.limit}. ${isImport ? "Divida el archivo." : "Acorte la vigencia o divida la selección."}`,
 			);
-		const months = monthsBetween(plan.startsOn, plan.endsOn);
+		const months = plan ? monthsBetween(plan.startsOn, plan.endsOn) : [];
+		const expectedChunks = isImport ? body.expectedChunks : months.length;
+		const summary = isImport
+			? { fileName: body.fileName, expectedOrders: body.expectedOrders, chunks: {} }
+			: { months, expectedOrders: body.expectedOrders, chunks: {} };
 		const id = uuidv7();
 		await db
 			.prepare(
 				`INSERT INTO schedule_batches (id, source, plan_id, site_id, status, expected_chunks, summary_json, created_by)
-				VALUES (?, 'plan', ?, ?, 'staging', ?, ?, ?)`,
+				VALUES (?, ?, ?, ?, 'staging', ?, ?, ?)`,
 			)
 			.bind(
 				id,
-				plan.id,
-				plan.siteId,
-				months.length,
-				JSON.stringify({ months, expectedOrders: body.expectedOrders, chunks: {} }),
+				isImport ? "import" : "plan",
+				plan?.id ?? null,
+				siteId,
+				expectedChunks,
+				JSON.stringify(summary),
 				user.id,
 			)
 			.run();
@@ -580,7 +610,12 @@ export const scheduleBatchRoutes = new Hono<AppEnv>()
 			action: "schedule_batch.created",
 			entity: "schedule_batch",
 			entityId: id,
-			diff: { planId: plan.id, months: months.length, expectedOrders: body.expectedOrders },
+			diff: {
+				source: isImport ? "import" : "plan",
+				planId: plan?.id ?? null,
+				chunks: expectedChunks,
+				expectedOrders: body.expectedOrders,
+			},
 		});
 		return c.json(batchOut(await loadBatch(db, id)), 201);
 	})
@@ -685,6 +720,118 @@ export const scheduleBatchRoutes = new Hono<AppEnv>()
 			orders: rows.length,
 			conflicts: result.conflicts.length,
 			moved: result.moved,
+			receivedChunks: batch.receivedChunks + 1,
+			expectedChunks: batch.expectedChunks,
+		});
+	})
+	/** Un tramo de una importación: el servidor revalida cada fila y lo inserta oculto. */
+	.post("/:id/import-chunks", async (c) => {
+		const user = c.get("user");
+		if (!hasRole(user, WRITE)) forbidden();
+		const body = await readJson(c, scheduleImportChunkSchema);
+		const db = c.env.DB;
+		const batch = await loadBatch(db, c.req.param("id"));
+		await ensureScope(db, user, WRITE, batch.siteId);
+		if (batch.status !== "staging" || batch.source !== "import")
+			conflict("batch_not_staging", "El lote ya no está en preparación");
+		if (body.index >= batch.expectedChunks)
+			throw new ApiError(422, "validation_failed", "Hay datos por corregir", undefined, {
+				index: ["Ese tramo no existe en el lote."],
+			});
+		const summary = JSON.parse(batch.summaryJson ?? "{}") as BatchSummary;
+		if (summary.chunks?.[String(body.index)])
+			conflict("chunk_already_received", "Ese tramo ya se recibió");
+		const { results, resolved } = await resolveImportRows(db, batch.siteId, body.rows, batch.id);
+		if (results.some((r) => r.errors.length > 0))
+			return c.json(
+				{
+					type: "about:blank",
+					title: "Hay filas por corregir",
+					status: 422,
+					code: "import_rows_invalid",
+					detail:
+						"El catálogo o la programación cambiaron desde la revisión. Vuelva a cargar el archivo.",
+					rows: results.filter((r) => r.errors.length > 0),
+					...(c.get("requestId") ? { requestId: c.get("requestId") } : {}),
+				},
+				422,
+				{ "content-type": "application/problem+json" },
+			);
+		const share = await maxBatchWriteShare(db);
+		const budget = writeBudget(batch.workOrderCount + body.rows.length, share);
+		if (budget.blocked)
+			throw new ApiError(
+				422,
+				"batch_write_limit",
+				"El lote es demasiado grande",
+				`Con este tramo escribiría unas ${budget.writes} filas y el máximo por lote es ${budget.limit}.`,
+			);
+		const snaps = await snapshots(db);
+		const byYear = new Map<number, ScheduleImportRow[]>();
+		for (const r of body.rows) {
+			const y = Number(r.date.slice(0, 4));
+			byYear.set(y, [...(byYear.get(y) ?? []), r]);
+		}
+		const rows: Record<string, unknown>[] = [];
+		for (const [year, list] of byYear) {
+			const codes = await nextCodes(db, year, list.length);
+			list.forEach((r, i) => {
+				const res = resolved.get(r.row);
+				if (!res) return;
+				rows.push({
+					id: uuidv7(),
+					code: codes[i],
+					assetId: res.assetId,
+					kind: r.kind,
+					priority: r.priority,
+					date: r.date,
+					ws: bogotaInstant(r.date, r.windowStart ?? res.windowStart),
+					we: bogotaInstant(r.date, r.windowEnd ?? res.windowEnd),
+					status: res.crewId ? "assigned" : "scheduled",
+					crewId: res.crewId,
+					notes: r.notes,
+					snapshot: snaps.get(res.typeId) ?? "{}",
+				});
+			});
+		}
+		const statements: D1PreparedStatement[] = [
+			db
+				.prepare("INSERT INTO sequences (name, value) VALUES (?, 1)")
+				.bind(`chunk:${batch.id}:i${body.index}`),
+			db
+				.prepare(
+					`INSERT INTO work_orders (id, code, asset_id, kind, priority, scheduled_date, window_start, window_end,
+					status, crew_id, notes, batch_id, versions_snapshot_json, staged, created_by)
+					SELECT json_extract(value, '$.id'), json_extract(value, '$.code'), json_extract(value, '$.assetId'),
+					json_extract(value, '$.kind'), json_extract(value, '$.priority'), json_extract(value, '$.date'),
+					json_extract(value, '$.ws'), json_extract(value, '$.we'), json_extract(value, '$.status'),
+					json_extract(value, '$.crewId'), json_extract(value, '$.notes'), ?,
+					json_extract(value, '$.snapshot'), 1, ? FROM json_each(?)`,
+				)
+				.bind(batch.id, user.id, JSON.stringify(rows)),
+			db
+				.prepare(
+					`UPDATE schedule_batches SET received_chunks = received_chunks + 1,
+					work_order_count = work_order_count + ?, summary_json = json_set(summary_json, ?, json(?)),
+					updated_at = ${NOW} WHERE id = ? AND status = 'staging'`,
+				)
+				.bind(
+					rows.length,
+					`$.chunks."${body.index}"`,
+					JSON.stringify({ orders: rows.length }),
+					batch.id,
+				),
+		];
+		try {
+			await db.batch(statements);
+		} catch (e) {
+			if (String(e).includes("UNIQUE"))
+				conflict("chunk_already_received", "Ese tramo ya se recibió");
+			throw e;
+		}
+		return c.json({
+			index: body.index,
+			orders: rows.length,
 			receivedChunks: batch.receivedChunks + 1,
 			expectedChunks: batch.expectedChunks,
 		});
@@ -861,6 +1008,130 @@ function markUndone(db: D1, id: string, userId: string, undo: NonNullable<BatchS
 		)
 		.bind(userId, JSON.stringify(undo), id);
 }
+
+// ── Importación de la programación ─────────────────────────────────────────
+
+interface ResolvedRow {
+	assetId: string;
+	typeId: string;
+	crewId: string | null;
+	windowStart: string;
+	windowEnd: string;
+}
+
+/**
+ * Revisa las filas contra el catálogo y la programación: activo existente, activo, de la
+ * sede, en servicio y que no esté dentro de una habitación (ADR 0018); cuadrilla de la sede;
+ * y que no haya ya una orden programada del activo ese día. Tres consultas por tramo.
+ */
+async function resolveImportRows(
+	db: D1,
+	siteId: string,
+	rows: ScheduleImportRow[],
+	batchId: string | null = null,
+) {
+	const codes = [...new Set(rows.map((r) => r.assetCode))];
+	const dates = rows.map((r) => r.date).sort();
+	const [assets, crews, existing] = await db.batch([
+		db
+			.prepare(
+				`SELECT a.id, a.code, a.name, a.class, a.status, a.active, a.asset_type_id AS typeId,
+				r.code AS roomCode, u.name AS unitName, u.window_start AS windowStart, u.window_end AS windowEnd,
+				f.site_id AS siteId, s.name AS siteName
+				FROM assets a JOIN units u ON u.id = a.unit_id JOIN floors f ON f.id = u.floor_id
+				JOIN sites s ON s.id = f.site_id LEFT JOIN assets r ON r.id = a.room_id
+				WHERE a.code IN (SELECT value FROM json_each(?))`,
+			)
+			.bind(JSON.stringify(codes)),
+		db.prepare("SELECT id, name FROM crews WHERE site_id = ? AND active = 1").bind(siteId),
+		db
+			.prepare(
+				`SELECT a.code AS assetCode, wo.scheduled_date AS date, wo.code
+				FROM work_orders wo JOIN assets a ON a.id = wo.asset_id
+				WHERE a.code IN (SELECT value FROM json_each(?)) AND wo.kind = 'scheduled'
+				AND wo.scheduled_date BETWEEN ? AND ? AND wo.status NOT IN ${ACTIVE_STATUSES}
+				AND (wo.staged = 0 OR wo.batch_id = ?)`,
+			)
+			.bind(JSON.stringify(codes), dates[0] ?? "", dates.at(-1) ?? "", batchId ?? ""),
+	]);
+	type AssetRow = {
+		id: string;
+		code: string;
+		name: string;
+		class: "room" | "equipment";
+		status: string;
+		active: number;
+		typeId: string;
+		roomCode: string | null;
+		unitName: string;
+		windowStart: string;
+		windowEnd: string;
+		siteId: string;
+		siteName: string;
+	};
+	const byCode = new Map(((assets?.results ?? []) as AssetRow[]).map((a) => [a.code, a]));
+	const crewByName = new Map(
+		((crews?.results ?? []) as { id: string; name: string }[]).map((c) => [
+			normalizeText(c.name),
+			c,
+		]),
+	);
+	const taken = new Map(
+		((existing?.results ?? []) as { assetCode: string; date: string; code: string }[]).map((e) => [
+			`${e.assetCode}|${e.date}`,
+			e.code,
+		]),
+	);
+	const results: ScheduleRowResult[] = [];
+	const resolved = new Map<number, ResolvedRow>();
+	for (const r of rows) {
+		const errors: string[] = [];
+		const a = byCode.get(r.assetCode);
+		const crew = r.crew ? crewByName.get(normalizeText(r.crew)) : undefined;
+		if (!a) errors.push(`El código ${r.assetCode} no existe en el catálogo.`);
+		else {
+			if (a.active !== 1) errors.push(`El activo ${r.assetCode} está archivado.`);
+			else if (a.siteId !== siteId) errors.push(`El activo ${r.assetCode} es de la ${a.siteName}.`);
+			else if (a.status !== "active")
+				errors.push(`El activo ${r.assetCode} está fuera de servicio o de baja.`);
+			if (a.class === "equipment" && a.roomCode)
+				errors.push(
+					`El equipo ${r.assetCode} está en la habitación ${a.roomCode}: se revisa en la orden de esa habitación.`,
+				);
+			const dup = r.kind === "scheduled" ? taken.get(`${r.assetCode}|${r.date}`) : undefined;
+			if (dup) errors.push(`El activo ${r.assetCode} ya tiene la orden ${dup} ese día.`);
+		}
+		if (r.crew && !crew)
+			errors.push(`La cuadrilla «${r.crew}» no existe en la sede o está archivada.`);
+		results.push({
+			row: r.row,
+			assetCode: r.assetCode,
+			errors,
+			...(a ? { assetName: a.name, unitName: a.unitName } : {}),
+			crewName: crew?.name ?? null,
+		});
+		if (a && errors.length === 0)
+			resolved.set(r.row, {
+				assetId: a.id,
+				typeId: a.typeId,
+				crewId: crew?.id ?? null,
+				windowStart: a.windowStart,
+				windowEnd: a.windowEnd,
+			});
+	}
+	return { results, resolved };
+}
+
+export const scheduleImportRoutes = new Hono<AppEnv>()
+	.use(requireAuth)
+	.post("/validate", async (c) => {
+		const user = c.get("user");
+		if (!hasRole(user, WRITE)) forbidden();
+		const body = await readJson(c, scheduleImportValidateSchema);
+		await ensureScope(c.env.DB, user, WRITE, body.siteId);
+		const { results } = await resolveImportRows(c.env.DB, body.siteId, body.rows);
+		return c.json({ rows: results });
+	});
 
 // ── Carga por día y cuadrilla ──────────────────────────────────────────────
 

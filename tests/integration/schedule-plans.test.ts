@@ -338,6 +338,178 @@ describe("planes masivos", () => {
 	});
 });
 
+describe("importación de la programación", () => {
+	const row = (n: number, over: Json = {}) => ({
+		row: n,
+		assetCode: "SP-H2",
+		date: "2027-05-04",
+		kind: "scheduled",
+		windowStart: null,
+		windowEnd: null,
+		priority: 3,
+		crew: null,
+		notes: null,
+		...over,
+	});
+
+	it("explica por fila lo que no cuadra con el catálogo", async () => {
+		await env.DB.prepare(
+			"INSERT INTO assets (id, class, asset_type_id, unit_id, code, name, qr_token) SELECT 'sp-x1', 'room', 'sp-tr', 'sp-hos', 'SP-X1', 'Otra', 'spq9'",
+		).run();
+		await env.DB.prepare(
+			"INSERT INTO floors (id, site_id, name, level) VALUES ('sp-fs', 'sp-ss', 'Piso 1', 1)",
+		).run();
+		await env.DB.prepare(
+			"INSERT INTO units (id, floor_id, name, risk_level) VALUES ('sp-us', 'sp-fs', 'Urgencias SA', 'critical')",
+		).run();
+		await env.DB.prepare(
+			"INSERT INTO assets (id, class, asset_type_id, unit_id, code, name, qr_token) VALUES ('sp-s1', 'room', 'sp-tr', 'sp-us', 'SP-S1', 'Santa Ana', 'spq10')",
+		).run();
+		const r = await json(
+			await coord.request("POST", "/api/v1/schedule-imports/validate", {
+				siteId: "sp-sk",
+				rows: [
+					row(2, { crew: "día", windowStart: "09:00", windowEnd: "11:00" }),
+					row(3, { assetCode: "HAB-312" }),
+					row(4, { assetCode: "SP-E1" }),
+					row(5, { assetCode: "SP-H4" }),
+					row(6, { assetCode: "SP-S1" }),
+					row(7, { crew: "Fantasma" }),
+				],
+			}),
+		);
+		const rows = r.rows as {
+			row: number;
+			errors: string[];
+			assetName?: string;
+			crewName?: string;
+		}[];
+		expect(rows[0]).toMatchObject({ errors: [], assetName: "Hab 2", crewName: "Día" });
+		expect(rows.slice(1).map((x) => x.errors[0])).toEqual([
+			"El código HAB-312 no existe en el catálogo.",
+			"El equipo SP-E1 está en la habitación SP-H1: se revisa en la orden de esa habitación.",
+			"El activo SP-H4 está fuera de servicio o de baja.",
+			"El activo SP-S1 es de la Sede Santa Ana.",
+			"La cuadrilla «Fantasma» no existe en la sede o está archivada.",
+		]);
+		expect(
+			(
+				await coordSantaAna.request("POST", "/api/v1/schedule-imports/validate", {
+					siteId: "sp-sk",
+					rows: [row(2)],
+				})
+			).status,
+		).toBe(403);
+	});
+
+	it("importa por tramos ocultos, activa y deshace como un plan", async () => {
+		const batch = await json(
+			await coord.request("POST", "/api/v1/schedule-batches", {
+				source: "import",
+				siteId: "sp-sk",
+				expectedOrders: 3,
+				expectedChunks: 2,
+				fileName: "mayo.xlsx",
+			}),
+		);
+		expect(batch).toMatchObject({ source: "import", status: "staging", expectedChunks: 2 });
+		const first = await coord.request(
+			"POST",
+			`/api/v1/schedule-batches/${String(batch.id)}/import-chunks`,
+			{
+				index: 0,
+				rows: [
+					row(2, {
+						crew: "Día",
+						windowStart: "09:00",
+						windowEnd: "11:00",
+						notes: "Revisar persianas",
+					}),
+					row(3, { assetCode: "SP-X1", kind: "terminal", priority: 1 }),
+				],
+			},
+		);
+		expect(first.status).toBe(200);
+		// El tramo 2 repite el activo y el día de una fila del tramo 1, ya oculta en el lote.
+		const dup = await json(
+			await coord.request("POST", `/api/v1/schedule-batches/${String(batch.id)}/import-chunks`, {
+				index: 1,
+				rows: [row(4)],
+			}),
+		);
+		expect(dup.code).toBe("import_rows_invalid");
+		expect((dup.rows as { errors: string[] }[])[0]?.errors[0]).toMatch(
+			/ya tiene la orden DES-2027-/,
+		);
+		const ok = await coord.request(
+			"POST",
+			`/api/v1/schedule-batches/${String(batch.id)}/import-chunks`,
+			{
+				index: 1,
+				rows: [row(4, { date: "2027-05-05" })],
+			},
+		);
+		expect(ok.status).toBe(200);
+		const again = await coord.request(
+			"POST",
+			`/api/v1/schedule-batches/${String(batch.id)}/import-chunks`,
+			{ index: 1, rows: [row(4, { date: "2027-05-06" })] },
+		);
+		expect(again.status).toBe(409);
+		const active = await json(
+			await coord.request("POST", `/api/v1/schedule-batches/${String(batch.id)}/activate`),
+		);
+		expect(active).toMatchObject({ status: "active", workOrderCount: 3 });
+		const { results } = await env.DB.prepare(
+			"SELECT kind, priority, status, notes, window_start AS ws, staged FROM work_orders WHERE batch_id = ? ORDER BY code",
+		)
+			.bind(batch.id)
+			.all<{
+				kind: string;
+				priority: number;
+				status: string;
+				notes: string | null;
+				ws: string;
+				staged: number;
+			}>();
+		expect(results[0]).toMatchObject({
+			kind: "scheduled",
+			status: "assigned",
+			notes: "Revisar persianas",
+			ws: "2027-05-04T14:00:00.000Z",
+			staged: 0,
+		});
+		expect(results[1]).toMatchObject({ kind: "terminal", priority: 1, status: "scheduled" });
+		const undo = await json(
+			await coord.request("POST", `/api/v1/schedule-batches/${String(batch.id)}/undo`),
+		);
+		expect(undo.cancelled).toBe(3);
+	});
+
+	it("no recibe tramos de importación en un lote de plan", async () => {
+		const plan = await json(
+			await coord.request("POST", "/api/v1/schedule-plans", {
+				...planBody,
+				name: "Plan junio",
+				startsOn: "2027-06-01",
+				endsOn: "2027-06-30",
+			}),
+		);
+		const b = await json(
+			await coord.request("POST", "/api/v1/schedule-batches", {
+				planId: plan.id,
+				expectedOrders: 10,
+			}),
+		);
+		const r = await coord.request(
+			"POST",
+			`/api/v1/schedule-batches/${String(b.id)}/import-chunks`,
+			{ index: 0, rows: [row(2)] },
+		);
+		expect(r.status).toBe(409);
+	});
+});
+
 describe("festivos", () => {
 	it("calcula el año y aplica los ajustes del Administrador", async () => {
 		const r = await json(await quality.request("GET", "/api/v1/holidays?year=2027"));

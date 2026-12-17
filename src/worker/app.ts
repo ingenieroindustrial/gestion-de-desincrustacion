@@ -12,6 +12,7 @@ import { catalogRoutes } from "./routes/catalog.ts";
 import {
 	holidayRoutes,
 	scheduleBatchRoutes,
+	scheduleImportRoutes,
 	scheduleLoadRoutes,
 	schedulePlanRoutes,
 } from "./routes/schedule-plans.ts";
@@ -84,6 +85,7 @@ export function createApp() {
 	app.route(`/api/${API_VERSION}/schedule-batches`, scheduleBatchRoutes);
 	app.route(`/api/${API_VERSION}/schedule`, scheduleLoadRoutes);
 	app.route(`/api/${API_VERSION}/holidays`, holidayRoutes);
+	app.route(`/api/${API_VERSION}/schedule-imports`, scheduleImportRoutes);
 
 	app.onError(onError);
 	app.notFound((c) =>
