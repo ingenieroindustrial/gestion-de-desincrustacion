@@ -1,4 +1,4 @@
-import { Hono } from "hono";
+import { type Context, Hono } from "hono";
 import type { RoleKey } from "../../../db/schema/people.ts";
 import { uuidv7, workOrderCode } from "../../shared/ids.ts";
 import {
@@ -11,6 +11,7 @@ import {
 	cancelSchema,
 	rescheduleSchema,
 	savedFilterSchema,
+	type WorkOrderCreate,
 	type WorkOrderQuery,
 	workOrderCreateSchema,
 	workOrderQuerySchema,
@@ -313,6 +314,135 @@ async function runBulk(db: D1, user: CurrentUser, body: BulkRequest) {
 // ── Rutas ──────────────────────────────────────────────────────────────────
 
 /** Órdenes de desincrustación (§4.2) bajo `/api/v1/work-orders`. Toda consulta filtra `staged = 0` (ADR 0019). */
+/**
+ * Crea una OD manual (§4.2) validando activo, alcance, duplicados y asignación. La usan
+ * la programación manual y la aprobación de solicitudes ad hoc.
+ */
+export async function createWorkOrder(
+	c: Context<AppEnv>,
+	body: WorkOrderCreate,
+): Promise<{ id: string; code: string; status: "assigned" | "scheduled" }> {
+	const user = c.get("user");
+	const db = c.env.DB;
+	const asset = await db
+		.prepare(
+			`SELECT a.id, a.code, a.class, a.status, a.active, a.room_id AS roomId, r.code AS roomCode,
+			u.window_start AS unitStart, u.window_end AS unitEnd, f.site_id AS siteId,
+			t.checkpoint_template_id AS templateId, t.protocol_id AS protocolId
+			FROM assets a JOIN units u ON u.id = a.unit_id JOIN floors f ON f.id = u.floor_id
+			JOIN asset_types t ON t.id = a.asset_type_id LEFT JOIN assets r ON r.id = a.room_id WHERE a.id = ?`,
+		)
+		.bind(body.assetId)
+		.first<{
+			id: string;
+			code: string;
+			class: string;
+			status: string;
+			active: number;
+			roomId: string | null;
+			roomCode: string | null;
+			unitStart: string;
+			unitEnd: string;
+			siteId: string;
+			templateId: string | null;
+			protocolId: string | null;
+		}>();
+	if (!asset) invalid("assetId", "El activo no existe.");
+	await ensureScope(db, user, WRITE, asset.siteId);
+	if (asset.active !== 1) invalid("assetId", "El activo está archivado.");
+	if (asset.status !== "active") invalid("assetId", "El activo está fuera de servicio o de baja.");
+	if (asset.class === "equipment" && asset.roomId) {
+		invalid(
+			"assetId",
+			`Este equipo está en la habitación ${asset.roomCode ?? ""}: se revisa en la orden de esa habitación (ADR 0018).`,
+		);
+	}
+	if (body.kind === "scheduled") {
+		const dup = await db
+			.prepare(
+				`SELECT code FROM work_orders WHERE asset_id = ? AND scheduled_date = ? AND staged = 0
+				AND status NOT IN ('cancelled', 'not_executed') LIMIT 1`,
+			)
+			.bind(asset.id, body.scheduledDate)
+			.first<{ code: string }>();
+		if (dup) invalid("scheduledDate", `El activo ya tiene la orden ${dup.code} ese día.`);
+	}
+	await checkAssignment(db, asset.siteId, body.crewId, body.assigneeId);
+
+	const [template, protocol, rework] = await Promise.all([
+		asset.templateId
+			? db
+					.prepare(
+						"SELECT id FROM checkpoint_template_versions WHERE template_id = ? ORDER BY version DESC LIMIT 1",
+					)
+					.bind(asset.templateId)
+					.first<{ id: string }>()
+			: null,
+		asset.protocolId
+			? db
+					.prepare(
+						"SELECT id FROM protocol_versions WHERE protocol_id = ? ORDER BY version DESC LIMIT 1",
+					)
+					.bind(asset.protocolId)
+					.first<{ id: string }>()
+			: null,
+		db
+			.prepare(
+				"SELECT value_json AS v FROM settings WHERE key = 'rework.max_attempts' ORDER BY version DESC LIMIT 1",
+			)
+			.first<{ v: string }>(),
+	]);
+	const maxRework = rework ? Number((JSON.parse(rework.v) as { value?: unknown }).value) : NaN;
+	const snapshot = {
+		checkpointTemplateVersionId: template?.id ?? null,
+		protocolVersionId: protocol?.id ?? null,
+		maxReworkAttempts: Number.isInteger(maxRework) ? maxRework : DEFAULT_MAX_REWORK,
+	};
+	const windowStart = body.windowStart ?? asset.unitStart;
+	const windowEnd = body.windowEnd ?? asset.unitEnd;
+	const assigned = Boolean(body.crewId || body.assigneeId);
+	const id = uuidv7();
+	const [code] = await nextCodes(db, Number(body.scheduledDate.slice(0, 4)), 1);
+	await db
+		.prepare(
+			`INSERT INTO work_orders (id, code, asset_id, kind, priority, scheduled_date, window_start, window_end,
+			status, crew_id, assignee_id, versions_snapshot_json, notes, created_by)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		)
+		.bind(
+			id,
+			code,
+			asset.id,
+			body.kind,
+			body.priority,
+			body.scheduledDate,
+			bogotaInstant(body.scheduledDate, windowStart),
+			bogotaInstant(body.scheduledDate, windowEnd),
+			assigned ? "assigned" : "scheduled",
+			body.crewId ?? null,
+			body.assigneeId ?? null,
+			JSON.stringify(snapshot),
+			body.notes ?? null,
+			user.id,
+		)
+		.run();
+	await audit(c, {
+		action: "work_order.created",
+		entity: "work_order",
+		entityId: id,
+		diff: { code, assetCode: asset.code, kind: body.kind, scheduledDate: body.scheduledDate },
+	});
+	if (assigned) {
+		await audit(c, {
+			action: "work_order.assigned",
+			entity: "work_order",
+			entityId: id,
+			diff: { crewId: body.crewId ?? null, assigneeId: body.assigneeId ?? null },
+		});
+	}
+	return { id, code: code ?? "", status: assigned ? "assigned" : "scheduled" };
+}
+
 export const workOrderRoutes = new Hono<AppEnv>()
 	.use(requireAuth)
 	.get("/", async (c) => {
@@ -390,126 +520,8 @@ export const workOrderRoutes = new Hono<AppEnv>()
 	.post("/", async (c) => {
 		const user = c.get("user");
 		if (!hasRole(user, WRITE)) forbidden();
-		const db = c.env.DB;
 		const body = await readJson(c, workOrderCreateSchema);
-		const asset = await db
-			.prepare(
-				`SELECT a.id, a.code, a.class, a.status, a.active, a.room_id AS roomId, r.code AS roomCode,
-				u.window_start AS unitStart, u.window_end AS unitEnd, f.site_id AS siteId,
-				t.checkpoint_template_id AS templateId, t.protocol_id AS protocolId
-				FROM assets a JOIN units u ON u.id = a.unit_id JOIN floors f ON f.id = u.floor_id
-				JOIN asset_types t ON t.id = a.asset_type_id LEFT JOIN assets r ON r.id = a.room_id WHERE a.id = ?`,
-			)
-			.bind(body.assetId)
-			.first<{
-				id: string;
-				code: string;
-				class: string;
-				status: string;
-				active: number;
-				roomId: string | null;
-				roomCode: string | null;
-				unitStart: string;
-				unitEnd: string;
-				siteId: string;
-				templateId: string | null;
-				protocolId: string | null;
-			}>();
-		if (!asset) invalid("assetId", "El activo no existe.");
-		await ensureScope(db, user, WRITE, asset.siteId);
-		if (asset.active !== 1) invalid("assetId", "El activo está archivado.");
-		if (asset.status !== "active")
-			invalid("assetId", "El activo está fuera de servicio o de baja.");
-		if (asset.class === "equipment" && asset.roomId) {
-			invalid(
-				"assetId",
-				`Este equipo está en la habitación ${asset.roomCode ?? ""}: se revisa en la orden de esa habitación (ADR 0018).`,
-			);
-		}
-		if (body.kind === "scheduled") {
-			const dup = await db
-				.prepare(
-					`SELECT code FROM work_orders WHERE asset_id = ? AND scheduled_date = ? AND staged = 0
-					AND status NOT IN ('cancelled', 'not_executed') LIMIT 1`,
-				)
-				.bind(asset.id, body.scheduledDate)
-				.first<{ code: string }>();
-			if (dup) invalid("scheduledDate", `El activo ya tiene la orden ${dup.code} ese día.`);
-		}
-		await checkAssignment(db, asset.siteId, body.crewId, body.assigneeId);
-
-		const [template, protocol, rework] = await Promise.all([
-			asset.templateId
-				? db
-						.prepare(
-							"SELECT id FROM checkpoint_template_versions WHERE template_id = ? ORDER BY version DESC LIMIT 1",
-						)
-						.bind(asset.templateId)
-						.first<{ id: string }>()
-				: null,
-			asset.protocolId
-				? db
-						.prepare(
-							"SELECT id FROM protocol_versions WHERE protocol_id = ? ORDER BY version DESC LIMIT 1",
-						)
-						.bind(asset.protocolId)
-						.first<{ id: string }>()
-				: null,
-			db
-				.prepare(
-					"SELECT value_json AS v FROM settings WHERE key = 'rework.max_attempts' ORDER BY version DESC LIMIT 1",
-				)
-				.first<{ v: string }>(),
-		]);
-		const maxRework = rework ? Number((JSON.parse(rework.v) as { value?: unknown }).value) : NaN;
-		const snapshot = {
-			checkpointTemplateVersionId: template?.id ?? null,
-			protocolVersionId: protocol?.id ?? null,
-			maxReworkAttempts: Number.isInteger(maxRework) ? maxRework : DEFAULT_MAX_REWORK,
-		};
-		const windowStart = body.windowStart ?? asset.unitStart;
-		const windowEnd = body.windowEnd ?? asset.unitEnd;
-		const assigned = Boolean(body.crewId || body.assigneeId);
-		const id = uuidv7();
-		const [code] = await nextCodes(db, Number(body.scheduledDate.slice(0, 4)), 1);
-		await db
-			.prepare(
-				`INSERT INTO work_orders (id, code, asset_id, kind, priority, scheduled_date, window_start, window_end,
-				status, crew_id, assignee_id, versions_snapshot_json, notes, created_by)
-				VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-			)
-			.bind(
-				id,
-				code,
-				asset.id,
-				body.kind,
-				body.priority,
-				body.scheduledDate,
-				bogotaInstant(body.scheduledDate, windowStart),
-				bogotaInstant(body.scheduledDate, windowEnd),
-				assigned ? "assigned" : "scheduled",
-				body.crewId ?? null,
-				body.assigneeId ?? null,
-				JSON.stringify(snapshot),
-				body.notes ?? null,
-				user.id,
-			)
-			.run();
-		await audit(c, {
-			action: "work_order.created",
-			entity: "work_order",
-			entityId: id,
-			diff: { code, assetCode: asset.code, kind: body.kind, scheduledDate: body.scheduledDate },
-		});
-		if (assigned) {
-			await audit(c, {
-				action: "work_order.assigned",
-				entity: "work_order",
-				entityId: id,
-				diff: { crewId: body.crewId ?? null, assigneeId: body.assigneeId ?? null },
-			});
-		}
-		return c.json({ id, code, status: assigned ? "assigned" : "scheduled" }, 201);
+		return c.json(await createWorkOrder(c, body), 201);
 	})
 	.patch("/:id", async (c) => {
 		const user = c.get("user");
