@@ -107,10 +107,12 @@ function insert(table: string, row: Record<string, string | number | boolean | n
 const createdAt = `${addDays(TODAY, -MONTHS * 31 - 1)}T12:00:00.000Z`;
 
 // ---------- roles y usuarios ----------
-const roleIds: Record<string, string> = {};
+// Ids estables y OR IGNORE: el administrador inicial de un entorno remoto
+// (scripts/bootstrap-admin.ts) puede haber creado ya los roles.
 for (const [key, name] of Object.entries(ROLE_NAMES)) {
-	roleIds[key] = id();
-	insert("roles", { id: roleIds[key], key, name });
+	lines.push(
+		`INSERT OR IGNORE INTO roles (id, key, name) VALUES (${q(`role-${key}`)}, ${q(key)}, ${q(name)});`,
+	);
 }
 // Contraseñas de demostración: aleatorias en cada generación (o la de
 // SEED_DEMO_PASSWORD) y escritas solo en db/seed/out, que no se versiona.
@@ -132,7 +134,9 @@ for (const u of DEMO_USERS) {
 		updated_at: createdAt,
 	});
 	for (const role of u.roles)
-		insert("user_roles", { id: id(), user_id: userIds[u.username], role_id: roleIds[role] });
+		lines.push(
+			`INSERT INTO user_roles (id, user_id, role_id) SELECT ${q(id())}, ${q(userIds[u.username])}, id FROM roles WHERE key = ${q(role)};`,
+		);
 }
 const operators = DEMO_USERS.filter((u) => u.roles.includes("operator")).map(
 	(u) => userIds[u.username] as string,

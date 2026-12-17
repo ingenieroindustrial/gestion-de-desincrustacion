@@ -43,6 +43,7 @@ Better Auth sobre D1 con usuario y contraseña (ADR 0002) · PWA + Dexie · Vite
 | Aplicar migraciones local | `npm run db:migrate:local` |
 | Datos semilla | `npm run db:seed` |
 | Preview | `cf previews deploy` (lo hace la CI en cada PR) |
+| Usuarios de staging o preview | Acción manual «Usuarios del entorno» (`docs/manual/usuarios-entorno.md`) |
 | Despliegue | Solo por CI: staging al fusionar en `main`, producción con tag y aprobación manual |
 
 ## Estructura (§9)
