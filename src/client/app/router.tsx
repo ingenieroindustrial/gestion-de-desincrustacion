@@ -68,6 +68,13 @@ const FollowUpPage = lazyNamed(
 	() => import("../routes/follow-up/FollowUpPage.tsx"),
 	"FollowUpPage",
 );
+const HandoverPage = lazyNamed(() => import("../routes/handover/HandoverPage.tsx"), "HandoverPage");
+const DeliveriesPage = lazyNamed(
+	() => import("../routes/handover/DeliveriesPage.tsx"),
+	"DeliveriesPage",
+);
+const PolicyPage = lazyNamed(() => import("../routes/handover/PolicyPage.tsx"), "PolicyPage");
+const VerifyPage = lazyNamed(() => import("../routes/handover/VerifyPage.tsx"), "VerifyPage");
 const DesignPage = lazyNamed(() => import("../routes/design/DesignPage.tsx"), "DesignPage");
 const AssetsSection = lazyNamed(catalogSectionsModule, "AssetsSection");
 const CrewsSection = lazyNamed(catalogSectionsModule, "CrewsSection");
@@ -101,6 +108,13 @@ const designRoute = createRoute({
 	getParentRoute: () => rootRoute,
 	path: "/design",
 	component: DesignPage,
+});
+
+/** Verificación pública del acta por QR (ADR 0023): sin sesión ni datos personales. */
+const verifyRoute = createRoute({
+	getParentRoute: () => rootRoute,
+	path: "/verificar/$code",
+	component: VerifyPage,
 });
 
 /** Todo lo que exige sesión. La autorización real la valida el servidor. */
@@ -160,6 +174,23 @@ const fieldOrderRoute = createRoute({
 	path: "/campo/orden/$id",
 	validateSearch: z.object({ qr: z.string().optional().catch(undefined) }),
 	component: OrderPage,
+});
+
+/** Entrega al servicio con firma del receptor (Fase 3, ADR 0023). */
+const handoverRoute = createRoute({
+	getParentRoute: () => appRoute,
+	path: "/entrega/$id",
+	component: HandoverPage,
+});
+const deliveriesRoute = createRoute({
+	getParentRoute: () => appRoute,
+	path: "/campo/entregas",
+	component: DeliveriesPage,
+});
+const signaturePolicyRoute = createRoute({
+	getParentRoute: () => appRoute,
+	path: "/admin/firma",
+	component: PolicyPage,
 });
 
 /** Catálogo maestro (Fase 1, §4.1). */
@@ -292,7 +323,6 @@ const DESCRIPTIONS: Record<string, string> = {
 	"/informes": "Informe mensual, exportaciones y gráficos de control.",
 	"/admin/configuracion":
 		"Bandas de luminometría, metas, frecuencias y plantillas, versionadas y auditadas.",
-	"/campo/entregas": "Revisión de la entrega del servicio y firma del receptor.",
 };
 
 /** Secciones planeadas: muestran la fase en la que llegan. */
@@ -309,6 +339,8 @@ const pendingRoutes = [...DESK_NAV, ...FIELD_NAV]
 				"/ordenes",
 				"/solicitudes",
 				"/seguimiento",
+				"/campo/entregas",
+				"/admin/firma",
 			].includes(item.to),
 	)
 	.map((item) =>
@@ -329,6 +361,7 @@ export const router = createRouter({
 	routeTree: rootRoute.addChildren([
 		loginRoute,
 		designRoute,
+		verifyRoute,
 		appRoute.addChildren([
 			indexRoute,
 			changePasswordRoute,
@@ -337,6 +370,9 @@ export const router = createRouter({
 			dashboardRoute,
 			shiftRoute,
 			fieldOrderRoute,
+			handoverRoute,
+			deliveriesRoute,
+			signaturePolicyRoute,
 			catalogRoute.addChildren([
 				catalogIndexRoute,
 				...catalogSections,

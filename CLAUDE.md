@@ -38,7 +38,7 @@ Better Auth sobre D1 con usuario y contraseña (ADR 0002) · PWA + Dexie · Vite
 | Lint y formato | `npm run lint` · `npm run format` |
 | Pruebas unitarias e integración | `npm test` |
 | Cobertura de `src/shared` | `npm run test:coverage` |
-| E2E | `npm run e2e` |
+| E2E (siembra, levanta `cf dev` y corre Playwright) | `npm run e2e` |
 | Build | `npm run build` (`cf build`) |
 | Migración nueva | `npm run db:generate` (Drizzle) |
 | Aplicar migraciones local | `npm run db:migrate:local` |
@@ -101,4 +101,4 @@ PENDIENTE_ENTREGA `pending_handover` · CERRADA `closed` · NO_EJECUTADA `not_ex
 0008 dos sedes (Kennedy y Santa Ana), 1.500 OD/mes · 0009 frecuencias de ejemplo · 0010 plantilla estándar de programación · 0011 máximo 2 reprocesos ·
 0012 retención indefinida · 0013 commit inicial y Playwright MCP · 0014 plan gratuito de Workers (CPU 10 ms, sin correo, PDF limitados, respaldo por GitHub Actions) ·
 0015 ingreso propio con WebCrypto en lugar de Better Auth · 0016 el Administrador asigna y ve la contraseña al guardarla · 0017 profundidad sutil, campo plano ·
-0018 los equipos de una habitación van en la OD de la habitación · 0019 plan masivo confirmado por tramos (`staged`) · 0020 deshacer lote cancela sin borrar · 0021 cancelar una OD asignada y reasignar · 0022 Biomédica registra todo en campo; Coordinación resuelve el escalamiento.
+0018 los equipos de una habitación van en la OD de la habitación · 0019 plan masivo confirmado por tramos (`staged`) · 0020 deshacer lote cancela sin borrar · 0021 cancelar una OD asignada y reasignar · 0022 Biomédica registra todo en campo; Coordinación resuelve el escalamiento · 0023 entrega con PIN o documento, firma manuscrita, hash SHA-256, acta PDF por Browser Run sin cola y verificación pública sin datos personales.

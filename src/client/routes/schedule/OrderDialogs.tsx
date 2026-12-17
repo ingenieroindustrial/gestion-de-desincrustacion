@@ -1,3 +1,4 @@
+import { Link } from "@tanstack/react-router";
 import { useMutation } from "@tanstack/react-query";
 import { type FormEvent, useState } from "react";
 import { formatDate, formatTime } from "../../../shared/format.ts";
@@ -188,6 +189,20 @@ function OrderDetail({
 						{[order.crewName, order.assigneeName].filter(Boolean).join(" · ") || "Sin asignar"}
 					</dd>
 				</div>
+				{(order.status === "pending_handover" || order.status === "closed") && (
+					<div className="col-span-2">
+						<dt className="sr-only">Entrega</dt>
+						<dd>
+							<Link
+								to="/entrega/$id"
+								params={{ id: order.id }}
+								className="font-semibold text-brand underline underline-offset-4"
+							>
+								{order.status === "closed" ? "Ver entrega, acta y adendas" : "Abrir la entrega"}
+							</Link>
+						</dd>
+					</div>
+				)}
 				{order.cancelReason && (
 					<div className="col-span-2">
 						<dt className="text-graphite">Motivo de cancelación</dt>

@@ -19,7 +19,7 @@ import {
 import type { OutboxEntry } from "../../offline/db.ts";
 import { enqueue } from "../../offline/outbox.ts";
 import { useOutbox } from "../../offline/useOutbox.ts";
-import { Button } from "../../ui/Button.tsx";
+import { Button, buttonClasses } from "../../ui/Button.tsx";
 import { Message } from "../../ui/Message.tsx";
 import { OrderStateBadge } from "../../ui/OrderStateBadge.tsx";
 import { type AtpResult, type CheckpointToMeasure, type OrderDetail, orderQuery } from "./api.ts";
@@ -385,9 +385,16 @@ function ReworkStep({ detail, points }: { detail: OrderDetail; points: Checkpoin
 	}
 	return (
 		<div className="flex flex-col gap-5 p-4">
-			<Message tone="caution" title="Relimpieza de los puntos no conformes">
-				Cuando el operario termine de relimpiar estos puntos, regístrelo y vuelva a medirlos.
-			</Message>
+			{detail.rejection ? (
+				<Message tone="caution" title="El servicio rechazó la entrega">
+					{detail.rejection.receiverName ? `${detail.rejection.receiverName}: ` : ""}
+					{detail.rejection.reason}. Relimpie y vuelva a medir todos los puntos.
+				</Message>
+			) : (
+				<Message tone="caution" title="Relimpieza de los puntos no conformes">
+					Cuando el operario termine de relimpiar estos puntos, regístrelo y vuelva a medirlos.
+				</Message>
+			)}
 			<CheckpointList points={points} title="Puntos a relimpiar" />
 			<TextInput
 				label="Observaciones"
@@ -739,9 +746,22 @@ export function OrderPage() {
 		body = (
 			<div className="flex flex-col gap-5 p-4">
 				<Message tone="ok" title="Lista para la entrega">
-					La desincrustación y la luminometría quedaron registradas. El servicio recibirá y firmará
-					la entrega.
+					La desincrustación y la luminometría quedaron registradas. Presente la entrega al servicio
+					para que el receptor la revise y firme.
 				</Message>
+				{pendingEntries.length > 0 ? (
+					<Message tone="caution" title="Faltan registros por enviar">
+						Cuando el teléfono tenga señal y se envíen los registros, podrá abrir la entrega.
+					</Message>
+				) : (
+					<Link
+						to="/entrega/$id"
+						params={{ id: data.order.id }}
+						className={buttonClasses("primary", "field", true)}
+					>
+						Entregar al servicio
+					</Link>
+				)}
 				<RecordSummary detail={data} />
 			</div>
 		);

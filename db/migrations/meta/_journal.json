@@ -43,6 +43,13 @@
 			"when": 1797513131765,
 			"tag": "0005_fase2_ejecucion",
 			"breakpoints": true
+		},
+		{
+			"idx": 6,
+			"version": "6",
+			"when": 1797531186872,
+			"tag": "0006_fase3_entrega",
+			"breakpoints": true
 		}
 	]
 }

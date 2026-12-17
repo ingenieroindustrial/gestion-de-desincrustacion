@@ -7,7 +7,7 @@ Abra la aplicación en el navegador del celular y elija «Agregar a la pantalla 
 
 ## Mi turno
 - Muestra las órdenes abiertas de hoy y las vencidas de los últimos 7 días, ordenadas por lo que hay que hacer primero.
-- Los contadores dicen cuántas hay **por registrar**, **por medir** y **no aptas**.
+- Los contadores dicen cuántas hay **por registrar**, **por medir**, **no aptas** y **por entregar**.
 - Para abrir una orden: «Escanear QR» sobre la etiqueta del activo, o escriba el código (por ejemplo `HAB-401`) y «Buscar». Si escanea un equipo que está dentro de una habitación, se abre la orden de la habitación.
 
 ## Registrar la ejecución
@@ -32,10 +32,13 @@ Cuando mantenimiento entregue el equipo, ábralo y reverifíquelo. Si queda apto
 ## Sin señal
 Todo lo que registre se guarda en el teléfono y se envía solo cuando vuelva la conexión. La barra superior dice cuántos registros esperan. Si el servidor rechaza uno, aparece con el motivo y los siguientes de esa orden esperan hasta que lo descarte. Cada envío lleva una clave única, así que reintentar nunca duplica registros.
 
+## Entregar al servicio
+Cuando la orden queda «Pendiente de entrega», ábrala y toque **Entregar al servicio**, o entre por la pestaña **Entregas**. El paso a paso está en [Entrega y acta](entrega-y-acta.md).
+
 ## Coordinación · Seguimiento
 En escritorio, «Seguimiento» reúne:
 - **Escaladas:** autorizar un intento adicional o aceptar la no conformidad con justificación.
 - **No ejecutadas:** reprogramar con la fecha sugerida o con otra.
-- **Por entregar:** órdenes listas para la entrega (la firma del receptor y el acta llegan en la Fase 3).
+- **Por entregar:** órdenes listas para la entrega. Desde ahí se abre la entrega, el acta y las adendas (ver [Entrega y acta](entrega-y-acta.md)).
 
 Los umbrales, motivos de novedad, estados de equipo, límites de fotos y de reprocesos son configurables; los valores sembrados son «EJEMPLO — validar con el Comité de Infecciones».

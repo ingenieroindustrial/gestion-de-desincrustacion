@@ -594,6 +594,7 @@ kpi_daily(date, unit_id, asset_type_id, crew_id, metric_key, value, numerator, d
 - Frecuencia adaptativa: sugerir más frecuencia para activos con no conformidades repetidas.
 - Integraciones: sistema de información hospitalaria (un alta dispara una desincrustación terminal), software de mantenimiento biomédico, activos fijos.
 - Tiempo real con Durable Objects. Notificaciones por WhatsApp.
+- **Camas desde el sistema del hospital** (pedido de Andrés, 17/12/2026; se revisa cuando la app esté lista): las camas están en un SQL Server de la red interna. Como un Worker no habla TDS, la propuesta es un agente pequeño dentro de la red que lea las camas con un usuario de solo lectura y las envíe a la API de la app (importación del catálogo por lote, con su clave de API y bitácora).
 
 ---
 

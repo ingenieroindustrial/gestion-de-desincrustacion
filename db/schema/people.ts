@@ -32,6 +32,9 @@ export const users = sqliteTable(
 		lockedUntil: text("locked_until"),
 		lastLoginAt: text("last_login_at"),
 		pinHash: text("pin_hash"),
+		/** Intentos fallidos del PIN de firma y bloqueo temporal (ADR 0023). */
+		pinFailedAttempts: integer("pin_failed_attempts").notNull().default(0),
+		pinLockedUntil: text("pin_locked_until"),
 		active: integer("active", { mode: "boolean" }).notNull().default(true),
 		...timestamps,
 	},

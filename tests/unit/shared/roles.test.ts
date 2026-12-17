@@ -24,7 +24,10 @@ describe("navegación por rol", () => {
 		expect(navFor(["management"]).map((i) => i.label)).toEqual(["Tablero", "Informes"]);
 		expect(navFor(["admin"]).map((i) => i.label)).toContain("Usuarios");
 		expect(navFor(["operator"]).map((i) => i.label)).toEqual(["Perfil"]);
-		expect(navFor(["biomedical"]).map((i) => i.label)).toEqual(["Mi turno", "Perfil"]);
+		expect(navFor(["biomedical"]).map((i) => i.label)).toEqual(["Mi turno", "Entregas", "Perfil"]);
+		expect(navFor(["receiver"]).map((i) => i.label)).toEqual(["Entregas", "Perfil"]);
+		expect(navFor(["receiver", "requester"]).map((i) => i.label)).toContain("Entregas");
+		expect(navFor(["admin"]).map((i) => i.label)).toContain("Política de firma");
 		expect(navFor(["coordinator"]).map((i) => i.label)).toContain("Seguimiento");
 	});
 });

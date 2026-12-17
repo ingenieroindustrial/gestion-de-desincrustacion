@@ -48,6 +48,7 @@ export type NavIcon =
 	| "biomed"
 	| "handover"
 	| "followUp"
+	| "signature"
 	| "profile";
 
 export interface NavItem {
@@ -103,6 +104,13 @@ export const DESK_NAV: ReadonlyArray<NavItem> = [
 		phase: 1,
 	},
 	{
+		to: "/campo/entregas",
+		label: "Entregas",
+		icon: "handover",
+		roles: ["receiver"],
+		phase: 3,
+	},
+	{
 		to: "/informes",
 		label: "Informes",
 		icon: "reports",
@@ -110,6 +118,7 @@ export const DESK_NAV: ReadonlyArray<NavItem> = [
 		phase: 4,
 	},
 	{ to: "/admin/usuarios", label: "Usuarios", icon: "users", roles: ["admin"], phase: 0 },
+	{ to: "/admin/firma", label: "Política de firma", icon: "signature", roles: ["admin"], phase: 3 },
 	{
 		to: "/admin/configuracion",
 		label: "Configuración",
@@ -122,7 +131,13 @@ export const DESK_NAV: ReadonlyArray<NavItem> = [
 export const FIELD_NAV: ReadonlyArray<NavItem> = [
 	// ADR 0022: el responsable de Biomédica hace todo el registro de campo; el operario no usa la app.
 	{ to: "/campo", label: "Mi turno", icon: "shift", roles: ["biomedical"], phase: 2 },
-	{ to: "/campo/entregas", label: "Entregas", icon: "handover", roles: ["receiver"], phase: 3 },
+	{
+		to: "/campo/entregas",
+		label: "Entregas",
+		icon: "handover",
+		roles: ["biomedical", "receiver"],
+		phase: 3,
+	},
 	{ to: "/perfil", label: "Perfil", icon: "profile", roles: ROLES, phase: 0 },
 ];
 

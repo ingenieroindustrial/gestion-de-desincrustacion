@@ -21,6 +21,7 @@ import { requestRoutes } from "./routes/requests.ts";
 import { dashboardRoutes } from "./routes/dashboard.ts";
 import { fieldRoutes } from "./routes/field.ts";
 import { followUpRoutes } from "./routes/follow-up.ts";
+import { handoverRoutes, publicVerifyRoutes, signaturePolicyRoutes } from "./routes/handover.ts";
 
 export const API_VERSION = "v1";
 
@@ -92,6 +93,9 @@ export function createApp() {
 	app.route(`/api/${API_VERSION}/schedule-imports`, scheduleImportRoutes);
 	app.route(`/api/${API_VERSION}/requests`, requestRoutes);
 	app.route(`/api/${API_VERSION}/follow-up`, followUpRoutes);
+	app.route(`/api/${API_VERSION}/handover`, handoverRoutes);
+	app.route(`/api/${API_VERSION}/admin/signature-policies`, signaturePolicyRoutes);
+	app.route(`/api/${API_VERSION}/public/verify`, publicVerifyRoutes);
 
 	app.onError(onError);
 	app.notFound((c) =>

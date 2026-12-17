@@ -117,6 +117,8 @@ export interface OrderDetail {
 		capturedAt: string;
 	} | null;
 	acceptance: { justification: string; acceptedAt: string; acceptedBy: string } | null;
+	/** Último rechazo de la entrega, cuando la OD volvió a REPROCESO por él (ADR 0023). */
+	rejection?: { reason: string; receiverName: string | null; rejectedAt: string } | null;
 	photos: { id: string; kind: PhotoKind; attempt: number; capturedAt: string }[];
 	luminometerModel: string;
 	checkpoints: CheckpointToMeasure[];
