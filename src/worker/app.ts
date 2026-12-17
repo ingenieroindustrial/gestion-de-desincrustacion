@@ -17,6 +17,7 @@ import {
 	schedulePlanRoutes,
 } from "./routes/schedule-plans.ts";
 import { savedFilterRoutes, workOrderRoutes } from "./routes/work-orders.ts";
+import { requestRoutes } from "./routes/requests.ts";
 import { dashboardRoutes } from "./routes/dashboard.ts";
 import { fieldRoutes } from "./routes/field.ts";
 
@@ -86,6 +87,7 @@ export function createApp() {
 	app.route(`/api/${API_VERSION}/schedule`, scheduleLoadRoutes);
 	app.route(`/api/${API_VERSION}/holidays`, holidayRoutes);
 	app.route(`/api/${API_VERSION}/schedule-imports`, scheduleImportRoutes);
+	app.route(`/api/${API_VERSION}/requests`, requestRoutes);
 
 	app.onError(onError);
 	app.notFound((c) =>

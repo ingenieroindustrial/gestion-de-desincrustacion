@@ -12,6 +12,7 @@ export * from "./schemas/common.ts";
 export * from "./schemas/catalog.ts";
 export * from "./schemas/scheduling.ts";
 export * from "./schemas/work-orders.ts";
+export * from "./schemas/requests.ts";
 export * from "./scheduling/holidays.ts";
 export * from "./scheduling/recurrence.ts";
 export * from "./scheduling/plan.ts";
