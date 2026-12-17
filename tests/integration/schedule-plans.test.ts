@@ -222,6 +222,49 @@ describe("planes masivos", () => {
 		);
 	});
 
+	it("entrega las órdenes del calendario por rango, sede y cuadrilla", async () => {
+		const r = await json(
+			await quality.request(
+				"GET",
+				"/api/v1/schedule/calendar?siteId=sp-sk&from=2026-12-28&to=2027-01-31",
+			),
+		);
+		const items = r.items as {
+			scheduledDate: string;
+			minutes: number;
+			crewId: string | null;
+		}[];
+		expect(items).toHaveLength(preview.orders.filter((o) => o.date < "2027-02-01").length);
+		expect(items.every((i) => i.minutes === 60 || i.minutes === 15)).toBe(true);
+		expect(r.truncated).toBe(false);
+		expect((r.crews as unknown[]).length).toBe(2);
+		const sorted = items.map((i) => i.scheduledDate);
+		expect(sorted).toEqual([...sorted].sort());
+		const day = await json(
+			await quality.request(
+				"GET",
+				"/api/v1/schedule/calendar?siteId=sp-sk&from=2026-12-28&to=2027-01-31&crewId=sp-c1",
+			),
+		);
+		expect((day.items as { crewId: string }[]).every((i) => i.crewId === "sp-c1")).toBe(true);
+		const none = await json(
+			await quality.request(
+				"GET",
+				"/api/v1/schedule/calendar?siteId=sp-sk&from=2026-12-28&to=2027-01-31&crewId=none",
+			),
+		);
+		expect(none.items).toEqual([]);
+		const tooLong = await quality.request(
+			"GET",
+			"/api/v1/schedule/calendar?siteId=sp-sk&from=2027-01-01&to=2027-02-12",
+		);
+		expect(tooLong.status).toBe(422);
+		expect((await quality.request("GET", "/api/v1/schedule/calendar")).status).toBe(422);
+		expect(
+			(await coordSantaAna.request("GET", "/api/v1/schedule/calendar?siteId=sp-sk")).status,
+		).toBe(403);
+	});
+
 	it("deshace el lote sin borrar y conserva lo que ya empezó (ADR 0020)", async () => {
 		const first = await env.DB.prepare(
 			"SELECT id, code FROM work_orders WHERE batch_id = ? ORDER BY code LIMIT 1",

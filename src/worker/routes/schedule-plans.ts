@@ -47,6 +47,7 @@ import type { AppEnv, CurrentUser } from "../env.ts";
 import { ApiError, readJson } from "../http/problem.ts";
 import { sitesInScope } from "./catalog.ts";
 import { nextCodes } from "./work-orders.ts";
+import { CALENDAR_MAX_DAYS } from "../../shared/scheduling/calendar.ts";
 
 /**
  * Planes masivos y lotes de programación (§4.2, ADR 0019 y 0020).
@@ -63,6 +64,8 @@ const INSERT_ROWS = 500;
 const EDITABLE = new Set<WorkOrderStatus>(["scheduled", "assigned"]);
 const ACTIVE_STATUSES = "('cancelled', 'not_executed')";
 const LOAD_MAX_DAYS = 92;
+/** Tope de órdenes por consulta del calendario: seis semanas de una sede con holgura (ADR 0008). */
+const CALENDAR_MAX_ORDERS = 3000;
 
 type D1 = D1Database;
 
@@ -1135,49 +1138,110 @@ export const scheduleImportRoutes = new Hono<AppEnv>()
 
 // ── Carga por día y cuadrilla ──────────────────────────────────────────────
 
-export const scheduleLoadRoutes = new Hono<AppEnv>().use(requireAuth).get("/load", async (c) => {
-	const user = c.get("user");
-	if (!hasRole(user, READ)) forbidden();
-	const db = c.env.DB;
-	const siteId = c.req.query("siteId");
-	if (!siteId)
-		throw new ApiError(422, "validation_failed", "Hay datos por corregir", undefined, {
-			siteId: ["Elija la sede."],
+export const scheduleLoadRoutes = new Hono<AppEnv>()
+	.use(requireAuth)
+	.get("/load", async (c) => {
+		const user = c.get("user");
+		if (!hasRole(user, READ)) forbidden();
+		const db = c.env.DB;
+		const siteId = c.req.query("siteId");
+		if (!siteId)
+			throw new ApiError(422, "validation_failed", "Hay datos por corregir", undefined, {
+				siteId: ["Elija la sede."],
+			});
+		await ensureScope(db, user, READ, siteId);
+		const today = new Date(Date.now() - 5 * 3_600_000).toISOString().slice(0, 10);
+		const range = parseRange(c.req.query("from"), c.req.query("to"), {
+			from: today,
+			to: addDays(today, 30),
 		});
-	await ensureScope(db, user, READ, siteId);
-	const today = new Date(Date.now() - 5 * 3_600_000).toISOString().slice(0, 10);
-	const range = parseRange(c.req.query("from"), c.req.query("to"), {
-		from: today,
-		to: addDays(today, 30),
-	});
-	if (range.to < range.from || daysBetween(range.from, range.to) > LOAD_MAX_DAYS)
-		throw new ApiError(
-			422,
-			"validation_failed",
-			"Hay datos por corregir",
-			`Consulte máximo ${LOAD_MAX_DAYS} días a la vez.`,
-		);
-	const [load, crews] = await db.batch([
-		db
-			.prepare(
-				`SELECT wo.scheduled_date AS date, wo.crew_id AS crewId, COUNT(*) AS orders,
+		if (range.to < range.from || daysBetween(range.from, range.to) > LOAD_MAX_DAYS)
+			throw new ApiError(
+				422,
+				"validation_failed",
+				"Hay datos por corregir",
+				`Consulte máximo ${LOAD_MAX_DAYS} días a la vez.`,
+			);
+		const [load, crews] = await db.batch([
+			db
+				.prepare(
+					`SELECT wo.scheduled_date AS date, wo.crew_id AS crewId, COUNT(*) AS orders,
 				SUM(t.standard_minutes) AS minutes
 				FROM work_orders wo JOIN assets a ON a.id = wo.asset_id JOIN asset_types t ON t.id = a.asset_type_id
 				JOIN units u ON u.id = a.unit_id JOIN floors f ON f.id = u.floor_id
 				WHERE f.site_id = ? AND wo.staged = 0 AND wo.status NOT IN ${ACTIVE_STATUSES}
 				AND wo.scheduled_date BETWEEN ? AND ? GROUP BY wo.scheduled_date, wo.crew_id
 				ORDER BY wo.scheduled_date`,
-			)
-			.bind(siteId, range.from, range.to),
-		db
-			.prepare(
-				`SELECT id, name, capacity_minutes AS capacityMinutes, work_days AS workDays
+				)
+				.bind(siteId, range.from, range.to),
+			db
+				.prepare(
+					`SELECT id, name, capacity_minutes AS capacityMinutes, work_days AS workDays
 				FROM crews WHERE site_id = ? AND active = 1 ORDER BY name`,
-			)
-			.bind(siteId),
-	]);
-	return c.json({ ...range, items: load?.results ?? [], crews: crews?.results ?? [] });
-});
+				)
+				.bind(siteId),
+		]);
+		return c.json({ ...range, items: load?.results ?? [], crews: crews?.results ?? [] });
+	})
+	.get("/calendar", async (c) => {
+		const user = c.get("user");
+		if (!hasRole(user, READ)) forbidden();
+		const db = c.env.DB;
+		const siteId = c.req.query("siteId");
+		if (!siteId)
+			throw new ApiError(422, "validation_failed", "Hay datos por corregir", undefined, {
+				siteId: ["Elija la sede."],
+			});
+		await ensureScope(db, user, READ, siteId);
+		const today = new Date(Date.now() - 5 * 3_600_000).toISOString().slice(0, 10);
+		const range = parseRange(c.req.query("from"), c.req.query("to"), {
+			from: today,
+			to: today,
+		});
+		if (range.to < range.from || daysBetween(range.from, range.to) >= CALENDAR_MAX_DAYS)
+			throw new ApiError(
+				422,
+				"validation_failed",
+				"Hay datos por corregir",
+				`Consulte máximo ${CALENDAR_MAX_DAYS} días a la vez.`,
+			);
+		const crewId = c.req.query("crewId");
+		const crewFilter =
+			crewId === "none" ? " AND wo.crew_id IS NULL" : crewId ? " AND wo.crew_id = ?" : "";
+		const orderParams: unknown[] = [siteId, range.from, range.to];
+		if (crewId && crewId !== "none") orderParams.push(crewId);
+		const [orders, crews] = await db.batch([
+			db
+				.prepare(
+					`SELECT wo.id, wo.code, wo.status, wo.kind, wo.priority, wo.scheduled_date AS scheduledDate,
+				wo.window_start AS windowStart, wo.window_end AS windowEnd, wo.notes, wo.cancel_reason AS cancelReason,
+				wo.batch_id AS batchId, wo.asset_id AS assetId, a.code AS assetCode, a.name AS assetName,
+				a.class AS assetClass, a.unit_id AS unitId, u.name AS unitName, f.site_id AS siteId,
+				wo.crew_id AS crewId, cr.name AS crewName, wo.assignee_id AS assigneeId, us.full_name AS assigneeName,
+				t.standard_minutes AS minutes
+				FROM work_orders wo JOIN assets a ON a.id = wo.asset_id JOIN asset_types t ON t.id = a.asset_type_id
+				JOIN units u ON u.id = a.unit_id JOIN floors f ON f.id = u.floor_id
+				LEFT JOIN crews cr ON cr.id = wo.crew_id LEFT JOIN users us ON us.id = wo.assignee_id
+				WHERE f.site_id = ? AND wo.staged = 0 AND wo.status NOT IN ${ACTIVE_STATUSES}
+				AND wo.scheduled_date BETWEEN ? AND ?${crewFilter}
+				ORDER BY wo.scheduled_date, wo.window_start, wo.code LIMIT ${CALENDAR_MAX_ORDERS + 1}`,
+				)
+				.bind(...orderParams),
+			db
+				.prepare(
+					`SELECT id, name, capacity_minutes AS capacityMinutes, work_days AS workDays
+				FROM crews WHERE site_id = ? AND active = 1 ORDER BY name`,
+				)
+				.bind(siteId),
+		]);
+		const items = orders?.results ?? [];
+		return c.json({
+			...range,
+			items: items.slice(0, CALENDAR_MAX_ORDERS),
+			truncated: items.length > CALENDAR_MAX_ORDERS,
+			crews: crews?.results ?? [],
+		});
+	});
 
 // ── Festivos ───────────────────────────────────────────────────────────────
 
