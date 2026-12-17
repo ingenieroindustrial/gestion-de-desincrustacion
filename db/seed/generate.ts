@@ -159,7 +159,7 @@ const coordinatorId = userIds["laura.gomez"] as string;
 
 // ---------- estructura física ----------
 /** Servicios que se programan también domingos y festivos (EJEMPLO, configurable). */
-const ALWAYS_OPEN_UNITS = new Set(["urg", "uci_a", "uci_n"]);
+const ALWAYS_OPEN_UNITS = new Set(["urg", "urg_exp", "uci_a", "ucc"]);
 const siteIds: Record<string, string> = {};
 const floorIds: Record<string, string> = {};
 for (const [key, site] of Object.entries(SITES)) {
@@ -171,12 +171,12 @@ for (const [key, site] of Object.entries(SITES)) {
 		created_at: createdAt,
 		updated_at: createdAt,
 	});
-	for (const level of site.floors) {
+	for (const [level, floorName] of site.floors) {
 		floorIds[`${key}-${level}`] = id();
 		insert("floors", {
 			id: floorIds[`${key}-${level}`],
 			site_id: siteIds[key],
-			name: `Piso ${level}`,
+			name: floorName,
 			building: "Bloque principal",
 			level,
 			created_at: createdAt,
@@ -193,8 +193,8 @@ for (const u of UNITS) {
 		name: u.name,
 		risk_level: u.risk,
 		// EJEMPLO — ventanas y días de trabajo los define Coordinación (§4.2).
-		window_start: u.key === "cir" ? "18:00" : "07:00",
-		window_end: u.key === "cir" ? "22:00" : "19:00",
+		window_start: u.key === "cir" || u.key === "sa_cir" ? "18:00" : "07:00",
+		window_end: u.key === "cir" || u.key === "sa_cir" ? "22:00" : "19:00",
 		skip_sundays: !ALWAYS_OPEN_UNITS.has(u.key),
 		skip_holidays: !ALWAYS_OPEN_UNITS.has(u.key),
 		active: true,
@@ -637,11 +637,11 @@ for (const u of UNITS) {
 // ---------- modelo de RLU sintético ----------
 /** Puntos calientes persistentes (servicio + punto). Solo para la demo. */
 const HOT_SPOTS: Record<string, number> = {
-	"hosp4|Grifería del lavamanos": 190,
-	"hosp4|Control remoto": 150,
+	"hosp5|Grifería del lavamanos": 190,
+	"hosp5|Control remoto": 150,
 	"uci_a|Teclado de la bomba de infusión": 160,
 	"urg|Manija de puerta": 140,
-	"ped|Baranda de cama": 130,
+	"sa_hosp|Baranda de cama": 130,
 };
 function rluMedian(unitKey: string, cp: CheckpointRef, date: string, attempt: number): number {
 	const base = { near_patient: 55, high_touch: 70, environmental: 80 }[cp.category];

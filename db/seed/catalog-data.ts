@@ -22,9 +22,25 @@ export interface UnitSeed {
 	equipment: Partial<Record<EquipmentTypeKey, number>>;
 }
 
+/** Pisos con el nombre de lo que tienen; Santa Ana con números de piso de ejemplo. */
 export const SITES = {
-	kennedy: { name: "Sede Kennedy", floors: [1, 2, 3, 4] },
-	santa_ana: { name: "Sede Santa Ana", floors: [1, 2] },
+	kennedy: {
+		name: "Sede Kennedy",
+		floors: [
+			[1, "Piso 1 · Urgencias"],
+			[2, "Piso 2 · Cirugía"],
+			[3, "Piso 3 · Hospitalización y UCI"],
+			[4, "Piso 4 · Expansión de Urgencias y UCC"],
+			[5, "Piso 5 · Hospitalización"],
+		],
+	},
+	santa_ana: {
+		name: "Sede Santa Ana",
+		floors: [
+			[1, "Cirugía"],
+			[2, "Hospitalización"],
+		],
+	},
 } as const;
 
 export type EquipmentTypeKey =
@@ -157,6 +173,12 @@ export const ROOM_CHECKPOINTS: Array<[string, SurfaceCategory]> = [
 	["Control remoto", "high_touch"],
 ];
 
+/**
+ * Estructura que dio Andrés (17/12/2026). Kennedy: piso 1 Urgencias, 2 Cirugía,
+ * 3 Hospitalización y UCI, 4 Expansión de Urgencias y UCC, 5 Hospitalización.
+ * Santa Ana: Cirugía y Hospitalización (los números de piso son de ejemplo).
+ * Habitaciones y equipos por servicio son ficticios; todo se edita en Catálogo.
+ */
 export const UNITS: UnitSeed[] = [
 	{
 		key: "urg",
@@ -177,40 +199,11 @@ export const UNITS: UnitSeed[] = [
 		},
 	},
 	{
-		key: "uci_a",
-		frequencyDays: 7,
-		name: "UCI Adultos",
-		site: "kennedy",
-		floor: 2,
-		risk: "critical",
-		rooms: 14,
-		roomType: "icu",
-		equipment: {
-			monitor: 14,
-			infusion_pump: 20,
-			ventilator: 10,
-			defibrillator: 2,
-			electric_bed: 14,
-			crash_cart: 1,
-		},
-	},
-	{
-		key: "uci_n",
-		frequencyDays: 7,
-		name: "UCI Neonatal",
-		site: "kennedy",
-		floor: 2,
-		risk: "critical",
-		rooms: 10,
-		roomType: "icu",
-		equipment: { incubator: 12, monitor: 10, infusion_pump: 8, ventilator: 4, crash_cart: 1 },
-	},
-	{
 		key: "cir",
 		frequencyDays: 30,
 		name: "Cirugía",
 		site: "kennedy",
-		floor: 3,
+		floor: 2,
 		risk: "critical",
 		rooms: 6,
 		roomType: "or",
@@ -219,57 +212,93 @@ export const UNITS: UnitSeed[] = [
 	{
 		key: "hosp3",
 		frequencyDays: 15,
-		name: "Hospitalización 3.er piso",
+		name: "Hospitalización piso 3",
 		site: "kennedy",
 		floor: 3,
 		risk: "semicritical",
-		rooms: 24,
+		rooms: 20,
 		roomType: "shared",
 		equipment: { monitor: 4, infusion_pump: 8, electric_bed: 6, crash_cart: 1 },
 	},
 	{
-		key: "hosp4",
-		frequencyDays: 15,
-		name: "Hospitalización 4.º piso",
+		key: "uci_a",
+		frequencyDays: 7,
+		name: "UCI",
+		site: "kennedy",
+		floor: 3,
+		risk: "critical",
+		rooms: 12,
+		roomType: "icu",
+		equipment: {
+			monitor: 12,
+			infusion_pump: 18,
+			ventilator: 8,
+			defibrillator: 2,
+			electric_bed: 12,
+			crash_cart: 1,
+		},
+	},
+	{
+		key: "urg_exp",
+		frequencyDays: 30,
+		name: "Expansión de Urgencias",
 		site: "kennedy",
 		floor: 4,
+		risk: "critical",
+		rooms: 10,
+		roomType: "er_bay",
+		equipment: { monitor: 6, infusion_pump: 6, defibrillator: 1, ecg: 1, crash_cart: 1 },
+	},
+	{
+		key: "ucc",
+		frequencyDays: 7,
+		name: "UCC",
+		site: "kennedy",
+		floor: 4,
+		risk: "critical",
+		rooms: 8,
+		roomType: "icu",
+		equipment: {
+			monitor: 8,
+			infusion_pump: 10,
+			defibrillator: 2,
+			ecg: 2,
+			electric_bed: 8,
+			crash_cart: 1,
+		},
+	},
+	{
+		key: "hosp5",
+		frequencyDays: 15,
+		name: "Hospitalización piso 5",
+		site: "kennedy",
+		floor: 5,
 		risk: "semicritical",
 		rooms: 24,
 		roomType: "individual",
 		equipment: { monitor: 4, infusion_pump: 8, electric_bed: 6, crash_cart: 1 },
 	},
 	{
-		key: "gin",
-		frequencyDays: 15,
-		name: "Ginecobstetricia",
+		key: "sa_cir",
+		frequencyDays: 30,
+		name: "Cirugía",
 		site: "santa_ana",
 		floor: 1,
-		risk: "semicritical",
-		rooms: 16,
-		roomType: "individual",
-		equipment: { monitor: 4, infusion_pump: 6, ecg: 1, electric_bed: 4, crash_cart: 1 },
+		risk: "critical",
+		rooms: 4,
+		roomType: "or",
+		equipment: { monitor: 4, infusion_pump: 6, ventilator: 4, defibrillator: 1, crash_cart: 1 },
 	},
 	{
-		key: "ped",
+		key: "sa_hosp",
 		frequencyDays: 15,
-		name: "Pediatría",
-		site: "santa_ana",
-		floor: 1,
-		risk: "semicritical",
-		rooms: 14,
-		roomType: "shared",
-		equipment: { monitor: 3, infusion_pump: 5, crash_cart: 1 },
-	},
-	{
-		key: "onc",
-		frequencyDays: 15,
-		name: "Oncología",
+		name: "Hospitalización",
 		site: "santa_ana",
 		floor: 2,
 		risk: "semicritical",
-		rooms: 14,
-		roomType: "isolation",
-		equipment: { monitor: 2, infusion_pump: 8, crash_cart: 1 },
+		rooms: 20,
+		roomType: "shared",
+		equipment: { monitor: 4, infusion_pump: 8, electric_bed: 6, crash_cart: 1 },
 	},
 ];
 
