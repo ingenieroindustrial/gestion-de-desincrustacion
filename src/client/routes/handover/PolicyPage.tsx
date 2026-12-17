@@ -75,6 +75,7 @@ export function PolicyPage() {
 						onChange={setBody}
 						maxLength={20000}
 						multiline
+						rows={16}
 						error={field("body")}
 					/>
 					<TextInput

@@ -1,4 +1,5 @@
 import { encode } from "uqr";
+import { PDF_FONTS } from "../pdf/fonts.ts";
 import { qrPath } from "../../shared/asset-qr.ts";
 import { formatDateTime, formatIsoDay, formatRlu } from "../../shared/format.ts";
 import { sha256Hex } from "../../shared/handover/canonical.ts";
@@ -50,8 +51,8 @@ export function certificateHtml(input: CertificateInput): string {
 	const row = (label: string, value: string) => `<tr><th>${esc(label)}</th><td>${value}</td></tr>`;
 	return `<!doctype html><html lang="es-CO"><head><meta charset="utf-8"><title>Acta ${esc(h.code)}</title>
 <style>
-@font-face{font-family:"Atkinson";src:url("${origin}/fonts/atkinson-hyperlegible-next-latin-wght-normal.woff2") format("woff2");font-weight:200 800}
-@font-face{font-family:"AtkinsonMono";src:url("${origin}/fonts/atkinson-hyperlegible-mono-latin-wght-normal.woff2") format("woff2");font-weight:200 800}
+@font-face{font-family:"Atkinson";src:url("${PDF_FONTS.sans}") format("woff2");font-weight:200 800}
+@font-face{font-family:"AtkinsonMono";src:url("${PDF_FONTS.mono}") format("woff2");font-weight:200 800}
 @page{size:A4;margin:16mm 14mm 18mm}
 *{box-sizing:border-box}
 body{margin:0;font-family:"Atkinson",system-ui,sans-serif;color:#0F2340;font-size:10pt;line-height:1.4;font-variant-numeric:tabular-nums}

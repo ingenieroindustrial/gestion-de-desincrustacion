@@ -540,10 +540,11 @@ function CertificatePanel({
 					{receiverName ? ` por ${receiverName}` : ""}.
 				</p>
 				<p>
-					Código de verificación <strong className="font-mono text-lg tracking-wide">{code}</strong>
+					Código de verificación{" "}
+					<strong className="font-mono text-lg tracking-wide whitespace-nowrap">{code}</strong>
 				</p>
 				<p className="font-mono text-xs break-all text-graphite">SHA-256 {hash}</p>
-				<div className="flex flex-col gap-2 sm:flex-row">
+				<div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
 					<a
 						href={`/api/v1/handover/orders/${orderId}/certificate.pdf`}
 						target="_blank"

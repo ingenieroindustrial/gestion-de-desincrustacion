@@ -233,6 +233,7 @@ export function TextInput({
 	onChange,
 	maxLength,
 	multiline,
+	rows = 3,
 	error,
 	type = "text",
 	min,
@@ -243,6 +244,8 @@ export function TextInput({
 	onChange: (value: string) => void;
 	maxLength?: number;
 	multiline?: boolean;
+	/** Alto del área de texto en líneas. */
+	rows?: number;
 	error?: string | undefined;
 	type?: "text" | "date";
 	min?: string;
@@ -267,7 +270,7 @@ export function TextInput({
 					id={id}
 					value={value}
 					maxLength={maxLength}
-					rows={3}
+					rows={rows}
 					onChange={(e) => onChange(e.target.value)}
 					className={cx(className, "min-h-24 py-3")}
 					aria-invalid={error ? true : undefined}
