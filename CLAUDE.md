@@ -62,7 +62,8 @@ tests/           unit · integration · e2e
 - La autorización por rol y alcance (sede/servicio) siempre se valida en el servidor.
 - Errores de API en `application/problem+json`, con mensaje en español y código estable.
 - Las mutaciones offline llevan `Idempotency-Key`; se guardan `captured_at` y `received_at`.
-- Una OD CERRADA es inmutable: las correcciones van como adenda. La bitácora es solo de inserción. El catálogo usa borrado lógico.
+- Una OD CERRADA es inmutable: las correcciones van como adenda. La bitácora es solo de inserción. El catálogo usa borrado lógico (`active = 0`).
+- Toda consulta operativa sobre `work_orders` filtra `staged = 0`: las OD de un lote en preparación no existen para la operación (ADR 0019).
 - Plan Workers Free (ADR 0014): máximo 10 ms de CPU por solicitud; lo pesado va a Queues o al navegador. Vigila `rows_read` de D1.
 - No se guardan datos de pacientes. Los binarios van a R2, nunca a D1. Nunca subas secretos al repositorio.
 - Textos de UI centralizados. Botones en infinitivo, trato de usted, sin emojis ni toasts para todo.
@@ -97,4 +98,5 @@ PENDIENTE_ENTREGA `pending_handover` · CERRADA `closed` · NO_EJECUTADA `not_ex
 0004 mide el operario, segregación apagada · 0005 biomédico también en habitaciones · 0006 receptor mixto · 0007 sin dominio, plan Workers Free en workers.dev ·
 0008 dos sedes (Kennedy y Santa Ana), 1.500 OD/mes · 0009 frecuencias de ejemplo · 0010 plantilla estándar de programación · 0011 máximo 2 reprocesos ·
 0012 retención indefinida · 0013 commit inicial y Playwright MCP · 0014 plan gratuito de Workers (CPU 10 ms, sin correo, PDF limitados, respaldo por GitHub Actions) ·
-0015 ingreso propio con WebCrypto en lugar de Better Auth · 0016 el Administrador asigna y ve la contraseña al guardarla · 0017 profundidad sutil, campo plano.
+0015 ingreso propio con WebCrypto en lugar de Better Auth · 0016 el Administrador asigna y ve la contraseña al guardarla · 0017 profundidad sutil, campo plano ·
+0018 los equipos de una habitación van en la OD de la habitación · 0019 plan masivo confirmado por tramos (`staged`) · 0020 deshacer lote cancela sin borrar · 0021 cancelar una OD asignada y reasignar.

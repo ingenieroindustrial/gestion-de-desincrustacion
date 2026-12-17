@@ -1,5 +1,5 @@
 import { index, integer, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
-import { assets, checkpoints, luminometers, swabLots, thresholdSets } from "./catalog.ts";
+import { assets, checkpoints, luminometers, sites, swabLots, thresholdSets } from "./catalog.ts";
 import { id, timestamps } from "./common.ts";
 import { crews, users } from "./people.ts";
 
@@ -43,6 +43,12 @@ export const workOrders = sqliteTable(
 		reworkCount: integer("rework_count").notNull().default(0),
 		versionsSnapshotJson: text("versions_snapshot_json").notNull(),
 		closedAt: text("closed_at"),
+		notes: text("notes"),
+		/** Motivo de cancelación; `batch_undone` marca las OD de un lote deshecho (ADR 0020). */
+		cancelReason: text("cancel_reason"),
+		requestId: text("request_id"),
+		/** OD de un lote en preparación: ninguna consulta operativa la muestra (ADR 0019). */
+		staged: integer("staged", { mode: "boolean" }).notNull().default(false),
 		...timestamps,
 	},
 	(t) => [
@@ -50,7 +56,105 @@ export const workOrders = sqliteTable(
 		index("work_orders_status_date_idx").on(t.status, t.scheduledDate),
 		index("work_orders_asset_date_idx").on(t.assetId, t.scheduledDate),
 		index("work_orders_assignee_date_idx").on(t.assigneeId, t.scheduledDate),
+		index("work_orders_crew_date_idx").on(t.crewId, t.scheduledDate),
+		index("work_orders_batch_idx").on(t.batchId),
 	],
+);
+
+/** Motivo de cancelación reservado para las OD de un lote deshecho (ADR 0020). */
+export const BATCH_UNDONE_REASON = "batch_undone";
+
+/**
+ * Plan de programación masiva (§4.2): qué activos, con qué recurrencia (RRULE) y en qué vigencia.
+ * `selection_json` se valida con `planSelectionSchema` (src/shared).
+ */
+export const schedulePlans = sqliteTable(
+	"schedule_plans",
+	{
+		id: id(),
+		name: text("name").notNull(),
+		siteId: text("site_id")
+			.notNull()
+			.references(() => sites.id),
+		selectionJson: text("selection_json").notNull(),
+		rrule: text("rrule").notNull(),
+		windowStart: text("window_start"),
+		windowEnd: text("window_end"),
+		startsOn: text("starts_on").notNull(),
+		endsOn: text("ends_on").notNull(),
+		distributeByCrew: integer("distribute_by_crew", { mode: "boolean" }).notNull().default(true),
+		active: integer("active", { mode: "boolean" }).notNull().default(true),
+		...timestamps,
+	},
+	(t) => [index("schedule_plans_site_idx").on(t.siteId)],
+);
+
+export const BATCH_SOURCES = ["plan", "import", "bulk_edit"] as const;
+export const BATCH_STATUSES = ["staging", "active", "undone", "discarded"] as const;
+
+/** Lote de programación (ADR 0019 y 0020): agrupa las OD de un plan, una importación o una acción masiva. */
+export const scheduleBatches = sqliteTable(
+	"schedule_batches",
+	{
+		id: id(),
+		source: text("source", { enum: BATCH_SOURCES }).notNull(),
+		planId: text("plan_id").references(() => schedulePlans.id),
+		siteId: text("site_id")
+			.notNull()
+			.references(() => sites.id),
+		status: text("status", { enum: BATCH_STATUSES }).notNull().default("staging"),
+		expectedChunks: integer("expected_chunks").notNull().default(1),
+		receivedChunks: integer("received_chunks").notNull().default(0),
+		workOrderCount: integer("work_order_count").notNull().default(0),
+		summaryJson: text("summary_json"),
+		activatedAt: text("activated_at"),
+		undoneAt: text("undone_at"),
+		undoneBy: text("undone_by").references(() => users.id),
+		...timestamps,
+	},
+	(t) => [index("schedule_batches_site_created_idx").on(t.siteId, t.createdAt)],
+);
+
+export const REQUEST_STATUSES = ["pending", "approved", "rejected"] as const;
+
+/** Solicitud ad hoc de un jefe de servicio (§4.2). No guarda datos de pacientes. */
+export const requests = sqliteTable(
+	"requests",
+	{
+		id: id(),
+		assetId: text("asset_id")
+			.notNull()
+			.references(() => assets.id),
+		requestedBy: text("requested_by")
+			.notNull()
+			.references(() => users.id),
+		kind: text("kind", { enum: ["terminal", "isolation", "outbreak", "request"] }).notNull(),
+		urgent: integer("urgent", { mode: "boolean" }).notNull().default(false),
+		reason: text("reason").notNull(),
+		status: text("status", { enum: REQUEST_STATUSES }).notNull().default("pending"),
+		workOrderId: text("work_order_id").references(() => workOrders.id),
+		decidedBy: text("decided_by").references(() => users.id),
+		decidedAt: text("decided_at"),
+		decisionNote: text("decision_note"),
+		...timestamps,
+	},
+	(t) => [index("requests_status_created_idx").on(t.status, t.createdAt)],
+);
+
+/** Filtros guardados por usuario para la tabla de programación (§4.2). */
+export const savedFilters = sqliteTable(
+	"saved_filters",
+	{
+		id: id(),
+		userId: text("user_id")
+			.notNull()
+			.references(() => users.id),
+		view: text("view").notNull(),
+		name: text("name").notNull(),
+		queryJson: text("query_json").notNull(),
+		...timestamps,
+	},
+	(t) => [index("saved_filters_user_view_idx").on(t.userId, t.view)],
 );
 
 export const executions = sqliteTable(

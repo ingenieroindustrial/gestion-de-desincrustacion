@@ -31,6 +31,8 @@ describe("máquina de estados de la OD: transiciones válidas (§3)", () => {
 		["scheduled", { type: "assign" }, {}, "assigned"],
 		["scheduled", { type: "cancel", reason: "Servicio cerrado" }, {}, "cancelled"],
 		["assigned", { type: "start", scannedAssetMatches: true }, {}, "in_progress"],
+		["assigned", { type: "reassign" }, {}, "assigned"],
+		["assigned", { type: "cancel", reason: "Lote deshecho" }, {}, "cancelled"],
 		["assigned", { type: "report_issue", reasonCode: "room_occupied" }, {}, "not_executed"],
 		["not_executed", { type: "reschedule" }, {}, "scheduled"],
 		["in_progress", { type: "finish_cleaning" }, {}, "pending_atp"],
@@ -131,6 +133,7 @@ describe("máquina de estados de la OD: rechazos", () => {
 
 	it.each<[WorkOrderStatus, WorkOrderEvent]>([
 		["scheduled", { type: "cancel", reason: "  " }],
+		["assigned", { type: "cancel", reason: "" }],
 		["assigned", { type: "report_issue", reasonCode: "" }],
 		["escalated", { type: "accept_nonconformity", justification: "" }],
 		["pending_handover", { type: "reject_handover", reason: " " }],
@@ -141,6 +144,7 @@ describe("máquina de estados de la OD: rechazos", () => {
 	it("rechaza toda combinación de estado y evento fuera de la tabla", () => {
 		const events: WorkOrderEvent[] = [
 			{ type: "assign" },
+			{ type: "reassign" },
 			{ type: "cancel", reason: "x" },
 			{ type: "start", scannedAssetMatches: true },
 			{ type: "report_issue", reasonCode: "x" },

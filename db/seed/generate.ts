@@ -16,6 +16,11 @@ import { evaluateReading } from "../../src/shared/bands/evaluate.ts";
 import { DEFAULT_ITERATIONS, hashSecret } from "../../src/worker/security/password.ts";
 import { workOrderCode } from "../../src/shared/ids.ts";
 import {
+	type ProtocolStep,
+	SCHEDULING_SETTING_KEYS,
+	protocolStepsSchema,
+} from "../../src/shared/schemas/catalog.ts";
+import {
 	DEMO_USERS,
 	EQUIPMENT_TYPES,
 	EXAMPLE_KPI_TARGETS,
@@ -137,6 +142,8 @@ const qualityId = userIds["maria.torres"] as string;
 const coordinatorId = userIds["laura.gomez"] as string;
 
 // ---------- estructura física ----------
+/** Servicios que se programan también domingos y festivos (EJEMPLO, configurable). */
+const ALWAYS_OPEN_UNITS = new Set(["urg", "uci_a", "uci_n"]);
 const siteIds: Record<string, string> = {};
 const floorIds: Record<string, string> = {};
 for (const [key, site] of Object.entries(SITES)) {
@@ -154,6 +161,7 @@ for (const [key, site] of Object.entries(SITES)) {
 			id: floorIds[`${key}-${level}`],
 			site_id: siteIds[key],
 			name: `Piso ${level}`,
+			building: "Bloque principal",
 			level,
 			created_at: createdAt,
 			updated_at: createdAt,
@@ -168,6 +176,11 @@ for (const u of UNITS) {
 		floor_id: floorIds[`${u.site}-${u.floor}`],
 		name: u.name,
 		risk_level: u.risk,
+		// EJEMPLO — ventanas y días de trabajo los define Coordinación (§4.2).
+		window_start: u.key === "cir" ? "18:00" : "07:00",
+		window_end: u.key === "cir" ? "22:00" : "19:00",
+		skip_sundays: !ALWAYS_OPEN_UNITS.has(u.key),
+		skip_holidays: !ALWAYS_OPEN_UNITS.has(u.key),
 		active: true,
 		created_at: createdAt,
 		updated_at: createdAt,
@@ -183,6 +196,9 @@ for (const [key, site] of Object.entries(SITES)) {
 		name: `Cuadrilla ${site.name.replace("Sede ", "")}`,
 		site_id: siteIds[key],
 		shift: "Día 07:00–19:00",
+		shift_start: "07:00",
+		shift_end: "19:00",
+		work_days: "1,2,3,4,5,6,7",
 		capacity_minutes: 1320,
 		created_at: createdAt,
 		updated_at: createdAt,
@@ -241,6 +257,78 @@ const equipmentTemplates = Object.fromEntries(
 	]),
 ) as Record<EquipmentTypeKey, ReturnType<typeof template>>;
 
+// ---------- protocolos y productos (EJEMPLO, §4.1) ----------
+function protocol(name: string, steps: ProtocolStep[]): string {
+	const protocolId = id();
+	insert("protocols", { id: protocolId, name, created_at: createdAt, updated_at: createdAt });
+	insert("protocol_versions", {
+		id: id(),
+		protocol_id: protocolId,
+		version: 1,
+		steps_json: JSON.stringify(protocolStepsSchema.parse(steps)),
+		published_at: createdAt,
+		is_example: true,
+		created_at: createdAt,
+		updated_at: createdAt,
+	});
+	return protocolId;
+}
+const batteryStep = (text: string): ProtocolStep => ({
+	id: "battery_connected",
+	text,
+	kind: "yes_no",
+	required: true,
+	reasonWhenNo: true,
+});
+const roomProtocolId = protocol("Desincrustación de habitación (EJEMPLO)", [
+	{
+		id: "waste",
+		text: "Retirar residuos y ropa de cama",
+		kind: "check",
+		required: true,
+		reasonWhenNo: false,
+	},
+	{
+		id: "clean",
+		text: "Limpiar superficies según el orden del protocolo institucional",
+		kind: "check",
+		required: true,
+		reasonWhenNo: false,
+	},
+	{
+		id: "disinfect",
+		text: "Aplicar el desinfectante respetando el tiempo de contacto del producto",
+		kind: "check",
+		required: true,
+		reasonWhenNo: false,
+	},
+	batteryStep("¿Los equipos con batería quedan conectados?"),
+]);
+const equipmentProtocolId = protocol("Desincrustación de equipo biomédico (EJEMPLO)", [
+	{
+		id: "manufacturer",
+		text: "Limpiar y desinfectar según el manual del fabricante",
+		kind: "check",
+		required: true,
+		reasonWhenNo: false,
+	},
+	batteryStep("¿El equipo con batería queda conectado?"),
+]);
+for (const [name, ingredient, contact] of [
+	["Desinfectante de superficies A (EJEMPLO)", "Amonio cuaternario", 10],
+	["Desinfectante de superficies B (EJEMPLO)", "Peróxido de hidrógeno", 5],
+] as const)
+	insert("products", {
+		id: id(),
+		name,
+		active_ingredient: ingredient,
+		contact_time_min: contact,
+		sanitary_registration: "EJEMPLO",
+		is_example: true,
+		created_at: createdAt,
+		updated_at: createdAt,
+	});
+
 // ---------- tipos de activo ----------
 const assetTypeIds: Record<string, string> = {};
 const assetTypeMinutes: Record<string, number> = {};
@@ -252,6 +340,7 @@ for (const [key, rt] of Object.entries(ROOM_TYPES)) {
 		class: "room",
 		name: rt.name,
 		checkpoint_template_id: roomTemplate.templateId,
+		protocol_id: roomProtocolId,
 		standard_minutes: rt.minutes,
 		requires_biomed_check: true,
 		created_at: createdAt,
@@ -266,6 +355,7 @@ for (const [key, et] of Object.entries(EQUIPMENT_TYPES)) {
 		class: "equipment",
 		name: et.name,
 		checkpoint_template_id: equipmentTemplates[key as EquipmentTypeKey].templateId,
+		protocol_id: equipmentProtocolId,
 		standard_minutes: et.minutes,
 		requires_biomed_check: true,
 		created_at: createdAt,
@@ -363,6 +453,15 @@ const settingsRows: Array<[string, unknown]> = [
 	["auth.lockout_minutes", { value: 15, isExample: true, source: "ADR 0015" }],
 	["auth.password_min_length", { value: 10, isExample: true, source: "ADR 0015" }],
 	["kpi.hotspot_min_readings", { value: 20, isExample: true }],
+	[
+		SCHEDULING_SETTING_KEYS.physicalStates,
+		{ value: ["Bueno", "Regular", "Malo"], isExample: true, source: "ADR 0018" },
+	],
+	[
+		SCHEDULING_SETTING_KEYS.functionalStates,
+		{ value: ["Funciona", "No funciona", "En mantenimiento"], isExample: true, source: "ADR 0018" },
+	],
+	[SCHEDULING_SETTING_KEYS.maxBatchWriteShare, { value: 0.5, source: "ADR 0019" }],
 ];
 for (const [key, value] of settingsRows)
 	insert("settings", {
@@ -382,7 +481,50 @@ for (const [kpi, target] of EXAMPLE_KPI_TARGETS)
 		is_example: true,
 	});
 
+// ---------- frecuencias (EJEMPLO, ADR 0009) ----------
+/** Regla general de 30 días por tipo y, donde el servicio difiere, una regla por servicio. */
+const GENERAL_FREQUENCY_DAYS = 30;
+for (const typeId of Object.values(assetTypeIds))
+	insert("frequency_rules", {
+		id: id(),
+		asset_type_id: typeId,
+		unit_id: "",
+		every_days: GENERAL_FREQUENCY_DAYS,
+		version: 1,
+		effective_from: createdAt,
+		is_example: true,
+		created_at: createdAt,
+		updated_at: createdAt,
+	});
+for (const u of UNITS) {
+	if (u.frequencyDays === GENERAL_FREQUENCY_DAYS) continue;
+	const typeKeys = [`room:${u.roomType}`, ...Object.keys(u.equipment).map((k) => `eq:${k}`)];
+	for (const typeKey of typeKeys)
+		insert("frequency_rules", {
+			id: id(),
+			asset_type_id: assetTypeIds[typeKey],
+			unit_id: unitIds[u.key],
+			every_days: u.frequencyDays,
+			version: 1,
+			effective_from: createdAt,
+			is_example: true,
+			created_at: createdAt,
+			updated_at: createdAt,
+		});
+}
+
 // ---------- activos ----------
+/** Tipo y camas de cada habitación (§4.1). */
+const ROOM_KIND: Record<string, { kind: string; beds: number | null }> = {
+	individual: { kind: "individual", beds: 1 },
+	shared: { kind: "shared", beds: 2 },
+	isolation: { kind: "isolation", beds: 1 },
+	icu: { kind: "icu", beds: 1 },
+	or: { kind: "operating_room", beds: null },
+	er_bay: { kind: "emergency_bay", beds: 1 },
+};
+/** Equipos que viven dentro de una habitación (ADR 0018); el resto no tiene habitación fija. */
+const IN_ROOM_EQUIPMENT = new Set<EquipmentTypeKey>(["electric_bed", "incubator"]);
 interface AssetRef {
 	id: string;
 	code: string;
@@ -396,6 +538,8 @@ const assetsList: AssetRef[] = [];
 let roomSeq = 0;
 let eqSeq = 0;
 for (const u of UNITS) {
+	const unitRoomIds: string[] = [];
+	let nextRoom = 0;
 	for (let i = 1; i <= u.rooms; i++) {
 		roomSeq++;
 		const code = `HAB-${u.floor}${String(i).padStart(2, "0")}-${u.key.toUpperCase()}`;
@@ -410,9 +554,12 @@ for (const u of UNITS) {
 			qr_token: id(),
 			status: "active",
 			isolation_flag: u.roomType === "isolation" && chance(0.3),
+			room_kind: ROOM_KIND[u.roomType]?.kind,
+			bed_count: ROOM_KIND[u.roomType]?.beds,
 			created_at: createdAt,
 			updated_at: createdAt,
 		});
+		unitRoomIds.push(assetId);
 		assetsList.push({
 			id: assetId,
 			code,
@@ -444,6 +591,11 @@ for (const u of UNITS) {
 				criticality: u.risk === "critical" ? "alta" : "media",
 				biomed_owner_id: biomedId,
 				status: "active",
+				// Monitores de UCI y camas o incubadoras quedan ubicados en una habitación (ADR 0018).
+				room_id:
+					IN_ROOM_EQUIPMENT.has(eqKey) || (eqKey === "monitor" && u.roomType === "icu")
+						? unitRoomIds[nextRoom++ % unitRoomIds.length]
+						: null,
 				created_at: createdAt,
 				updated_at: createdAt,
 			});

@@ -123,7 +123,7 @@ export const dashboardRoutes = new Hono<AppEnv>()
 				FROM work_orders w JOIN assets a ON a.id = w.asset_id
 				JOIN units u ON u.id = a.unit_id JOIN floors f ON f.id = u.floor_id
 				WHERE (?1 IS NULL OR f.site_id = ?1) AND (?2 IS NULL OR u.id = ?2)
-					AND w.status NOT IN ('closed', 'cancelled') AND w.window_end < ?3`,
+					AND w.status NOT IN ('closed', 'cancelled') AND w.staged = 0 AND w.window_end < ?3`,
 				)
 				.bind(siteId, unitId, nowIso),
 			db.prepare(`SELECT id, name FROM sites ORDER BY name`),
