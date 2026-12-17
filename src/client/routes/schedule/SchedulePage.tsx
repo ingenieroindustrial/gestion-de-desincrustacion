@@ -2,6 +2,7 @@ import {
 	CalendarPlusIcon,
 	CaretDownIcon,
 	CaretUpIcon,
+	ExportIcon,
 	FloppyDiskIcon,
 	FunnelIcon,
 	PlusIcon,
@@ -88,6 +89,20 @@ export function SchedulePage({
 						<>
 							<Link to="/programacion/calendario" className={buttonClasses("quiet")}>
 								Calendario
+							</Link>
+							<Link
+								to="/programacion/exportar"
+								search={{
+									siteId: filters.siteId,
+									unitId: filters.unitId,
+									crewId: filters.crewId,
+									from: filters.from,
+									to: filters.to,
+								}}
+								className={buttonClasses("quiet")}
+							>
+								<ExportIcon aria-hidden="true" size={18} />
+								Exportar
 							</Link>
 							{canWrite && (
 								<>

@@ -18,3 +18,4 @@ export * from "./scheduling/recurrence.ts";
 export * from "./scheduling/plan.ts";
 export * from "./scheduling/schedule-import.ts";
 export * from "./scheduling/calendar.ts";
+export * from "./export/schedule.ts";
