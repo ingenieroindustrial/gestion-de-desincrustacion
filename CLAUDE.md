@@ -5,8 +5,9 @@ Nombre del producto: **Gestión de Desincrustación**. No uses "Traza", el nombr
 
 ## Producto
 Aplicación para la clínica **Medical** que programa, ejecuta y verifica la **desincrustación** (limpieza profunda) de habitaciones y equipos biomédicos:
-programación manual y masiva → ejecución en campo (móvil, sin conexión) → luminometría ATP con bandas configurables → reproceso o escalamiento →
-verificación biomédica (equipos **y habitaciones**, ADR 0005) → entrega con firma electrónica y acta PDF verificable por QR → tablero de indicadores.
+programación manual y masiva → registro en campo por el responsable de **Biomédica** (móvil, sin conexión, ADR 0022): ejecución, estado de los equipos y fotos opcionales →
+luminometría ATP con bandas configurables → relimpieza de los puntos no conformes o escalamiento a Coordinación → entrega con firma del receptor y acta PDF verificable por QR → tablero de indicadores.
+El operario no usa la app. No hay revisiones de Calidad ni de Epidemiología por ahora.
 
 ## Cómo trabajar
 - Habla siempre en **español**. La interfaz va en español de Colombia; el código (identificadores, tablas, endpoints) en inglés.
@@ -96,8 +97,8 @@ PENDIENTE_ENTREGA `pending_handover` · CERRADA `closed` · NO_EJECUTADA `not_ex
 
 ## Decisiones vigentes (resumen)
 0001 nombre y paleta azul · 0002 usuario y contraseña generados, gestionados por el Administrador, sin Zero Trust ni MFA por ahora · 0003 bandas de ejemplo, sin luminómetro definido ·
-0004 mide el operario, segregación apagada · 0005 biomédico también en habitaciones · 0006 receptor mixto · 0007 sin dominio, plan Workers Free en workers.dev ·
+0004 (reemplazado por 0022) · 0005 biomédico también en habitaciones · 0006 receptor mixto · 0007 sin dominio, plan Workers Free en workers.dev ·
 0008 dos sedes (Kennedy y Santa Ana), 1.500 OD/mes · 0009 frecuencias de ejemplo · 0010 plantilla estándar de programación · 0011 máximo 2 reprocesos ·
 0012 retención indefinida · 0013 commit inicial y Playwright MCP · 0014 plan gratuito de Workers (CPU 10 ms, sin correo, PDF limitados, respaldo por GitHub Actions) ·
 0015 ingreso propio con WebCrypto en lugar de Better Auth · 0016 el Administrador asigna y ve la contraseña al guardarla · 0017 profundidad sutil, campo plano ·
-0018 los equipos de una habitación van en la OD de la habitación · 0019 plan masivo confirmado por tramos (`staged`) · 0020 deshacer lote cancela sin borrar · 0021 cancelar una OD asignada y reasignar.
+0018 los equipos de una habitación van en la OD de la habitación · 0019 plan masivo confirmado por tramos (`staged`) · 0020 deshacer lote cancela sin borrar · 0021 cancelar una OD asignada y reasignar · 0022 Biomédica registra todo en campo; Coordinación resuelve el escalamiento.
