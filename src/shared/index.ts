@@ -15,3 +15,4 @@ export * from "./schemas/work-orders.ts";
 export * from "./scheduling/holidays.ts";
 export * from "./scheduling/recurrence.ts";
 export * from "./scheduling/plan.ts";
+export * from "./scheduling/schedule-import.ts";
