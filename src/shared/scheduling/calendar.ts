@@ -167,3 +167,58 @@ export function timelineHours(
 	}
 	return [Math.max(0, from), Math.min(24, to)];
 }
+
+export interface CrewDayOrder {
+	id: string;
+	/** Ventana permitida, en minutos desde la medianoche. */
+	start: number;
+	end: number;
+	/** Tiempo estándar del tipo de activo. */
+	minutes: number;
+	priority: number;
+	code: string;
+}
+
+export interface CrewDaySlot {
+	start: number;
+	end: number;
+	/** La ejecución estimada termina después de la ventana permitida. */
+	late: boolean;
+}
+
+/**
+ * Estima la jornada de una cuadrilla: atiende las órdenes una tras otra, por inicio de
+ * ventana, prioridad y código, sin empezar antes de la ventana de cada una. Es una
+ * estimación para ver la carga, no una regla: el operario ejecuta en el orden que decida.
+ */
+export function sequenceCrewDay(orders: CrewDayOrder[]): Map<string, CrewDaySlot> {
+	const sorted = [...orders].sort(
+		(a, b) => a.start - b.start || a.priority - b.priority || a.code.localeCompare(b.code),
+	);
+	const out = new Map<string, CrewDaySlot>();
+	let cursor = 0;
+	for (const o of sorted) {
+		const start = Math.max(o.start, cursor);
+		const end = start + Math.max(o.minutes, 1);
+		out.set(o.id, { start, end, late: end > o.end });
+		cursor = end;
+	}
+	return out;
+}
+
+/**
+ * Cambia el inicio de la ventana («no empezar antes de»). El fin se conserva y solo se
+ * corre si no alcanzaría el tiempo estándar. `null` si no cabe en el día.
+ */
+export function moveWindowStart(
+	start: string,
+	end: string,
+	deltaMinutes: number,
+	minutes: number,
+	step = 15,
+): { start: string; end: string } | null {
+	const s = minutesOfDay(start) + snapMinutes(deltaMinutes, step);
+	const e = Math.max(minutesOfDay(end), s + minutes);
+	if (s < 0 || e > 24 * 60 - 1) return null;
+	return { start: hhmmOf(s), end: hhmmOf(e) };
+}

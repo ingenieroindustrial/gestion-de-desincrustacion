@@ -1229,7 +1229,8 @@ export const scheduleLoadRoutes = new Hono<AppEnv>()
 				.bind(...orderParams),
 			db
 				.prepare(
-					`SELECT id, name, capacity_minutes AS capacityMinutes, work_days AS workDays
+					`SELECT id, name, capacity_minutes AS capacityMinutes, work_days AS workDays,
+					shift_start AS shiftStart, shift_end AS shiftEnd
 				FROM crews WHERE site_id = ? AND active = 1 ORDER BY name`,
 				)
 				.bind(siteId),

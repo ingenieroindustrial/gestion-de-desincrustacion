@@ -7,6 +7,8 @@ import {
 	layoutLanes,
 	minutesOfDay,
 	monthGrid,
+	moveWindowStart,
+	sequenceCrewDay,
 	shiftWindow,
 	snapMinutes,
 	stepAnchor,
@@ -135,5 +137,27 @@ describe("carriles y línea de tiempo", () => {
 			]),
 		).toEqual([5, 22]);
 		expect(timelineHours([{ start: 0, end: 1439 }])).toEqual([0, 24]);
+	});
+});
+
+describe("jornada estimada de la cuadrilla", () => {
+	it("encadena las órdenes sin empezar antes de su ventana y marca las tardías", () => {
+		const slots = sequenceCrewDay([
+			{ id: "b", start: 420, end: 1140, minutes: 60, priority: 2, code: "DES-2" },
+			{ id: "a", start: 420, end: 1140, minutes: 30, priority: 1, code: "DES-3" },
+			{ id: "c", start: 600, end: 640, minutes: 60, priority: 2, code: "DES-1" },
+			{ id: "d", start: 420, end: 500, minutes: 0, priority: 3, code: "DES-4" },
+		]);
+		expect(slots.get("a")).toEqual({ start: 420, end: 450, late: false });
+		expect(slots.get("b")).toEqual({ start: 450, end: 510, late: false });
+		expect(slots.get("d")).toEqual({ start: 510, end: 511, late: true });
+		expect(slots.get("c")).toEqual({ start: 600, end: 660, late: true });
+	});
+
+	it("corre el inicio de la ventana y solo alarga el fin si hace falta", () => {
+		expect(moveWindowStart("07:00", "19:00", 125, 30)).toEqual({ start: "09:00", end: "19:00" });
+		expect(moveWindowStart("07:00", "08:00", 60, 45)).toEqual({ start: "08:00", end: "08:45" });
+		expect(moveWindowStart("07:00", "19:00", -480, 30)).toBeNull();
+		expect(moveWindowStart("22:00", "23:00", 90, 60)).toBeNull();
 	});
 });
