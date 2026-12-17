@@ -32,7 +32,9 @@ export default defineConfig(({ mode, isPreview }) => {
 			observability: { enabled: true },
 			// Un solo cron (el plan gratuito admite 5 por cuenta): recalcula agregados y crea
 			// notificaciones; el resumen diario sale en el primer ciclo después de su hora (ADR 0024).
-			triggers: [triggers.scheduled({ schedule: "*/15 * * * *" })],
+			// Las previews no admiten `triggers` (son versiones del Worker de staging, que ya tiene el
+			// cron); allí el tablero procesa las marcas pendientes al abrirse.
+			...(isPreview ? {} : { triggers: [triggers.scheduled({ schedule: "*/15 * * * *" })] }),
 			env: {
 				DB: bindings.d1({ name: `gestion-desincrustacion-${resourceSuffix}` }),
 				FILES: bindings.r2({ name: `gestion-desincrustacion-${resourceSuffix}` }),
