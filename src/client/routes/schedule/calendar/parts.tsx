@@ -211,7 +211,7 @@ export function OrderChip({
 			<button
 				type="button"
 				onClick={() => onOpen(order)}
-				title={bar ? `${order.code} · ${order.assetName}` : undefined}
+				title={bar || compact ? `${order.code} · ${order.assetName}` : undefined}
 				/* En la barra se arrastra con el puntero; con teclado, Enter abre «Mover a…». */
 				onPointerDown={
 					bar && movable
@@ -229,7 +229,10 @@ export function OrderChip({
 							{bogotaHhmm(order.windowStart)}
 						</span>
 					)}
-					<span className="truncate font-semibold">{order.assetName}</span>
+					{/* En el mes la celda es angosta: el código del activo se distingue, el nombre no. */}
+					<span className="truncate font-semibold">
+						{compact ? order.assetCode : order.assetName}
+					</span>
 				</span>
 				{!compact && (
 					<span className="truncate text-xs text-graphite">

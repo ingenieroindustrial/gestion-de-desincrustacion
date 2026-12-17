@@ -106,13 +106,22 @@ export function SchedulePage({
 							</Link>
 							{canWrite && (
 								<>
-									<Link to="/programacion/lotes" className={buttonClasses("quiet")}>
+									<Link
+										to="/programacion/lotes"
+										className={cx("max-md:hidden", buttonClasses("quiet"))}
+									>
 										Lotes
 									</Link>
-									<Link to="/programacion/importar" className={buttonClasses("quiet")}>
+									<Link
+										to="/programacion/importar"
+										className={cx("max-md:hidden", buttonClasses("quiet"))}
+									>
 										Importar
 									</Link>
-									<Link to="/programacion/planes/nuevo" className={buttonClasses("secondary")}>
+									<Link
+										to="/programacion/planes/nuevo"
+										className={cx("max-md:hidden", buttonClasses("secondary"))}
+									>
 										<CalendarPlusIcon aria-hidden="true" size={18} />
 										Plan masivo
 									</Link>
@@ -201,7 +210,7 @@ export function SchedulePage({
 
 const STATUS_PRESETS: { value: string; label: string; statuses: WorkOrderStatus[] | undefined }[] =
 	[
-		{ value: "pending", label: "Pendientes (programada o asignada)", statuses: PENDING },
+		{ value: "pending", label: "Pendientes", statuses: PENDING },
 		{ value: "all", label: "Todos los estados", statuses: undefined },
 		...WORK_ORDER_STATUSES.map((s) => ({
 			value: s,

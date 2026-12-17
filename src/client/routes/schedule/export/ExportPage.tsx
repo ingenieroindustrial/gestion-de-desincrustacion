@@ -418,7 +418,7 @@ export function ExportPage({ search }: { search: ExportSearch }) {
 						<div
 							tabIndex={0}
 							role="region"
-							aria-label="Vista previa de la impresión"
+							aria-label="Hojas de la vista previa"
 							className="-mx-4 max-h-[70vh] overflow-auto bg-paper-sunk px-4 py-6 focus-visible:outline-2 focus-visible:outline-ink md:-mx-8 md:px-8"
 						>
 							<div className="schedule-preview flex flex-col gap-6">

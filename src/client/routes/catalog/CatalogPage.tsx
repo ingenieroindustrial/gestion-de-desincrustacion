@@ -1,3 +1,4 @@
+import { ScreenSuspense } from "../../app/lazy.tsx";
 import { Link, Outlet } from "@tanstack/react-router";
 import { rolesOf, useSession } from "../../auth/session.ts";
 import { PageHeader } from "../common/PageHeader.tsx";
@@ -39,7 +40,9 @@ export function CatalogPage() {
 				</ul>
 			</nav>
 			<div className="px-4 py-6 md:px-8">
-				<Outlet />
+				<ScreenSuspense>
+					<Outlet />
+				</ScreenSuspense>
 			</div>
 		</>
 	);
