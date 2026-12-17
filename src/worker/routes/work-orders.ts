@@ -17,6 +17,7 @@ import {
 	workOrderQuerySchema,
 	workOrderUpdateSchema,
 } from "../../shared/schemas/work-orders.ts";
+import { acceptNonconformitySchema } from "../../shared/field/schemas.ts";
 import type { WorkOrderStatus } from "../../shared/work-order/states.ts";
 import { transition, type WorkOrderEvent } from "../../shared/work-order/state-machine.ts";
 import { audit } from "../audit.ts";
@@ -115,7 +116,7 @@ async function checkAssignment(
 
 function applyTransition(status: WorkOrderStatus, event: WorkOrderEvent, reworkCount: number) {
 	return transition(status, event, {
-		requiresBiomedCheck: true,
+		hasUnfitEquipment: false,
 		reworkCount,
 		maxReworkAttempts: DEFAULT_MAX_REWORK,
 		extraAttemptsAuthorized: 0,
@@ -659,6 +660,80 @@ export const workOrderRoutes = new Hono<AppEnv>()
 			diff: { scheduledDate: { from: order.scheduledDate, to: body.scheduledDate } },
 		});
 		return c.json({ id: order.id, status: "scheduled" });
+	})
+	// Escalamiento: lo resuelve Coordinación (ADR 0022).
+	.post("/:id/escalation/authorize", async (c) => {
+		const user = c.get("user");
+		if (!hasRole(user, WRITE)) forbidden();
+		const db = c.env.DB;
+		const order = await loadOrder(db, c.req.param("id"));
+		await ensureScope(db, user, WRITE, order.siteId);
+		const r = applyTransition(order.status, { type: "authorize_extra_attempt" }, order.reworkCount);
+		if (!r.ok) throw new ApiError(409, r.code, "No se puede autorizar el intento", r.message);
+		await db
+			.prepare(
+				`UPDATE work_orders SET status = ?, extra_attempts = extra_attempts + 1, updated_at = ${NOW}
+				WHERE id = ? AND status = 'escalated'`,
+			)
+			.bind(r.to, order.id)
+			.run();
+		await audit(c, {
+			action: "work_order.authorize_extra_attempt",
+			entity: "work_order",
+			entityId: order.id,
+			diff: { from: order.status, to: r.to },
+		});
+		return c.json({ id: order.id, status: r.to });
+	})
+	.post("/:id/escalation/accept", async (c) => {
+		const user = c.get("user");
+		if (!hasRole(user, WRITE)) forbidden();
+		const db = c.env.DB;
+		const order = await loadOrder(db, c.req.param("id"));
+		await ensureScope(db, user, WRITE, order.siteId);
+		const { justification } = await readJson(c, acceptNonconformitySchema);
+		// Si algún equipo quedó no apto, la OD sigue a NO_APTO en vez de a la entrega.
+		const unfit = await db
+			.prepare(
+				`SELECT ec.unfit FROM equipment_checks ec WHERE ec.work_order_id = ?
+				AND ec.captured_at = (SELECT MAX(x.captured_at) FROM equipment_checks x
+					WHERE x.work_order_id = ec.work_order_id AND x.asset_id = ec.asset_id)
+				AND ec.unfit = 1 LIMIT 1`,
+			)
+			.bind(order.id)
+			.first();
+		const r = transition(
+			order.status,
+			{ type: "accept_nonconformity", justification },
+			{
+				hasUnfitEquipment: unfit !== null,
+				reworkCount: order.reworkCount,
+				maxReworkAttempts: DEFAULT_MAX_REWORK,
+				extraAttemptsAuthorized: 0,
+			},
+		);
+		if (!r.ok) throw new ApiError(409, r.code, "No se puede aceptar la no conformidad", r.message);
+		const now = new Date().toISOString();
+		await db.batch([
+			db
+				.prepare(
+					`UPDATE work_orders SET status = ?, updated_at = ${NOW} WHERE id = ? AND status = 'escalated'`,
+				)
+				.bind(r.to, order.id),
+			db
+				.prepare(
+					`INSERT INTO nonconformity_acceptances (id, work_order_id, accepted_by, justification, accepted_at, created_by)
+					VALUES (?, ?, ?, ?, ?, ?)`,
+				)
+				.bind(uuidv7(), order.id, user.id, justification, now, user.id),
+		]);
+		await audit(c, {
+			action: "work_order.accept_nonconformity",
+			entity: "work_order",
+			entityId: order.id,
+			diff: { from: order.status, to: r.to, justification },
+		});
+		return c.json({ id: order.id, status: r.to });
 	})
 	.post("/bulk", async (c) => {
 		const user = c.get("user");

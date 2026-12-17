@@ -9,14 +9,17 @@ import {
 	GearSixIcon,
 	HandshakeIcon,
 	ListChecksIcon,
+	ListMagnifyingGlassIcon,
 	PaperPlaneTiltIcon,
 	SignOutIcon,
 	StethoscopeIcon,
 	UserCircleIcon,
 	UsersThreeIcon,
 } from "@phosphor-icons/react";
+import { useQueryClient } from "@tanstack/react-query";
 import { Link, Outlet, useNavigate } from "@tanstack/react-router";
-import type { ComponentType } from "react";
+import { type ComponentType, useEffect } from "react";
+import { startOutboxSync } from "../offline/outbox.ts";
 import { type NavIcon, navFor, ROLE_LABELS, shellFor } from "../../shared/auth/roles.ts";
 import { logout, rolesOf, useSession } from "../auth/session.ts";
 import { AppBar } from "../ui/AppBar.tsx";
@@ -37,6 +40,7 @@ const ICONS: Record<
 	shift: ListChecksIcon,
 	biomed: StethoscopeIcon,
 	handover: HandshakeIcon,
+	followUp: ListMagnifyingGlassIcon,
 	profile: UserCircleIcon,
 };
 
@@ -149,6 +153,9 @@ function BottomNav({ items, className }: { items: ReturnType<typeof navFor>; cla
 function FieldShell() {
 	const session = useSession();
 	const nav = navFor(rolesOf(session));
+	const client = useQueryClient();
+	// La cola sin conexión se envía al volver la señal (§4.3).
+	useEffect(() => startOutboxSync(client), [client]);
 	return (
 		<div className="flex min-h-dvh flex-col">
 			<AppBar context={session.fullName} />

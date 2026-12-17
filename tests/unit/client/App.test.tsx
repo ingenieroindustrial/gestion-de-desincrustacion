@@ -37,7 +37,7 @@ const operator = {
 	username: "carlos.rojas",
 	fullName: "Carlos Rojas",
 	mustChangePassword: false,
-	roles: [{ role: "operator", siteId: null, unitId: null }],
+	roles: [{ role: "biomedical", siteId: null, unitId: null }],
 };
 
 beforeEach(() => queryClient.clear());
@@ -51,7 +51,7 @@ describe("rutas y sesión", () => {
 		expect(r.state.location.pathname).toBe("/ingresar");
 	});
 
-	it("lleva al operario a Mi turno con navegación inferior", async () => {
+	it("lleva a Biomédica a Mi turno con navegación inferior", async () => {
 		mockSession(operator);
 		const r = renderAt("/");
 		expect(await screen.findByRole("heading", { level: 1, name: "Mi turno" })).toBeInTheDocument();

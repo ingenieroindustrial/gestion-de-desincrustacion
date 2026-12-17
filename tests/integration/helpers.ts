@@ -8,8 +8,13 @@ export const BASE = "https://gestion.example";
 export class Client {
 	cookie: string | undefined;
 
-	async request(method: string, path: string, body?: unknown) {
-		const headers: Record<string, string> = {};
+	async request(
+		method: string,
+		path: string,
+		body?: unknown,
+		options: { headers?: Record<string, string>; raw?: BodyInit } = {},
+	) {
+		const headers: Record<string, string> = { ...options.headers };
 		if (body !== undefined) headers["content-type"] = "application/json";
 		// Los navegadores envían Origin en toda escritura; la protección CSRF lo exige.
 		if (method !== "GET") headers.origin = BASE;
@@ -17,7 +22,11 @@ export class Client {
 		const response = await exports.default.fetch(`${BASE}${path}`, {
 			method,
 			headers,
-			...(body !== undefined ? { body: JSON.stringify(body) } : {}),
+			...(body !== undefined
+				? { body: JSON.stringify(body) }
+				: options.raw !== undefined
+					? { body: options.raw }
+					: {}),
 		});
 		const setCookie = response.headers.get("set-cookie");
 		if (setCookie) {

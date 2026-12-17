@@ -12,7 +12,7 @@ import {
 } from "../../../src/shared/work-order/states.ts";
 
 const ctx: TransitionContext = {
-	requiresBiomedCheck: true,
+	hasUnfitEquipment: false,
 	reworkCount: 0,
 	maxReworkAttempts: 2,
 	extraAttemptsAuthorized: 0,
@@ -24,18 +24,19 @@ const ok = (from: WorkOrderStatus, event: WorkOrderEvent, c: Partial<TransitionC
 	return r.to;
 };
 
-describe("máquina de estados de la OD: transiciones válidas (§3)", () => {
+describe("máquina de estados de la OD: transiciones válidas (§3 + ADR 0022)", () => {
 	const cases: Array<
 		[WorkOrderStatus, WorkOrderEvent, Partial<TransitionContext>, WorkOrderStatus]
 	> = [
 		["scheduled", { type: "assign" }, {}, "assigned"],
 		["scheduled", { type: "cancel", reason: "Servicio cerrado" }, {}, "cancelled"],
-		["assigned", { type: "start", scannedAssetMatches: true }, {}, "in_progress"],
+		["assigned", { type: "register_execution", scannedAssetMatches: true }, {}, "pending_atp"],
+		["scheduled", { type: "register_execution", scannedAssetMatches: true }, {}, "pending_atp"],
+		["scheduled", { type: "report_issue", reasonCode: "room_occupied" }, {}, "not_executed"],
 		["assigned", { type: "reassign" }, {}, "assigned"],
 		["assigned", { type: "cancel", reason: "Lote deshecho" }, {}, "cancelled"],
 		["assigned", { type: "report_issue", reasonCode: "room_occupied" }, {}, "not_executed"],
 		["not_executed", { type: "reschedule" }, {}, "scheduled"],
-		["in_progress", { type: "finish_cleaning" }, {}, "pending_atp"],
 		["pending_atp", { type: "record_atp_result", allConforming: false }, {}, "rework"],
 		["rework", { type: "finish_rework" }, {}, "pending_atp"],
 		[
@@ -54,19 +55,23 @@ describe("máquina de estados de la OD: transiciones válidas (§3)", () => {
 		[
 			"pending_atp",
 			{ type: "record_atp_result", allConforming: true },
-			{ requiresBiomedCheck: true },
-			"pending_biomed",
+			{ hasUnfitEquipment: true },
+			"unfit",
 		],
 		[
 			"pending_atp",
 			{ type: "record_atp_result", allConforming: true },
-			{ requiresBiomedCheck: false },
+			{ hasUnfitEquipment: false },
 			"pending_handover",
 		],
-		["pending_biomed", { type: "biomed_result", result: "fit" }, {}, "pending_handover"],
-		["pending_biomed", { type: "biomed_result", result: "fit_with_notes" }, {}, "pending_handover"],
-		["pending_biomed", { type: "biomed_result", result: "unfit" }, {}, "unfit"],
-		["unfit", { type: "reverify_after_maintenance" }, {}, "pending_biomed"],
+		[
+			"escalated",
+			{ type: "accept_nonconformity", justification: "Necesidad clínica de la cama" },
+			{ hasUnfitEquipment: true },
+			"unfit",
+		],
+		["unfit", { type: "reverify_equipment", allFit: true }, {}, "pending_handover"],
+		["unfit", { type: "reverify_equipment", allFit: false }, {}, "unfit"],
 		["pending_handover", { type: "sign_handover" }, {}, "closed"],
 		[
 			"pending_handover",
@@ -125,9 +130,9 @@ describe("máquina de estados de la OD: rechazos", () => {
 		}
 	});
 
-	it("no permite iniciar si el QR no corresponde al activo", () => {
+	it("no permite registrar la ejecución si el QR no corresponde al activo", () => {
 		expect(
-			transition("assigned", { type: "start", scannedAssetMatches: false }, ctx),
+			transition("assigned", { type: "register_execution", scannedAssetMatches: false }, ctx),
 		).toMatchObject({ ok: false, code: "asset_mismatch" });
 	});
 
@@ -146,16 +151,14 @@ describe("máquina de estados de la OD: rechazos", () => {
 			{ type: "assign" },
 			{ type: "reassign" },
 			{ type: "cancel", reason: "x" },
-			{ type: "start", scannedAssetMatches: true },
+			{ type: "register_execution", scannedAssetMatches: true },
 			{ type: "report_issue", reasonCode: "x" },
 			{ type: "reschedule" },
-			{ type: "finish_cleaning" },
 			{ type: "record_atp_result", allConforming: true },
 			{ type: "finish_rework" },
 			{ type: "authorize_extra_attempt" },
 			{ type: "accept_nonconformity", justification: "x" },
-			{ type: "biomed_result", result: "fit" },
-			{ type: "reverify_after_maintenance" },
+			{ type: "reverify_equipment", allFit: true },
 			{ type: "sign_handover" },
 			{ type: "reject_handover", reason: "x" },
 		];

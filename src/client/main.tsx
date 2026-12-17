@@ -12,3 +12,10 @@ createRoot(root).render(
 		<RouterProvider router={router} />
 	</StrictMode>,
 );
+
+// La app abre sin señal en campo (§4.3). En desarrollo no se registra para no guardar copias viejas.
+if (import.meta.env.PROD && "serviceWorker" in navigator) {
+	window.addEventListener("load", () => {
+		void navigator.serviceWorker.register("/sw.js").catch(() => undefined);
+	});
+}

@@ -4,28 +4,27 @@ import { TERMINAL_STATUSES } from "./states.ts";
 /**
  * Eventos que disparan transiciones. Cada uno corresponde a un endpoint
  * explícito de la API (§8); nunca hay un `PATCH status` genérico.
+ * Flujo de campo a cargo de Biomédica (ADR 0022).
  */
 export type WorkOrderEvent =
 	| { type: "assign" }
 	| { type: "reassign" }
 	| { type: "cancel"; reason: string }
-	| { type: "start"; scannedAssetMatches: boolean }
+	| { type: "register_execution"; scannedAssetMatches: boolean }
 	| { type: "report_issue"; reasonCode: string }
 	| { type: "reschedule" }
-	| { type: "finish_cleaning" }
 	| { type: "record_atp_result"; allConforming: boolean }
 	| { type: "finish_rework" }
 	| { type: "authorize_extra_attempt" }
 	| { type: "accept_nonconformity"; justification: string }
-	| { type: "biomed_result"; result: "fit" | "fit_with_notes" | "unfit" }
-	| { type: "reverify_after_maintenance" }
+	| { type: "reverify_equipment"; allFit: boolean }
 	| { type: "sign_handover" }
 	| { type: "reject_handover"; reason: string };
 
 /** Datos de la OD y de la configuración que condicionan las transiciones. */
 export interface TransitionContext {
-	/** Si el tipo de activo exige verificación biomédica (ADR 0005: por defecto sí). */
-	requiresBiomedCheck: boolean;
+	/** Algún equipo de la OD quedó en un estado funcional que bloquea la entrega (ADR 0022). */
+	hasUnfitEquipment: boolean;
 	/** Número de reprocesos ya realizados en esta OD. */
 	reworkCount: number;
 	/** Máximo de reprocesos antes de escalar (configurable; ADR 0011: 2). */
@@ -53,9 +52,12 @@ const to = (status: WorkOrderStatus): TransitionResult => ({ ok: true, to: statu
 
 const isBlank = (text: string) => text.trim().length === 0;
 
-/** Estado al que va la OD cuando la luminometría queda conforme. */
+/** Estados desde los que Biomédica registra la ejecución o una novedad (ADR 0022). */
+const NOT_STARTED = new Set<WorkOrderStatus>(["scheduled", "assigned"]);
+
+/** Estado al que va la OD cuando la luminometría queda conforme o se acepta la no conformidad. */
 const afterConforming = (ctx: TransitionContext): WorkOrderStatus =>
-	ctx.requiresBiomedCheck ? "pending_biomed" : "pending_handover";
+	ctx.hasUnfitEquipment ? "unfit" : "pending_handover";
 
 /** Límite total de reprocesos, sumando los intentos extra autorizados. */
 const reworkLimit = (ctx: TransitionContext) => ctx.maxReworkAttempts + ctx.extraAttemptsAuthorized;
@@ -86,31 +88,28 @@ export function transition(
 
 		case "cancel":
 			// Desde PROGRAMADA (§3) y desde ASIGNADA (ADR 0021), siempre con motivo.
-			if (from !== "scheduled" && from !== "assigned") return invalid(from, event);
+			if (!NOT_STARTED.has(from)) return invalid(from, event);
 			return isBlank(event.reason)
 				? fail("reason_required", "Indique el motivo de la cancelación.")
 				: to("cancelled");
 
-		case "start":
-			if (from !== "assigned") return invalid(from, event);
+		case "register_execution":
+			if (!NOT_STARTED.has(from)) return invalid(from, event);
 			return event.scannedAssetMatches
-				? to("in_progress")
+				? to("pending_atp")
 				: fail(
 						"asset_mismatch",
-						"El código QR no corresponde al activo de esta orden. Verifique el activo antes de iniciar.",
+						"El código QR no corresponde al activo de esta orden. Verifique el activo antes de registrar.",
 					);
 
 		case "report_issue":
-			if (from !== "assigned") return invalid(from, event);
+			if (!NOT_STARTED.has(from)) return invalid(from, event);
 			return isBlank(event.reasonCode)
 				? fail("reason_required", "Seleccione el motivo de la novedad.")
 				: to("not_executed");
 
 		case "reschedule":
 			return from === "not_executed" ? to("scheduled") : invalid(from, event);
-
-		case "finish_cleaning":
-			return from === "in_progress" ? to("pending_atp") : invalid(from, event);
 
 		case "record_atp_result": {
 			if (from !== "pending_atp") return invalid(from, event);
@@ -127,17 +126,15 @@ export function transition(
 			return from === "escalated" ? to("rework") : invalid(from, event);
 
 		case "accept_nonconformity":
+			// Coordinación acepta la no conformidad (ADR 0022).
 			if (from !== "escalated") return invalid(from, event);
 			return isBlank(event.justification)
 				? fail("reason_required", "La aceptación de una no conformidad exige una justificación.")
-				: to("pending_handover");
+				: to(afterConforming(ctx));
 
-		case "biomed_result":
-			if (from !== "pending_biomed") return invalid(from, event);
-			return event.result === "unfit" ? to("unfit") : to("pending_handover");
-
-		case "reverify_after_maintenance":
-			return from === "unfit" ? to("pending_biomed") : invalid(from, event);
+		case "reverify_equipment":
+			if (from !== "unfit") return invalid(from, event);
+			return to(event.allFit ? "pending_handover" : "unfit");
 
 		case "sign_handover":
 			return from === "pending_handover" ? to("closed") : invalid(from, event);
@@ -157,16 +154,19 @@ function invalid(from: WorkOrderStatus, event: WorkOrderEvent): TransitionResult
 	);
 }
 
-/** Lista de eventos permitidos desde un estado (útil para mostrar acciones). */
+/**
+ * Lista de eventos permitidos desde un estado (útil para mostrar acciones).
+ * EN_EJECUCION y PENDIENTE_VERIFICACION_BIOMEDICA salieron del flujo (ADR 0022).
+ */
 export const ALLOWED_EVENTS: Record<WorkOrderStatus, ReadonlyArray<WorkOrderEvent["type"]>> = {
-	scheduled: ["assign", "cancel"],
-	assigned: ["start", "report_issue", "reassign", "cancel"],
-	in_progress: ["finish_cleaning"],
+	scheduled: ["assign", "register_execution", "report_issue", "cancel"],
+	assigned: ["register_execution", "report_issue", "reassign", "cancel"],
+	in_progress: [],
 	pending_atp: ["record_atp_result"],
 	rework: ["finish_rework"],
 	escalated: ["authorize_extra_attempt", "accept_nonconformity"],
-	pending_biomed: ["biomed_result"],
-	unfit: ["reverify_after_maintenance"],
+	pending_biomed: [],
+	unfit: ["reverify_equipment"],
 	pending_handover: ["sign_handover", "reject_handover"],
 	closed: [],
 	not_executed: ["reschedule"],

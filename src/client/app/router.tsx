@@ -64,6 +64,10 @@ const DashboardPage = lazyNamed(
 	() => import("../routes/dashboard/DashboardPage.tsx"),
 	"DashboardPage",
 );
+const FollowUpPage = lazyNamed(
+	() => import("../routes/follow-up/FollowUpPage.tsx"),
+	"FollowUpPage",
+);
 const DesignPage = lazyNamed(() => import("../routes/design/DesignPage.tsx"), "DesignPage");
 const AssetsSection = lazyNamed(catalogSectionsModule, "AssetsSection");
 const CrewsSection = lazyNamed(catalogSectionsModule, "CrewsSection");
@@ -145,7 +149,7 @@ const dashboardRoute = createRoute({
 	component: DashboardPage,
 });
 
-/** Prototipo de campo (Fase 0): Mi turno y registro de luminometría. */
+/** Campo de Biomédica (ADR 0022): Mi turno, registro de la ejecución y luminometría. */
 const shiftRoute = createRoute({
 	getParentRoute: () => appRoute,
 	path: "/campo",
@@ -154,6 +158,7 @@ const shiftRoute = createRoute({
 const fieldOrderRoute = createRoute({
 	getParentRoute: () => appRoute,
 	path: "/campo/orden/$id",
+	validateSearch: z.object({ qr: z.string().optional().catch(undefined) }),
 	component: OrderPage,
 });
 
@@ -262,6 +267,16 @@ const holidaysRoute = createRoute({
 	path: "/admin/configuracion/festivos",
 	component: () => <HolidaysPage roles={useCatalogRoles()} />,
 });
+const followUpRoute = createRoute({
+	getParentRoute: () => appRoute,
+	path: "/seguimiento",
+	validateSearch: z.object({
+		vista: z.enum(["escaladas", "no-ejecutadas", "entregas"]).optional().catch(undefined),
+	}),
+	component: function FollowUp() {
+		return <FollowUpPage view={followUpRoute.useSearch().vista ?? "escaladas"} />;
+	},
+});
 const ordersRoute = createRoute({
 	getParentRoute: () => appRoute,
 	path: "/ordenes",
@@ -277,7 +292,6 @@ const DESCRIPTIONS: Record<string, string> = {
 	"/informes": "Informe mensual, exportaciones y gráficos de control.",
 	"/admin/configuracion":
 		"Bandas de luminometría, metas, frecuencias y plantillas, versionadas y auditadas.",
-	"/campo/verificaciones": "Bandeja de verificaciones biomédicas con checklist funcional y firma.",
 	"/campo/entregas": "Revisión de la entrega del servicio y firma del receptor.",
 };
 
@@ -294,6 +308,7 @@ const pendingRoutes = [...DESK_NAV, ...FIELD_NAV]
 				"/programacion",
 				"/ordenes",
 				"/solicitudes",
+				"/seguimiento",
 			].includes(item.to),
 	)
 	.map((item) =>
@@ -339,6 +354,7 @@ export const router = createRouter({
 			crewTimelineRoute,
 			scheduleExportRoute,
 			requestsRoute,
+			followUpRoute,
 			...pendingRoutes,
 		]),
 	]),

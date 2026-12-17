@@ -10,8 +10,9 @@ describe("navegación por rol", () => {
 	});
 
 	it("lleva a cada rol a su pantalla de inicio", () => {
-		expect(homePathFor(["operator"])).toBe("/campo");
-		expect(homePathFor(["biomedical"])).toBe("/campo/verificaciones");
+		// ADR 0022: el operario no usa la app; Biomédica registra en campo.
+		expect(homePathFor(["operator"])).toBe("/perfil");
+		expect(homePathFor(["biomedical"])).toBe("/campo");
 		expect(homePathFor(["receiver"])).toBe("/campo/entregas");
 		expect(homePathFor(["coordinator"])).toBe("/tablero");
 		expect(homePathFor(["management"])).toBe("/tablero");
@@ -22,6 +23,8 @@ describe("navegación por rol", () => {
 	it("muestra solo las secciones permitidas", () => {
 		expect(navFor(["management"]).map((i) => i.label)).toEqual(["Tablero", "Informes"]);
 		expect(navFor(["admin"]).map((i) => i.label)).toContain("Usuarios");
-		expect(navFor(["operator"]).map((i) => i.label)).toEqual(["Mi turno", "Perfil"]);
+		expect(navFor(["operator"]).map((i) => i.label)).toEqual(["Perfil"]);
+		expect(navFor(["biomedical"]).map((i) => i.label)).toEqual(["Mi turno", "Perfil"]);
+		expect(navFor(["coordinator"]).map((i) => i.label)).toContain("Seguimiento");
 	});
 });
