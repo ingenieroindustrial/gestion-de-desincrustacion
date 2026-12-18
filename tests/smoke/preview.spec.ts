@@ -57,12 +57,15 @@ test("el manifiesto y el service worker de la PWA están publicados", async ({ r
 
 test("el service worker queda activo para abrir la app sin señal (§4.3)", async ({ page }) => {
 	await page.goto("/ingresar");
-	const state = await page.evaluate(async () => {
-		const ready = await Promise.race([
-			navigator.serviceWorker.ready,
-			new Promise<null>((r) => setTimeout(() => r(null), 15_000)),
-		]);
-		return ready?.active?.state ?? "sin registrar";
-	});
-	expect(state).toBe("activated");
+	// Instalar copia la app en caché; se espera a que termine de activarse.
+	await expect
+		.poll(
+			() =>
+				page.evaluate(async () => {
+					const reg = await navigator.serviceWorker.getRegistration();
+					return reg?.active?.state ?? "sin registrar";
+				}),
+			{ timeout: 20_000 },
+		)
+		.toBe("activated");
 });
