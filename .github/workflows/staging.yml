@@ -35,3 +35,12 @@ jobs:
       - name: Desplegar
         if: env.CLOUDFLARE_API_TOKEN != ''
         run: npx cf deploy --mode staging --message "staging ${GITHUB_SHA::7}"
+      - name: Instalar Chromium de Playwright
+        if: env.CLOUDFLARE_API_TOKEN != ''
+        run: npx playwright install --with-deps chromium
+      # Humo de solo lectura contra staging recién desplegado (Fase 5).
+      - name: Pruebas de humo
+        if: env.CLOUDFLARE_API_TOKEN != ''
+        env:
+          PREVIEW_URL: https://gestion-desincrustacion-staging.ingenieroindustrial.workers.dev
+        run: npx playwright test -c playwright.smoke.config.ts

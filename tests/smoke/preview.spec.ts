@@ -1,0 +1,55 @@
+import { expect, test } from "@playwright/test";
+
+/**
+ * Humo contra la preview desplegada del PR (Fase 5). Solo lecturas y sin credenciales:
+ * la preview comparte la D1 de datos ficticios y el plan gratuito limita las escrituras
+ * (ADR 0014). Los flujos completos corren en el job E2E contra `cf dev` con D1 fresca.
+ */
+
+test("la API responde y exige sesión", async ({ request }) => {
+	const health = await request.get("/api/v1/health");
+	expect(health.ok()).toBe(true);
+	expect(health.headers()["cache-control"]).toContain("no-store");
+
+	const shift = await request.get("/api/v1/field/shift");
+	expect(shift.status()).toBe(401);
+	expect(shift.headers()["content-type"]).toContain("application/problem+json");
+});
+
+test("la aplicación sirve el ingreso con sus encabezados de seguridad", async ({ page }) => {
+	const errors: string[] = [];
+	page.on("console", (m) => {
+		if (m.type() === "error") errors.push(m.text());
+	});
+	page.on("pageerror", (e) => errors.push(e.message));
+
+	const response = await page.goto("/ingresar");
+	expect(response?.ok()).toBe(true);
+	const headers = response?.headers() ?? {};
+	expect(headers["content-security-policy"]).toContain("frame-ancestors 'none'");
+	expect(headers["x-content-type-options"]).toBe("nosniff");
+	expect(headers["strict-transport-security"]).toContain("max-age=");
+
+	await expect(page.getByRole("heading", { name: "Gestión de Desincrustación" })).toBeVisible();
+	await expect(page.getByLabel("Usuario")).toBeVisible();
+	await expect(page.getByRole("button", { name: "Ingresar" })).toBeVisible();
+	expect(errors).toEqual([]);
+});
+
+test("una ruta privada sin sesión lleva al ingreso", async ({ page }) => {
+	await page.goto("/tablero");
+	await expect(page).toHaveURL(/\/ingresar/);
+});
+
+test("la verificación pública no revela nada con un código inventado", async ({ page }) => {
+	await page.goto("/verificar/ZZZZ-ZZZZ-ZZZZ");
+	await expect(page.getByText("No encontramos esa acta")).toBeVisible();
+});
+
+test("el manifiesto y el service worker de la PWA están publicados", async ({ request }) => {
+	const manifest = await request.get("/manifest.webmanifest");
+	expect(manifest.ok()).toBe(true);
+	const sw = await request.get("/sw.js");
+	expect(sw.ok()).toBe(true);
+	expect(sw.headers()["cache-control"]).toContain("no-cache");
+});

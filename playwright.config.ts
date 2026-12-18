@@ -1,7 +1,7 @@
 import { defineConfig, devices } from "@playwright/test";
 
 /**
- * E2E (§13): flujos 1 a 7 y el detalle del tablero contra `cf dev` con la D1 local recién sembrada.
+ * E2E (§13): flujos 1 a 7, el detalle del tablero, el ingreso, los permisos y las solicitudes contra `cf dev` con la D1 local recién sembrada.
  * Sin trazas, videos ni reportes subidos: el repositorio es público y las sesiones
  * usan las credenciales de demostración generadas en la propia corrida.
  */
@@ -24,5 +24,10 @@ export default defineConfig({
 		video: "off",
 		screenshot: "off",
 	},
-	projects: [{ name: "movil", use: { ...devices["Pixel 7"], browserName: "chromium" } }],
+	projects: [
+		{ name: "movil", use: { ...devices["Pixel 7"], browserName: "chromium" } },
+		// Safari de iPhone (WebKit). La CI lo corre en su propio job, con D1 fresca;
+		// en local solo se activa con E2E_WEBKIT=1 porque exige instalar WebKit.
+		...(process.env.E2E_WEBKIT ? [{ name: "iphone", use: { ...devices["iPhone 14"] } }] : []),
+	],
 });
