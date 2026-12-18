@@ -8,6 +8,9 @@ import * as entrypoint from "./src/worker/index.ts" with { type: "cf-worker" };
  * Cada entorno tiene su propia D1 y su propio bucket R2 (privado). Las previews
  * comparten una D1 y un bucket de preview con datos ficticios (ADR 0014).
  */
+/** D1 compartida de las previews (datos ficticios). El id no es secreto. */
+const PREVIEW_D1_ID = "13ab2870-ef4e-4105-afc9-081ef6505fa9";
+
 export default defineConfig(({ mode, isPreview }) => {
 	const environment = isPreview ? "preview" : (mode ?? "development");
 	// Las previews de cada PR se publican como versiones del Worker de staging.
@@ -36,7 +39,11 @@ export default defineConfig(({ mode, isPreview }) => {
 			// cron); allí el tablero procesa las marcas pendientes al abrirse.
 			...(isPreview ? {} : { triggers: [triggers.scheduled({ schedule: "*/15 * * * *" })] }),
 			env: {
-				DB: bindings.d1({ name: `gestion-desincrustacion-${resourceSuffix}` }),
+				// Las previews se enlazan por id, como pide la guía de Worker Previews: con solo el
+				// nombre, la preview respondía 500 en cada consulta (lo detectó el humo de la Fase 5).
+				DB: isPreview
+					? bindings.d1({ name: "gestion-desincrustacion-preview", id: PREVIEW_D1_ID })
+					: bindings.d1({ name: `gestion-desincrustacion-${resourceSuffix}` }),
 				FILES: bindings.r2({ name: `gestion-desincrustacion-${resourceSuffix}` }),
 				// Browser Run para el acta PDF (ADR 0023). Plan gratuito: 10 min de navegador al día.
 				BROWSER: bindings.browser(),
