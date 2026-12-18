@@ -1,0 +1,19 @@
+# Fase 5: actualizaciones semanales de dependencias y de las acciones de GitHub.
+# Cada PR de Dependabot pasa por la misma CI (verificaciones, E2E, preview y humo).
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: "06:00"
+      timezone: America/Bogota
+    open-pull-requests-limit: 5
+    groups:
+      menores:
+        update-types: [minor, patch]
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly

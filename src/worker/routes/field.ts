@@ -36,6 +36,7 @@ import type { AppEnv, CurrentUser } from "../env.ts";
 import { loadFieldSettings } from "../field-settings.ts";
 import { idempotent } from "../http/idempotency.ts";
 import { ApiError, readJson } from "../http/problem.ts";
+import { matchesImageType } from "../security/image.ts";
 
 type C = Context<AppEnv>;
 type D1 = D1Database;
@@ -1161,6 +1162,14 @@ export const fieldRoutes = new Hono<AppEnv>()
 				"photo_too_large",
 				"La foto es demasiado grande",
 				"La aplicación reduce la foto antes de enviarla; tómela de nuevo.",
+			);
+		}
+		if (!matchesImageType(bytes, type)) {
+			throw new ApiError(
+				415,
+				"unsupported_media_type",
+				"El archivo no es una foto válida",
+				"El contenido no corresponde al formato indicado. Tome la foto de nuevo.",
 			);
 		}
 		const id = uuidv7();

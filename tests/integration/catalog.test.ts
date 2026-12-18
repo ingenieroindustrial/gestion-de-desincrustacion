@@ -268,7 +268,8 @@ describe("plantillas y protocolos versionados", () => {
 		firstPointId = points[0]?.id as string;
 		expect(t.version).toBe(1);
 
-		const photo = new Uint8Array([0x52, 0x49, 0x46, 0x46, 1, 2, 3, 4]);
+		// Firma mínima de WebP: «RIFF», tamaño y «WEBP».
+		const photo = new Uint8Array([0x52, 0x49, 0x46, 0x46, 1, 2, 3, 4, 0x57, 0x45, 0x42, 0x50]);
 		const put = await exports.default.fetch(
 			`${BASE}/api/v1/catalog/checkpoints/${firstPointId}/reference-photo`,
 			{
@@ -297,6 +298,16 @@ describe("plantillas y protocolos versionados", () => {
 			},
 		);
 		expect(r.status).toBe(415);
+		// Un archivo que dice ser imagen pero no lo es también se rechaza (Fase 5).
+		const fake = await exports.default.fetch(
+			`${BASE}/api/v1/catalog/checkpoints/${firstPointId}/reference-photo`,
+			{
+				method: "PUT",
+				headers: { "content-type": "image/png", origin: BASE, cookie: quality.cookie ?? "" },
+				body: "<script>alert(1)</script>",
+			},
+		);
+		expect(fake.status).toBe(415);
 	});
 
 	it("publica una versión nueva que conserva la foto y no toca la anterior", async () => {

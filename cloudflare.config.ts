@@ -44,6 +44,12 @@ export default defineConfig(({ mode, isPreview }) => {
 				// Iteraciones de PBKDF2 para contraseñas nuevas. Se ajusta según el CPU
 				// medido (límite de 10 ms del plan gratuito); cada hash guarda las suyas (ADR 0015).
 				AUTH_PBKDF2_ITERATIONS: bindings.text("100000"),
+				// Límite de intentos de ingreso por IP (Fase 5): complementa el bloqueo por cuenta,
+				// que no frena a quien prueba muchas cuentas distintas desde el mismo equipo.
+				LOGIN_LIMITER: bindings.rateLimit({
+					namespace: environment === "production" ? "5101" : "5102",
+					simple: { limit: 20, period: 60 },
+				}),
 			},
 		},
 	};
