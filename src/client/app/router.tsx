@@ -20,6 +20,7 @@ import { OrderPage } from "../routes/field/OrderPage.tsx";
 import { ShiftPage } from "../routes/field/ShiftPage.tsx";
 import { Shell } from "../shell/Shell.tsx";
 import { lazyNamed } from "./lazy.tsx";
+import { dashboardSearchSchema, drillSearchSchema } from "../routes/dashboard/api.ts";
 
 // Pantallas de escritorio en fragmentos aparte (las de campo y el ingreso van en el principal).
 const catalogSectionsModule = () => import("../routes/catalog/CatalogSections.tsx");
@@ -63,6 +64,21 @@ const ExportPage = lazyNamed(
 const DashboardPage = lazyNamed(
 	() => import("../routes/dashboard/DashboardPage.tsx"),
 	"DashboardPage",
+);
+const DrillPage = lazyNamed(() => import("../routes/dashboard/DrillPage.tsx"), "DrillPage");
+const SituationRoomPage = lazyNamed(
+	() => import("../routes/dashboard/SituationRoomPage.tsx"),
+	"SituationRoomPage",
+);
+const OrderDetailPage = lazyNamed(
+	() => import("../routes/dashboard/OrderDetailPage.tsx"),
+	"OrderDetailPage",
+);
+const ConfigPage = lazyNamed(() => import("../routes/admin/ConfigPage.tsx"), "ConfigPage");
+const ReportsPage = lazyNamed(() => import("../routes/reports/ReportsPage.tsx"), "ReportsPage");
+const NotificationsPage = lazyNamed(
+	() => import("../routes/notifications/NotificationsPage.tsx"),
+	"NotificationsPage",
 );
 const FollowUpPage = lazyNamed(
 	() => import("../routes/follow-up/FollowUpPage.tsx"),
@@ -156,11 +172,52 @@ const usersRoute = createRoute({
 	component: AdminUsersPage,
 });
 
-/** Prototipo del tablero (Fase 0). */
+/** Tablero (§4.7): los filtros viven en la URL para compartir la vista y volver del detalle. */
 const dashboardRoute = createRoute({
 	getParentRoute: () => appRoute,
 	path: "/tablero",
-	component: DashboardPage,
+	validateSearch: dashboardSearchSchema,
+	component: function Dashboard() {
+		return <DashboardPage search={dashboardRoute.useSearch()} />;
+	},
+});
+const drillRoute = createRoute({
+	getParentRoute: () => appRoute,
+	path: "/tablero/detalle",
+	validateSearch: drillSearchSchema,
+	component: function Drill() {
+		return <DrillPage search={drillRoute.useSearch()} />;
+	},
+});
+const situationRoomRoute = createRoute({
+	getParentRoute: () => appRoute,
+	path: "/tablero/sala",
+	validateSearch: dashboardSearchSchema,
+	component: function SituationRoom() {
+		return <SituationRoomPage search={situationRoomRoute.useSearch()} />;
+	},
+});
+const orderDetailRoute = createRoute({
+	getParentRoute: () => appRoute,
+	path: "/ordenes/$id",
+	component: function OrderDetail() {
+		return <OrderDetailPage id={orderDetailRoute.useParams().id} />;
+	},
+});
+const configRoute = createRoute({
+	getParentRoute: () => appRoute,
+	path: "/admin/configuracion",
+	component: ConfigPage,
+});
+const reportsRoute = createRoute({
+	getParentRoute: () => appRoute,
+	path: "/informes",
+	component: ReportsPage,
+});
+const notificationsRoute = createRoute({
+	getParentRoute: () => appRoute,
+	path: "/notificaciones",
+	component: NotificationsPage,
 });
 
 /** Campo de Biomédica (ADR 0022): Mi turno, registro de la ejecución y luminometría. */
@@ -341,6 +398,8 @@ const pendingRoutes = [...DESK_NAV, ...FIELD_NAV]
 				"/seguimiento",
 				"/campo/entregas",
 				"/admin/firma",
+				"/admin/configuracion",
+				"/informes",
 			].includes(item.to),
 	)
 	.map((item) =>
@@ -368,6 +427,12 @@ export const router = createRouter({
 			profileRoute,
 			usersRoute,
 			dashboardRoute,
+			drillRoute,
+			situationRoomRoute,
+			orderDetailRoute,
+			configRoute,
+			reportsRoute,
+			notificationsRoute,
 			shiftRoute,
 			fieldOrderRoute,
 			handoverRoute,

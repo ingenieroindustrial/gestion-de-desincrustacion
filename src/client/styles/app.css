@@ -312,3 +312,34 @@
 		display: table-header-group;
 	}
 }
+
+/* Informe mensual al Comité de Infecciones: hoja de estilos de impresión del navegador (ADR 0024). */
+.report-print-root {
+	display: none;
+}
+
+@page report {
+	size: A4;
+	margin: 14mm;
+}
+
+@media print {
+	body:has(.report-print-root) > :not(.report-print-root) {
+		display: none !important;
+	}
+	body:has(.report-print-root) {
+		background: #fff;
+	}
+	.report-print-root {
+		display: block;
+		page: report;
+		color: #0f2340;
+		font-size: 10pt;
+	}
+	.report-print-root section {
+		break-inside: avoid;
+	}
+	.report-print-root thead {
+		display: table-header-group;
+	}
+}

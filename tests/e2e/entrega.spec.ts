@@ -31,7 +31,10 @@ test("flujo 6: firma con PIN, acta PDF y verificación pública por QR", async (
 		.getByRole("link", { name: new RegExp(order.assetName) })
 		.first()
 		.click();
-	await expect(page.getByRole("button", { name: "Continuar con quien recibe" })).toBeVisible();
+	const proceed = page.getByRole("button", { name: "Continuar con quien recibe" });
+	await expect(proceed).toBeVisible();
+	// axe mide el área visible: con la barra inferior fija, el botón se revisa ya desplazado a la vista.
+	await proceed.evaluate((el) => el.scrollIntoView({ block: "center" }));
 	await expectAccessible(page);
 	await page.getByRole("button", { name: "Continuar con quien recibe" }).click();
 

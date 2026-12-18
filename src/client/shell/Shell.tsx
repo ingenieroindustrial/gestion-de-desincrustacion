@@ -25,6 +25,7 @@ import { type NavIcon, navFor, ROLE_LABELS, shellFor } from "../../shared/auth/r
 import { logout, rolesOf, useSession } from "../auth/session.ts";
 import { AppBar } from "../ui/AppBar.tsx";
 import { Button } from "../ui/Button.tsx";
+import { NotificationBell } from "../routes/notifications/NotificationBell.tsx";
 
 const ICONS: Record<
 	NavIcon,
@@ -70,6 +71,7 @@ function DeskShell() {
 				Saltar al contenido
 			</a>
 			<AppBar glass context={roles.map((r) => ROLE_LABELS[r]).join(" · ")}>
+				<NotificationBell />
 				<span className="hidden text-sm md:inline">{session.fullName}</span>
 				<Button variant="secondary" icon={<SignOutIcon size={16} />} onClick={signOut}>
 					Salir
@@ -160,7 +162,9 @@ function FieldShell() {
 	useEffect(() => startOutboxSync(client), [client]);
 	return (
 		<div className="flex min-h-dvh flex-col">
-			<AppBar context={session.fullName} />
+			<AppBar context={session.fullName}>
+				<NotificationBell size="field" />
+			</AppBar>
 			<main id="contenido" className="flex-1">
 				<ScreenSuspense>
 					<Outlet />

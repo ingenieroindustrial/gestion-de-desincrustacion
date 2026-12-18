@@ -1,7 +1,7 @@
 import { defineConfig, devices } from "@playwright/test";
 
 /**
- * E2E (§13): flujos 2, 3, 4 y 6 contra `cf dev` con la D1 local recién sembrada.
+ * E2E (§13): flujos 1 a 7 y el detalle del tablero contra `cf dev` con la D1 local recién sembrada.
  * Sin trazas, videos ni reportes subidos: el repositorio es público y las sesiones
  * usan las credenciales de demostración generadas en la propia corrida.
  */

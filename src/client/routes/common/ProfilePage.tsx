@@ -6,6 +6,7 @@ import { useSignOut } from "../../shell/Shell.tsx";
 import { Button, buttonClasses } from "../../ui/Button.tsx";
 import { PageHeader } from "./PageHeader.tsx";
 import { PinSection } from "./PinSection.tsx";
+import { NotificationPreferences } from "../notifications/NotificationPreferences.tsx";
 
 export function ProfilePage() {
 	const session = useSession();
@@ -41,6 +42,7 @@ export function ProfilePage() {
 					</Button>
 				</div>
 				{session.roles.some((g) => g.role === "receiver") && <PinSection />}
+				<NotificationPreferences />
 			</div>
 		</>
 	);

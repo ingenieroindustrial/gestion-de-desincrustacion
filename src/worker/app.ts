@@ -19,6 +19,10 @@ import {
 import { savedFilterRoutes, workOrderRoutes } from "./routes/work-orders.ts";
 import { requestRoutes } from "./routes/requests.ts";
 import { dashboardRoutes } from "./routes/dashboard.ts";
+import { configRoutes } from "./routes/config.ts";
+import { notificationRoutes } from "./routes/notifications.ts";
+import { orderDetailRoutes } from "./routes/order-detail.ts";
+import { reportRoutes } from "./routes/reports.ts";
 import { fieldRoutes } from "./routes/field.ts";
 import { followUpRoutes } from "./routes/follow-up.ts";
 import { handoverRoutes, publicVerifyRoutes, signaturePolicyRoutes } from "./routes/handover.ts";
@@ -96,6 +100,10 @@ export function createApp() {
 	app.route(`/api/${API_VERSION}/handover`, handoverRoutes);
 	app.route(`/api/${API_VERSION}/admin/signature-policies`, signaturePolicyRoutes);
 	app.route(`/api/${API_VERSION}/public/verify`, publicVerifyRoutes);
+	app.route(`/api/${API_VERSION}/admin/config`, configRoutes);
+	app.route(`/api/${API_VERSION}/notifications`, notificationRoutes);
+	app.route(`/api/${API_VERSION}/orders`, orderDetailRoutes);
+	app.route(`/api/${API_VERSION}/reports`, reportRoutes);
 
 	app.onError(onError);
 	app.notFound((c) =>

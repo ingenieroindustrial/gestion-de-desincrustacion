@@ -29,7 +29,7 @@ interface Dashboard {
 	heatmap: { unit: string; cells: { p: number | null; n: number }[] }[];
 	hotspots: { checkpoint: string; fails: number; n: number; failRate: number }[];
 	hotspotMinReadings: number;
-	overdue: { total: number; buckets: Record<string, number> };
+	live: { overdue: { total: number; buckets: { key: string; n: number }[] } };
 }
 
 async function get(client: Client, query = "") {
@@ -128,6 +128,8 @@ beforeAll(async () => {
 		"INSERT INTO user_roles (id, user_id, role_id, scope_site_id) VALUES ('ur-q', ?, 'role-quality', 'ss')",
 		scopedId,
 	);
+	// Los agregados de este archivo son sintéticos: se quitan las marcas para que no se recalculen.
+	await run("DELETE FROM kpi_dirty");
 	await coordinator.login("coordina", "Coordina-Clave-1");
 	await scoped.login("calidad.ss", "Calidad-Clave-1");
 	await operator.login("operario.t", "Operario-Clave-1");
@@ -149,7 +151,8 @@ describe("tablero", () => {
 		expect(body.pChart.centerLine).toBeCloseTo(22 / 30);
 		expect(body.pChart.points.map((p) => p.n)).toEqual([10, 0, 0, 20]);
 		expect(body.heatmap.map((r) => r.unit)).toEqual(["Pediatría", "UCI Adultos"]);
-		expect(body.overdue).toEqual({ total: 1, buckets: { "0-24h": 0, "1-3d": 1, ">3d": 0 } });
+		expect(body.live.overdue.total).toBe(1);
+		expect(body.live.overdue.buckets.map((b) => b.n)).toEqual([0, 1, 0]);
 		expect(body.hotspotMinReadings).toBe(2);
 		expect(body.hotspots).toEqual([
 			expect.objectContaining({ checkpoint: "Teclado", fails: 1, n: 2, failRate: 0.5 }),
@@ -168,8 +171,38 @@ describe("tablero", () => {
 		expect(body.filters.siteId).toBe("ss");
 		expect(body.filters.sites.map((s) => s.id)).toEqual(["ss"]);
 		expect(body.indicators.find((i) => i.key === "atp_first_pass")?.value).toBe(0.5);
-		expect(body.overdue.total).toBe(0);
+		expect(body.live.overdue.total).toBe(0);
 		expect((await get(scoped, "?siteId=sk")).status).toBe(403);
+	});
+
+	it("profundiza en las vencidas y en el plano de la sede", async () => {
+		const drill = await coordinator.request(
+			"GET",
+			"/api/v1/dashboard/drill?metric=overdue&bucket=d1to3",
+		);
+		expect(drill.status).toBe(200);
+		const body = (await drill.json()) as { items: { code: string; hours: number }[] };
+		expect(body.items.map((i) => i.code)).toEqual(["DES-1"]);
+		const timely = await coordinator.request(
+			"GET",
+			"/api/v1/dashboard/drill?metric=timeliness&weeks=4",
+		);
+		expect(timely.status).toBe(200);
+		const rlu = await coordinator.request("GET", "/api/v1/dashboard/rlu-distribution?weeks=4");
+		const boxes = (await rlu.json()) as {
+			items: { checkpoint: string; n: number; passMax: number }[];
+		};
+		expect(boxes.items).toEqual([
+			expect.objectContaining({ checkpoint: "Teclado", n: 2, passMax: 250 }),
+		]);
+		const plan = await coordinator.request("GET", "/api/v1/dashboard/floor-plan?siteId=sk");
+		expect(plan.status).toBe(200);
+		expect(
+			(await scoped.request("GET", "/api/v1/dashboard/drill?metric=overdue&siteId=sk")).status,
+		).toBe(403);
+		expect(
+			(await coordinator.request("GET", "/api/v1/dashboard/drill?metric=inventado")).status,
+		).toBe(422);
 	});
 
 	it("rechaza periodos no previstos y roles sin tablero", async () => {
