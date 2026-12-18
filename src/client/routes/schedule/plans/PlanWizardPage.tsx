@@ -444,7 +444,7 @@ function AssetsStep({ form, set, err, sites }: StepProps & { sites: Site[] }) {
 
 function RecurrenceStep({ form, set, err }: StepProps) {
 	return (
-		<div className="grid gap-8 lg:grid-cols-2">
+		<div className="grid grid-cols-1 gap-8 lg:grid-cols-2">
 			<Section title="Recurrencia">
 				<div className="overflow-x-auto">
 					<Segmented
@@ -580,7 +580,7 @@ function DistributionStep({ form, set }: StepProps) {
 		(u) => u.active && u.siteId === form.siteId && (!u.skipSundays || !u.skipHolidays),
 	);
 	return (
-		<div className="grid gap-8 lg:grid-cols-2">
+		<div className="grid grid-cols-1 gap-8 lg:grid-cols-2">
 			<Section title="Cuadrillas">
 				<Checkbox
 					label="Repartir entre las cuadrillas según su capacidad"
@@ -807,7 +807,7 @@ function PreviewStep({ planId, onBack }: { planId: string; onBack: () => void })
 				<LoadCalendar days={result.days} holidays={holidays} />
 			</Section>
 
-			<div className="grid gap-8 lg:grid-cols-2">
+			<div className="grid grid-cols-1 gap-8 lg:grid-cols-2">
 				<Section
 					title="Conflictos"
 					hint="Estos casos no generan orden. Revíselos antes de confirmar."

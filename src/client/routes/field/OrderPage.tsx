@@ -713,7 +713,10 @@ export function OrderPage() {
 	} else if (status === "pending_atp") {
 		body = (
 			<AtpFlow
-				key={`${data.order.attempt}-${pendingEntries.length}`}
+				// Solo un intento nuevo o una medición encolada reinician la captura. Antes la clave
+				// usaba todas las acciones pendientes: si la relimpieza se sincronizaba mientras
+				// Biomédica medía, la captura se perdía (lo encontró el E2E en WebKit, Fase 5).
+				key={`${data.order.attempt}-${pendingEntries.filter((e) => e.action.kind === "atp").length}`}
 				detail={data}
 				points={points}
 				entries={pendingEntries}
