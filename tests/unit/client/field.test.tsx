@@ -3,7 +3,7 @@ import { act, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import { router } from "../../../src/client/app/router.tsx";
 import { queryClient } from "../../../src/client/auth/session.ts";
-import { fieldDb } from "../../../src/client/offline/db.ts";
+import { openFieldDb } from "../../../src/client/offline/db.ts";
 
 // ADR 0022: el responsable de Biomédica hace todo el registro de campo.
 const biomedical = {
@@ -100,8 +100,9 @@ let posts: Posted[];
 
 beforeEach(async () => {
 	queryClient.clear();
-	await fieldDb.outbox.clear();
-	await fieldDb.cache.clear();
+	const db = await openFieldDb();
+	await db.outbox.clear();
+	await db.cache.clear();
 	posts = [];
 	detail = detailWith("pending_atp");
 	vi.useFakeTimers({ shouldAdvanceTime: true });

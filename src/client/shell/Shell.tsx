@@ -5,6 +5,7 @@ import {
 	CalendarDotsIcon,
 	ChartLineIcon,
 	ClipboardTextIcon,
+	DotsThreeOutlineIcon,
 	FileTextIcon,
 	GearSixIcon,
 	HandshakeIcon,
@@ -18,8 +19,8 @@ import {
 	UsersThreeIcon,
 } from "@phosphor-icons/react";
 import { useQueryClient } from "@tanstack/react-query";
-import { Link, Outlet, useNavigate } from "@tanstack/react-router";
-import { type ComponentType, useEffect } from "react";
+import { Link, Outlet, useNavigate, useRouterState } from "@tanstack/react-router";
+import { type ComponentType, useEffect, useId, useState } from "react";
 import { startOutboxSync } from "../offline/outbox.ts";
 import { type NavIcon, navFor, ROLE_LABELS, shellFor } from "../../shared/auth/roles.ts";
 import { logout, rolesOf, useSession } from "../auth/session.ts";
@@ -118,25 +119,57 @@ function DeskShell() {
 	);
 }
 
+/** Más de cinco destinos no caben legibles en 390 px: los cuatro primeros y «Más». */
+const BOTTOM_VISIBLE = 4;
+
+const tabClasses =
+	"flex min-h-16 w-full flex-col items-center justify-center gap-1 px-2 text-xs font-semibold whitespace-nowrap text-graphite no-underline";
+
 function BottomNav({ items, className }: { items: ReturnType<typeof navFor>; className?: string }) {
+	const pathname = useRouterState({ select: (s) => s.location.pathname });
+	const [open, setOpen] = useState(false);
+	const panelId = useId();
+	useEffect(() => setOpen(false), [pathname]);
+	const overflow = items.length > BOTTOM_VISIBLE + 1;
+	const visible = overflow ? items.slice(0, BOTTOM_VISIBLE) : items;
+	const rest = overflow ? items.slice(BOTTOM_VISIBLE) : [];
+	const restActive = rest.some((i) => pathname === i.to || pathname.startsWith(`${i.to}/`));
 	return (
 		<nav
 			aria-label="Principal"
 			className={`sticky bottom-0 z-10 border-t border-rule bg-paper-raised pb-[env(safe-area-inset-bottom)] ${className ?? ""}`}
 		>
+			{open && (
+				<ul
+					id={panelId}
+					className="grid grid-cols-2 gap-px border-b border-rule bg-rule [&>li:last-child:nth-child(odd)]:col-span-2"
+				>
+					{rest.map((item) => {
+						const Icon = ICONS[item.icon];
+						return (
+							<li key={item.to} className="bg-paper-raised">
+								<Link
+									to={item.to}
+									className="flex min-h-14 items-center gap-3 px-4 text-sm font-semibold text-graphite no-underline"
+									activeProps={{ className: "text-ink bg-highlight", "aria-current": "page" }}
+								>
+									<Icon aria-hidden size={22} />
+									{item.label}
+								</Link>
+							</li>
+						);
+					})}
+				</ul>
+			)}
 			<ul className="flex">
-				{items.map((item) => {
+				{visible.map((item) => {
 					const Icon = ICONS[item.icon];
 					return (
-						<li key={item.to} className="min-w-0 flex-1">
+						<li key={item.to} className="flex-1">
 							<Link
 								to={item.to}
 								activeOptions={{ exact: item.to === "/campo" }}
-								className={cx(
-									"flex min-h-16 flex-col items-center justify-center gap-1 font-semibold whitespace-nowrap text-graphite no-underline",
-									// Cinco destinos caben en 390 px sin desplazarse ni cortar la etiqueta.
-									items.length > 4 ? "px-0.5 text-[11px] tracking-tight" : "px-2 text-xs",
-								)}
+								className={tabClasses}
 								activeProps={{ className: "text-ink bg-highlight", "aria-current": "page" }}
 							>
 								<Icon aria-hidden size={26} />
@@ -145,6 +178,24 @@ function BottomNav({ items, className }: { items: ReturnType<typeof navFor>; cla
 						</li>
 					);
 				})}
+				{overflow && (
+					<li className="flex-1">
+						<button
+							type="button"
+							aria-expanded={open}
+							aria-controls={panelId}
+							onClick={() => setOpen((v) => !v)}
+							className={cx(
+								tabClasses,
+								"cursor-pointer",
+								(open || restActive) && "bg-highlight text-ink",
+							)}
+						>
+							<DotsThreeOutlineIcon aria-hidden size={26} />
+							Más
+						</button>
+					</li>
+				)}
 			</ul>
 		</nav>
 	);

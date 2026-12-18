@@ -1,3 +1,4 @@
+import "./zod-config.ts";
 import "./styles/app.css";
 import { RouterProvider } from "@tanstack/react-router";
 import { StrictMode } from "react";

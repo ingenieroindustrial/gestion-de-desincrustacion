@@ -33,12 +33,24 @@ jobs:
         run: npm run test:coverage
       - name: Build
         run: npm run build
+      - name: Presupuesto de JS y CSS inicial (§10)
+        run: npm run budget
 
   e2e:
-    name: E2E (flujos 2, 3, 4 y 6)
+    name: E2E (${{ matrix.name }})
     needs: checks
     runs-on: ubuntu-latest
     timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Android · Chromium
+            browser: chromium
+            project: movil
+          - name: iPhone · WebKit
+            browser: webkit
+            project: iphone
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -46,18 +58,23 @@ jobs:
           node-version-file: .node-version
           cache: npm
       - run: npm ci
-      - name: Instalar Chromium de Playwright
-        run: npx playwright install --with-deps chromium
-      # Siembra una D1 local nueva con credenciales generadas en la corrida; no se suben
-      # reportes, trazas ni capturas porque el repositorio es público.
+      # Browser Run local (acta PDF) usa Chromium también en el job de WebKit.
+      - name: Instalar navegadores de Playwright
+        run: npx playwright install --with-deps chromium ${{ matrix.browser == 'webkit' && 'webkit' || '' }}
+      # Cada job siembra su propia D1 local con credenciales generadas en la corrida; no se
+      # suben reportes, trazas ni capturas porque el repositorio es público.
       - name: Pruebas E2E
-        run: npm run e2e
+        env:
+          E2E_WEBKIT: ${{ matrix.browser == 'webkit' && '1' || '' }}
+        run: npm run e2e -- --project ${{ matrix.project }}
 
   preview:
     name: Preview
     needs: checks
     runs-on: ubuntu-latest
     if: github.event.pull_request.head.repo.full_name == github.repository
+    outputs:
+      url: ${{ steps.deploy.outputs.url }}
     permissions:
       contents: read
       pull-requests: write
@@ -114,3 +131,23 @@ jobs:
             } else {
               await github.rest.issues.createComment({ owner, repo, issue_number, body });
             }
+
+  smoke:
+    name: Humo contra la preview
+    needs: preview
+    if: needs.preview.outputs.url != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .node-version
+          cache: npm
+      - run: npm ci
+      - name: Instalar Chromium de Playwright
+        run: npx playwright install --with-deps chromium
+      - name: Pruebas de humo
+        env:
+          PREVIEW_URL: ${{ needs.preview.outputs.url }}
+        run: npx playwright test -c playwright.smoke.config.ts

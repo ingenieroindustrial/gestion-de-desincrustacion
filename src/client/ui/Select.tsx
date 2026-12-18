@@ -80,7 +80,7 @@ export function Select({
 	);
 }
 
-/** Casilla con objetivo de 36 px y etiqueta clicable. */
+/** Casilla de 20 px separada de sus vecinas (WCAG 2.5.8), con etiqueta clicable de 36 px. */
 export function Checkbox({
 	label,
 	checked,
@@ -93,10 +93,10 @@ export function Checkbox({
 	hint?: string | undefined;
 }) {
 	return (
-		<label className="flex min-h-9 items-start gap-2 py-1.5 text-sm">
+		<label className="flex min-h-9 items-start gap-2 py-2 text-sm">
 			<input
 				type="checkbox"
-				className="mt-0.5 size-4 shrink-0 accent-brand"
+				className="size-5 shrink-0 accent-brand"
 				checked={checked}
 				onChange={(e) => onChange(e.target.checked)}
 			/>
