@@ -136,3 +136,18 @@ test("teclado: el ingreso se completa solo con el teclado y el foco se ve", asyn
 	await page.keyboard.press("Enter");
 	await expect(page.getByText("Usuario o contraseña incorrectos")).toBeVisible();
 });
+
+test("celular: con más de cinco destinos la barra inferior agrupa el resto en «Más»", async ({
+	page,
+}) => {
+	await page.setViewportSize({ width: 390, height: 844 });
+	await login(page, "admin.demo");
+	await page.goto("/catalogo");
+	const more = page.getByRole("button", { name: "Más" });
+	await more.click();
+	await expect(more).toHaveAttribute("aria-expanded", "true");
+	await page.getByRole("link", { name: "Política de firma" }).click();
+	await expect(page.getByRole("heading", { name: "Política de firma electrónica" })).toBeVisible();
+	await expect(more).toHaveAttribute("aria-expanded", "false");
+	expect(await horizontalOverflow(page)).toBeFalsy();
+});
