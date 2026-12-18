@@ -21,6 +21,10 @@ jobs:
           node-version-file: .node-version
           cache: npm
       - run: npm ci
+      # Dependencias de producción. Los avisos altos de exceljs (zip en Node) no aplican
+      # porque el Excel se lee y escribe en el navegador; ver ADR 0025.
+      - name: Auditoría de dependencias
+        run: npm audit --omit=dev --audit-level=critical
       - name: Typecheck
         run: npm run typecheck
       - name: Lint

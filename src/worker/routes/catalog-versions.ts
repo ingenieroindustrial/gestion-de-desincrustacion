@@ -12,6 +12,7 @@ import {
 import { audit } from "../audit.ts";
 import type { AppEnv } from "../env.ts";
 import { ApiError, readJson } from "../http/problem.ts";
+import { matchesImageType } from "../security/image.ts";
 
 /**
  * Plantillas de puntos de control y protocolos, versionados (§4.1). Guardar una
@@ -361,6 +362,14 @@ export const checkpointPhotoRoutes = new Hono<AppEnv>()
 				"photo_too_large",
 				"La foto es demasiado grande",
 				"La foto debe pesar menos de 400 KB. La aplicación la reduce antes de enviarla; intente de nuevo.",
+			);
+		}
+		if (!matchesImageType(bytes, type)) {
+			throw new ApiError(
+				415,
+				"unsupported_media_type",
+				"El archivo no es una foto válida",
+				"El contenido no corresponde al formato indicado. Tome la foto de nuevo.",
 			);
 		}
 		const db = c.env.DB;

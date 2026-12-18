@@ -42,6 +42,19 @@ const INVALID_CREDENTIALS = new ApiError(
 
 export const authRoutes = new Hono<AppEnv>()
 	.post("/login", async (c) => {
+		// Límite por IP antes de verificar nada: frena a quien prueba muchas cuentas distintas.
+		// El bloqueo por cuenta (más abajo) sigue frenando a quien insiste con una sola.
+		const ip = c.req.header("cf-connecting-ip");
+		if (ip) {
+			const { success } = await c.env.LOGIN_LIMITER.limit({ key: `login:${ip}` });
+			if (!success)
+				throw new ApiError(
+					429,
+					"too_many_login_attempts",
+					"Demasiados intentos de ingreso",
+					"Desde este equipo se intentó ingresar muchas veces seguidas. Espere un minuto e intente de nuevo.",
+				);
+		}
 		const { username, password } = await readJson(c, LoginBody);
 		const db = c.get("db");
 		const config = await getAuthSettings(db);
