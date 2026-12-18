@@ -19,7 +19,8 @@ test("la API responde y exige sesión", async ({ request }) => {
 test("la aplicación sirve el ingreso con sus encabezados de seguridad", async ({ page }) => {
 	const errors: string[] = [];
 	page.on("console", (m) => {
-		if (m.type() === "error") errors.push(m.text());
+		// /auth/me responde 401 sin sesión: es lo esperado en el ingreso.
+		if (m.type() === "error" && !/status of 401/.test(m.text())) errors.push(m.text());
 	});
 	page.on("pageerror", (e) => errors.push(e.message));
 
@@ -52,4 +53,16 @@ test("el manifiesto y el service worker de la PWA están publicados", async ({ r
 	const sw = await request.get("/sw.js");
 	expect(sw.ok()).toBe(true);
 	expect(sw.headers()["cache-control"]).toContain("no-cache");
+});
+
+test("el service worker queda activo para abrir la app sin señal (§4.3)", async ({ page }) => {
+	await page.goto("/ingresar");
+	const state = await page.evaluate(async () => {
+		const ready = await Promise.race([
+			navigator.serviceWorker.ready,
+			new Promise<null>((r) => setTimeout(() => r(null), 15_000)),
+		]);
+		return ready?.active?.state ?? "sin registrar";
+	});
+	expect(state).toBe("activated");
 });
