@@ -124,11 +124,12 @@ function BottomNav({ items, className }: { items: ReturnType<typeof navFor>; cla
 			aria-label="Principal"
 			className={`sticky bottom-0 z-10 border-t border-rule bg-paper-raised pb-[env(safe-area-inset-bottom)] ${className ?? ""}`}
 		>
-			<ul className="flex">
+			{/* Con muchos destinos (Administrador) la barra se desplaza sola, sin desbordar la página. */}
+			<ul className="flex overflow-x-auto">
 				{items.map((item) => {
 					const Icon = ICONS[item.icon];
 					return (
-						<li key={item.to} className="min-w-0 flex-1">
+						<li key={item.to} className="min-w-fit flex-1">
 							<Link
 								to={item.to}
 								activeOptions={{ exact: item.to === "/campo" }}

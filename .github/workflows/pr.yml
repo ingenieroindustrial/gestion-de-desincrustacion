@@ -33,6 +33,8 @@ jobs:
         run: npm run test:coverage
       - name: Build
         run: npm run build
+      - name: Presupuesto de JS y CSS inicial (§10)
+        run: npm run budget
 
   e2e:
     name: E2E (${{ matrix.name }})

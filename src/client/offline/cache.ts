@@ -1,5 +1,5 @@
 import { ApiProblem, api } from "../lib/api.ts";
-import { fieldDb } from "./db.ts";
+import { openFieldDb } from "./db.ts";
 
 /**
  * Lee de la API y guarda una copia en el teléfono. Sin señal, responde con la
@@ -8,11 +8,13 @@ import { fieldDb } from "./db.ts";
 export async function cachedApi<T>(path: string): Promise<T & { offlineCopy?: string }> {
 	try {
 		const value = await api<T>(path);
-		void fieldDb.cache.put({ key: path, value, savedAt: new Date().toISOString() });
+		void openFieldDb().then((db) =>
+			db.cache.put({ key: path, value, savedAt: new Date().toISOString() }),
+		);
 		return value as T & { offlineCopy?: string };
 	} catch (error) {
 		if (error instanceof ApiProblem && error.code === "network_error") {
-			const copy = await fieldDb.cache.get(path);
+			const copy = await (await openFieldDb()).cache.get(path);
 			if (copy) return { ...(copy.value as T), offlineCopy: copy.savedAt };
 		}
 		throw error;
@@ -21,5 +23,5 @@ export async function cachedApi<T>(path: string): Promise<T & { offlineCopy?: st
 
 /** Borra las copias locales al salir de la cuenta; la cola espera a que su autor vuelva a ingresar. */
 export async function clearFieldCache() {
-	await fieldDb.cache.clear();
+	await (await openFieldDb()).cache.clear();
 }

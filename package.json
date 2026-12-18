@@ -20,7 +20,8 @@
 		"db:migrate:local": "node scripts/local-db.mjs migrate",
 		"db:seed:generate": "node --experimental-strip-types db/seed/generate.ts",
 		"db:seed": "node scripts/local-db.mjs seed",
-		"db:reset": "node scripts/local-db.mjs reset"
+		"db:reset": "node scripts/local-db.mjs reset",
+		"budget": "node scripts/budget.mjs"
 	},
 	"dependencies": {
 		"@dnd-kit/core": "^6.3.1",

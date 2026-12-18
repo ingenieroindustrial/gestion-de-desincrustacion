@@ -183,7 +183,7 @@ export function CrewTimelinePage({ roles }: { roles: Role[] }) {
 							<div
 								className={cx(
 									"hidden flex-col border-t border-rule lg:flex",
-									calendar.isFetching && "opacity-70 transition-opacity",
+									calendar.isFetching && "opacity-90 transition-opacity",
 								)}
 							>
 								<div className="grid grid-cols-[12rem_1fr] border-b border-rule">
