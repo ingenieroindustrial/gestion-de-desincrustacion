@@ -1,10 +1,17 @@
-import { ArrowLeftIcon, FlaskIcon, NotePencilIcon, PrinterIcon } from "@phosphor-icons/react";
+import {
+	ArrowLeftIcon,
+	FileTextIcon,
+	FlaskIcon,
+	NotePencilIcon,
+	PrinterIcon,
+} from "@phosphor-icons/react";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { useMemo } from "react";
 import { createPortal, flushSync } from "react-dom";
 import { formatInteger, formatIsoDay } from "../../../shared/format.ts";
-import { readingMeets, readingsStatus } from "../../../shared/round/schemas.ts";
+import { type DailyReport, dailyReports, dailyRole } from "../../../shared/round/daily.ts";
+import { readingMeets, readingsStatus, SIGNATURE_ROLES } from "../../../shared/round/schemas.ts";
 import { monthRange } from "../../../shared/scheduling/days.ts";
 import { todayInBogota } from "../../../shared/work-order/overdue.ts";
 import { rolesOf, useSession } from "../../auth/session.ts";
@@ -19,8 +26,9 @@ import { Segmented } from "../../ui/Segmented.tsx";
 import { MeetsTag } from "../../ui/StatusTag.tsx";
 import { PageHeader } from "../common/PageHeader.tsx";
 import { ClassPicker, type PlaceFilter, PlaceSelects } from "../schedule/filters.tsx";
-import { type RoundOrder, ROUNDS_KEY, type StoredRound } from "./api.ts";
-import { RoundSheet } from "./RoundSheet.tsx";
+import { ROUNDS_KEY } from "./api.ts";
+import { DailySignatures } from "./DailySignatures.tsx";
+import { RoundSheet, type SheetVisit } from "./RoundSheet.tsx";
 
 type View = "visits" | "missing" | "sheets";
 
@@ -33,12 +41,8 @@ export interface RoundReportSearch extends PlaceFilter {
 }
 
 /** Una visita realizada, en la fecha en que se marcó. Sin ronda, falta registrarla. */
-interface Visit {
-	order: RoundOrder;
-	visitDate: string;
-	round: StoredRound | null;
-}
-type Sheet = Visit & { round: StoredRound };
+type Visit = SheetVisit;
+type Report = DailyReport<Visit>;
 
 /** Visitas por informe: más de esto conviene partirlo por semanas o por servicio. */
 const MAX_VISITS = 400;
@@ -53,15 +57,20 @@ async function fetchVisits(params: URLSearchParams) {
 		items.push(...page.items);
 		after = page.next;
 	} while (after && items.length < MAX_VISITS);
-	return { items: items.slice(0, MAX_VISITS), truncated: Boolean(after) };
+	if (!after) return { items, truncated: false };
+	// El último día puede venir a medias: se deja fuera para no mostrar una hoja incompleta.
+	const last = items.at(-1)?.visitDate;
+	const whole = items.filter((v) => v.visitDate !== last);
+	return { items: whole.length > 0 ? whole : items, truncated: true };
 }
 
 const plural = (n: number, one: string, many: string) =>
 	`${formatInteger(n)} ${n === 1 ? one : many}`;
 
 /**
- * Informe de rondas (ADR 0029). Toda visita marcada como realizada entra sola en su fecha; desde
- * aquí se le registra la luminometría, y cada ronda llena se imprime con el estilo del formato.
+ * Informe de rondas (ADR 0029 y 0031). Toda visita marcada como realizada entra sola en su fecha;
+ * desde aquí se le registra la luminometría. Cada servicio tiene una hoja por día, con todas sus
+ * visitas, y se firma una sola vez.
  */
 export function RoundReportPage({
 	search,
@@ -94,9 +103,8 @@ export function RoundReportPage({
 		enabled: !invalid,
 	});
 	const visits = useMemo(() => report.data?.items ?? [], [report.data]);
-	const sheets = useMemo(() => visits.filter((v): v is Sheet => v.round !== null), [visits]);
-	const missing = useMemo(() => visits.filter((v) => !v.round?.readings.length), [visits]);
-	const unfilled = visits.length - sheets.length;
+	const reports = useMemo(() => dailyReports(visits), [visits]);
+	const missing = visits.filter((v) => !v.round?.readings.length).length;
 
 	const print = () => {
 		if (view !== "sheets") flushSync(() => onSearch({ view: "sheets" }));
@@ -115,13 +123,13 @@ export function RoundReportPage({
 							<ArrowLeftIcon aria-hidden="true" size={18} />
 							Volver a Ronda
 						</Link>
-						<Button icon={<PrinterIcon size={18} />} onClick={print} disabled={sheets.length === 0}>
+						<Button icon={<PrinterIcon size={18} />} onClick={print} disabled={visits.length === 0}>
 							Imprimir o guardar PDF
 						</Button>
 					</>
 				}
 			>
-				Cada visita marcada como realizada entra aquí, en la fecha en que se hizo.
+				Una hoja por servicio y día. Cada visita marcada como realizada entra sola en la suya.
 			</PageHeader>
 			<div className="flex flex-col gap-6 px-4 py-6 md:px-8">
 				{!search.ids && (
@@ -173,19 +181,23 @@ export function RoundReportPage({
 								]}
 							/>
 							<p className="text-sm text-graphite" aria-live="polite">
-								{plural(visits.length, "visita realizada", "visitas realizadas")} ·{" "}
-								{formatInteger(missing.length)} sin luminometría
+								{plural(visits.length, "visita realizada", "visitas realizadas")} en{" "}
+								{plural(reports.length, "hoja", "hojas")} · {formatInteger(missing)} sin
+								luminometría
 							</p>
 						</div>
 						{report.data?.truncated && (
-							<Message tone="caution" title={`Se muestran las primeras ${MAX_VISITS} visitas`}>
+							<Message
+								tone="caution"
+								title={`Se muestran las primeras ${formatInteger(visits.length)} visitas`}
+							>
 								Acorte las fechas o elija un servicio para ver las demás.
 							</Message>
 						)}
 						{view === "sheets" ? (
-							<Sheets sheets={sheets} unfilled={unfilled} />
+							<Sheets reports={reports} canWrite={canWrite} />
 						) : (
-							<VisitDays visits={view === "missing" ? missing : visits} canWrite={canWrite} />
+							<ReportDays reports={reports} onlyMissing={view === "missing"} canWrite={canWrite} />
 						)}
 					</>
 				)}
@@ -194,13 +206,27 @@ export function RoundReportPage({
 	);
 }
 
-/** Las visitas agrupadas por el día en que se realizaron, de la más reciente a la más antigua. */
-function VisitDays({ visits, canWrite }: { visits: readonly Visit[]; canWrite: boolean }) {
+/** Días, del más reciente al más antiguo; dentro, una tarjeta por servicio. */
+function ReportDays({
+	reports,
+	onlyMissing,
+	canWrite,
+}: {
+	reports: readonly Report[];
+	onlyMissing: boolean;
+	canWrite: boolean;
+}) {
 	const days = useMemo(() => {
-		const map = new Map<string, Visit[]>();
-		for (const v of visits) map.set(v.visitDate, [...(map.get(v.visitDate) ?? []), v]);
+		const map = new Map<string, { report: Report; shown: Visit[] }[]>();
+		for (const report of reports) {
+			const shown = onlyMissing
+				? report.visits.filter((v) => !v.round?.readings.length)
+				: report.visits;
+			if (shown.length > 0)
+				map.set(report.date, [...(map.get(report.date) ?? []), { report, shown }]);
+		}
 		return [...map].reverse();
-	}, [visits]);
+	}, [reports, onlyMissing]);
 	if (days.length === 0)
 		return (
 			<EmptyState title="Todo tiene luminometría">
@@ -208,39 +234,94 @@ function VisitDays({ visits, canWrite }: { visits: readonly Visit[]; canWrite: b
 			</EmptyState>
 		);
 	return days.map(([day, list], d) => (
-		<section key={day} aria-labelledby={`dia-${day}`} className="flex flex-col gap-3">
-			<h2 id={`dia-${day}`} className="flex items-baseline gap-2 text-lg font-semibold">
+		<section key={day} aria-labelledby={`dia-${day}`} className="flex flex-col gap-4">
+			<h2 id={`dia-${day}`} className="text-xl font-semibold">
 				<time dateTime={day}>{formatIsoDay(day)}</time>
-				<span className="text-sm font-normal text-graphite">
-					{plural(list.length, "visita", "visitas")}
-				</span>
 			</h2>
-			<ul className="flex flex-col gap-2">
-				{list.map((v, i) => (
-					<VisitRow key={v.order.id} visit={v} index={d + i} canWrite={canWrite} />
-				))}
-			</ul>
+			{list.map(({ report, shown }, i) => (
+				<ServiceCard
+					key={report.key}
+					report={report}
+					shown={shown}
+					index={d + i}
+					canWrite={canWrite}
+				/>
+			))}
 		</section>
 	));
 }
 
-function VisitRow({ visit, index, canWrite }: { visit: Visit; index: number; canWrite: boolean }) {
+/** La hoja de un servicio en un día: sus visitas y el paso a verla y firmarla. */
+function ServiceCard({
+	report,
+	shown,
+	index,
+	canWrite,
+}: {
+	report: Report;
+	shown: readonly Visit[];
+	index: number;
+	canWrite: boolean;
+}) {
+	const order = report.visits[0]?.order;
+	if (!order) return null;
+	const signatures = SIGNATURE_ROLES.filter(
+		(r) => dailyRole(report.visits, r).unsigned.length === 0,
+	).length;
+	return (
+		<article
+			className="rise surface overflow-hidden"
+			style={step(index)}
+			aria-label={`${order.unitName}, ${formatIsoDay(report.date)}`}
+		>
+			<header className="flex flex-wrap items-center gap-x-4 gap-y-3 border-b border-rule bg-paper-sunk p-4">
+				<div className="min-w-48 flex-1">
+					<h3 className="text-lg font-semibold">{order.unitName}</h3>
+					<p className="text-sm text-graphite">
+						{order.siteName} · {plural(report.visits.length, "visita", "visitas")} ·{" "}
+						{signatures === 3 ? "Hoja firmada" : `${signatures} de 3 firmas`}
+					</p>
+				</div>
+				<Link
+					to="/ronda/informe"
+					search={{
+						from: report.date,
+						to: report.date,
+						siteId: order.siteId,
+						unitId: report.unitId,
+						view: "sheets",
+					}}
+					className={cx(buttonClasses("secondary"), "min-h-12 max-sm:w-full")}
+				>
+					<FileTextIcon aria-hidden="true" size={18} />
+					{canWrite && signatures < 3 ? "Ver hoja y firmar" : "Ver hoja"}
+					<span className="sr-only">
+						{" "}
+						de {order.unitName} del {formatIsoDay(report.date)}
+					</span>
+				</Link>
+			</header>
+			<ul className="divide-y divide-rule">
+				{shown.map((v) => (
+					<VisitRow key={v.order.id} visit={v} canWrite={canWrite} />
+				))}
+			</ul>
+		</article>
+	);
+}
+
+function VisitRow({ visit, canWrite }: { visit: Visit; canWrite: boolean }) {
 	const { order: o, round } = visit;
 	const readings = round?.readings ?? [];
 	const status = readingsStatus(readings);
 	const signatures = round?.signatures.length ?? 0;
 	const fill = canWrite && status === "none" && signatures === 0 && o.status !== "closed";
 	return (
-		<li
-			className="rise surface grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-3 p-4 lg:grid-cols-[minmax(0,1fr)_13rem_10rem_15rem]"
-			style={step(index)}
-		>
+		<li className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-3 p-4 lg:grid-cols-[minmax(0,1fr)_13rem_10rem_15rem]">
 			<div className="flex min-w-0 flex-col">
 				<span className="font-mono text-lg leading-tight font-semibold">{o.assetCode}</span>
 				<span className="truncate text-sm">{o.assetName}</span>
-				<span className="text-sm text-graphite">
-					{o.unitName} · {o.floorName}
-				</span>
+				<span className="text-sm text-graphite">{o.floorName}</span>
 			</div>
 			<div className="flex flex-col items-end gap-1 text-sm lg:items-start">
 				{status === "none" ? (
@@ -279,34 +360,30 @@ function VisitRow({ visit, index, canWrite }: { visit: Visit; index: number; can
 	);
 }
 
-/** Una hoja por ronda, con la misma cuadrícula del formato en papel. */
-function Sheets({ sheets, unfilled }: { sheets: readonly Sheet[]; unfilled: number }) {
+/** Las hojas con la cuadrícula del formato en papel, cada una con sus firmas. */
+function Sheets({ reports, canWrite }: { reports: readonly Report[]; canWrite: boolean }) {
 	return (
 		<>
-			{unfilled > 0 && (
-				<Message
-					tone="caution"
-					title={`${plural(unfilled, "visita no tiene", "visitas no tienen")} hoja todavía`}
-				>
-					Regístrelas en «Sin luminometría» para que salgan impresas.
-				</Message>
-			)}
-			{sheets.length > 0 && (
+			{reports.map((r) => (
 				<div
-					className="round-preview flex flex-col gap-8 overflow-x-auto rounded-lg bg-paper-sunk p-4 [&>*]:mx-auto [&>*]:shrink-0 [&>*]:[contain-intrinsic-size:auto_297mm] [&>*]:[content-visibility:auto]"
-					tabIndex={0}
-					role="region"
-					aria-label="Vista previa del informe"
+					key={r.key}
+					className="flex flex-col gap-3 [contain-intrinsic-size:auto_300mm] [content-visibility:auto]"
 				>
-					{sheets.map((s) => (
-						<RoundSheet key={s.order.id} order={s.order} round={s.round} />
-					))}
+					{canWrite && <DailySignatures visits={r.visits} />}
+					<div
+						className="round-preview overflow-x-auto rounded-lg bg-paper-sunk p-4 [&>*]:mx-auto"
+						tabIndex={0}
+						role="region"
+						aria-label={`Hoja de ${r.visits[0]?.order.unitName ?? ""} del ${formatIsoDay(r.date)}`}
+					>
+						<RoundSheet visits={r.visits} />
+					</div>
 				</div>
-			)}
+			))}
 			{createPortal(
 				<div className="round-print-root" aria-hidden="true">
-					{sheets.map((s) => (
-						<RoundSheet key={s.order.id} order={s.order} round={s.round} />
+					{reports.map((r) => (
+						<RoundSheet key={r.key} visits={r.visits} />
 					))}
 				</div>,
 				document.body,

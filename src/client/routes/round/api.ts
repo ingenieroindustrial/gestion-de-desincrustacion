@@ -14,6 +14,7 @@ export interface RoundOrder {
 	assetCode: string;
 	assetName: string;
 	assetClass: "room" | "equipment";
+	unitId: string;
 	unitName: string;
 	floorName: string;
 	siteId: string;
@@ -43,6 +44,8 @@ export interface RoundDetail {
 		specificLocation: string;
 		equipment: { name: string; serial: string | null }[];
 		surfaces: string[];
+		/** Falta en las copias guardadas sin conexión antes del ADR 0031. */
+		minutes?: number;
 	};
 	rluLimit: number | null;
 	policy: { title: string; acceptanceText: string } | null;

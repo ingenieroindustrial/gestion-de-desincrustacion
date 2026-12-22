@@ -5,6 +5,7 @@ import {
 	EQUIPMENT_STATES,
 	suggestMeets,
 } from "../../../shared/round/schemas.ts";
+import { outsideWorkHours, WORK_HOURS_TEXT } from "../../../shared/round/hours.ts";
 import { bogotaHhmm } from "../../../shared/schemas/work-orders.ts";
 import { formatRlu } from "../../../shared/format.ts";
 import { Button } from "../../ui/Button.tsx";
@@ -119,9 +120,16 @@ export function RoundForm({
 	const suggested = (text: string) =>
 		text.trim() === "" || Number.isNaN(Number(text)) ? null : suggestMeets(Number(text), rluLimit);
 
+	const outside =
+		draft.roundDate !== "" && outsideWorkHours(draft.roundDate, [draft.startTime, draft.endTime]);
+
 	return (
 		<>
-			<Section title="Visita" index={0}>
+			<Section
+				title="Visita"
+				hint="La hora se pone sola, según cuándo se marcó la visita. Cámbiela si fue distinta."
+				index={0}
+			>
 				<div className="grid gap-4 md:grid-cols-2">
 					<Field
 						label="Fecha"
@@ -146,6 +154,11 @@ export function RoundForm({
 						error={errors.specificLocation}
 					/>
 				</div>
+				{outside && (
+					<p role="status" className="text-sm font-semibold text-caution">
+						Queda por fuera de la jornada ({WORK_HOURS_TEXT}). Revise la fecha y las horas.
+					</p>
+				)}
 			</Section>
 
 			<Section
