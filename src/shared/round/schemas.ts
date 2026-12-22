@@ -25,12 +25,12 @@ const optional = (max: number) =>
 	z
 		.string()
 		.trim()
-		.max(max, `Use máximo ${max} caracteres.`)
+		.max(max, `Usa máximo ${max} caracteres.`)
 		.nullish()
 		.transform((v) => v || null);
 const rlu = z
-	.number({ error: "Escriba el valor medido." })
-	.int("Use un número entero.")
+	.number({ error: "Escribe el valor medido." })
+	.int("Usa un número entero.")
 	.min(0, "El valor no puede ser negativo.")
 	.max(9_999_999, "El valor es muy alto.");
 
@@ -43,7 +43,7 @@ export const roundEquipmentSchema = z.object({
 	name: z
 		.string()
 		.trim()
-		.min(1, "Escriba el nombre del equipo.")
+		.min(1, "Escribe el nombre del equipo.")
 		.max(120, "El nombre es muy largo."),
 	serial: optional(60),
 	/** Sin estado mientras no se revisa: la luminometría se puede guardar antes. */
@@ -56,9 +56,9 @@ export type RoundEquipment = z.infer<typeof roundEquipmentSchema>;
 
 export const roundReadingSchema = z
 	.object({
-		surface: z.string().trim().min(1, "Escriba la superficie.").max(120, "El texto es muy largo."),
+		surface: z.string().trim().min(1, "Escribe la superficie.").max(120, "El texto es muy largo."),
 		rlu,
-		meets: z.boolean({ error: "Indique si cumple." }),
+		meets: z.boolean({ error: "Indica si cumple." }),
 		/** Segunda medición después de limpiar de nuevo una superficie que no cumplió. */
 		retestRlu: rlu.nullish().transform((v) => v ?? null),
 		retestMeets: z
@@ -69,7 +69,7 @@ export const roundReadingSchema = z
 	})
 	.refine((r) => (r.retestRlu === null) === (r.retestMeets === null), {
 		path: ["retestMeets"],
-		message: "Indique el valor y si cumple en la segunda medición.",
+		message: "Indica el valor y si cumple en la segunda medición.",
 	})
 	.refine((r) => r.retestRlu === null || !r.meets, {
 		path: ["retestRlu"],
@@ -84,7 +84,7 @@ export const roundContentSchema = z.object({
 	specificLocation: z
 		.string()
 		.trim()
-		.min(1, "Escriba la ubicación específica.")
+		.min(1, "Escribe la ubicación específica.")
 		.max(120, "El texto es muy largo."),
 	equipment: z.array(roundEquipmentSchema).max(60, "Máximo 60 equipos por ronda."),
 	otherNotes: optional(1500),
@@ -139,24 +139,24 @@ export const suggestMeets = (value: number, limit: number | null): boolean | nul
 /** Trazo de la firma: solo `<svg>` con `<path>`, como lo genera el recuadro de firma. */
 const signatureSvg = z
 	.string()
-	.max(60_000, "La firma es muy pesada. Bórrela y firme de nuevo.")
+	.max(60_000, "La firma es muy pesada. Bórrala y firma de nuevo.")
 	.regex(
 		/^<svg xmlns="http:\/\/www\.w3\.org\/2000\/svg" viewBox="[\d. ]+"[^<>]*>(?:<path [^<>]*\/>)+<\/svg>$/,
-		"La firma no es válida. Bórrela y firme de nuevo.",
+		"La firma no es válida. Bórrala y firma de nuevo.",
 	);
 
 export const roundSignSchema = z.object({
-	role: z.enum(SIGNATURE_ROLES, { error: "Elija quién firma." }),
+	role: z.enum(SIGNATURE_ROLES, { error: "Elige quién firma." }),
 	fullName: z
 		.string()
 		.trim()
-		.min(5, "Escriba el nombre completo.")
+		.min(5, "Escribe el nombre completo.")
 		.max(120, "El nombre es muy largo."),
 	jobTitle: optional(80),
 	signatureSvg,
 	/** Huella del contenido que la persona vio al firmar. */
 	contentSha256: z.string().regex(/^[0-9a-f]{64}$/, "La huella no es válida."),
-	accepted: z.literal(true, { error: "Debe aceptar la declaración para firmar." }),
+	accepted: z.literal(true, { error: "Debes aceptar la declaración para firmar." }),
 	signedAt: z.iso.datetime(),
 });
 export type RoundSign = z.input<typeof roundSignSchema>;
@@ -165,8 +165,8 @@ export const clearSignaturesSchema = z.object({
 	reason: z
 		.string()
 		.trim()
-		.min(5, "Explique por qué se quitan las firmas.")
-		.max(300, "Use máximo 300 caracteres."),
+		.min(5, "Explica por qué se quitan las firmas.")
+		.max(300, "Usa máximo 300 caracteres."),
 });
 
 /** Solo los campos del formato, en forma canónica, para calcular la huella. */

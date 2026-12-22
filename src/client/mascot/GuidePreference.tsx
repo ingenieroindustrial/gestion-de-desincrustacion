@@ -12,7 +12,7 @@ export function GuidePreference({ userId }: { userId: string }) {
 			</h2>
 			<Checkbox
 				label="Mostrar la explicación al abrir un módulo por primera vez"
-				hint="Con «¿Cómo funciona?», junto al título, la puede ver cuando quiera."
+				hint="Con «¿Cómo funciona?», junto al título, la puedes ver cuando quieras."
 				checked={auto}
 				onChange={(checked) => {
 					setGuideAuto(userId, checked);

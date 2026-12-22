@@ -139,7 +139,7 @@ describe("llenar la ronda (ADR 0029)", () => {
 	});
 });
 
-describe("firmas y cierre", () => {
+describe("firmas y cierra", () => {
 	it("no se firma una ronda sin guardar o incompleta", async () => {
 		const missing = await bio.request("POST", "/api/v1/rounds/w4/signatures", {
 			role: "delivered",
@@ -246,6 +246,20 @@ describe("informe de rondas", () => {
 		]);
 	});
 
+	it("por habitación trae la habitación y sus equipos realizados en esa fecha, nada más", async () => {
+		const day = addDays(today, -5);
+		await createOrder("h1", { asset: "a1", status: "done", date: day, doneAt: `${day}T15:00:00Z` });
+		await createOrder("h2", { asset: "e1", status: "done", date: day, doneAt: `${day}T16:00:00Z` });
+		await createOrder("h3", { asset: "a2", status: "done", date: day, doneAt: `${day}T16:00:00Z` });
+		const { items } = (await json(
+			await bio.request("GET", `/api/v1/rounds/report?from=${day}&to=${day}&roomId=a1`),
+		)) as unknown as { items: { order: Json }[] };
+		expect(items.map((i) => i.order)).toMatchObject([
+			{ code: "DES-T-h1", roomId: null },
+			{ code: "DES-T-h2", roomId: "a1", roomCode: "HAB-412" },
+		]);
+	});
+
 	it("trae las rondas completas por rango o por órdenes, con filtros y alcance", async () => {
 		type Report = {
 			items: { order: { code: string }; visitDate: string; round: Json | null }[];
@@ -258,11 +272,11 @@ describe("informe de rondas", () => {
 		const range = `from=${today}&to=${today}`;
 		const all = await get(management, range);
 		expect(all.items.map((i) => i.order.code)).toEqual(["DES-T-w1", "DES-T-w2"]);
-		// Una ronda guardada de una visita aún pendiente solo sale al pedirla por su orden.
+		// Una ronda guardada de una visita aún pendiente no sale, ni al pedirla por su orden.
 		await createOrder("w5", { asset: "a2", date: addDays(today, 30) });
 		await save("w5");
 		expect((await get(bio, range)).items).toHaveLength(2);
-		expect((await get(bio, "ids=w5")).items.map((i) => i.order.code)).toEqual(["DES-T-w5"]);
+		expect((await get(bio, "ids=w5")).items).toEqual([]);
 		expect(all.items[0]?.round).toMatchObject({ specificLocation: "Habitación 412" });
 		expect(all.next).toBeNull();
 		expect(all.items[0]).toMatchObject({ visitDate: today });

@@ -10,6 +10,7 @@ import { outsideWorkHours, WORK_HOURS_TEXT } from "../../../shared/round/hours.t
 import { bogotaHhmm } from "../../../shared/schemas/work-orders.ts";
 import { formatIsoDay, formatRlu } from "../../../shared/format.ts";
 import { Button } from "../../ui/Button.tsx";
+import { cx } from "../../ui/cx.ts";
 import { Field, TextArea } from "../../ui/Field.tsx";
 import { step } from "../../ui/motion.tsx";
 import { Segmented } from "../../ui/Segmented.tsx";
@@ -42,23 +43,29 @@ function Section({
 	hint,
 	index,
 	id,
+	compact = false,
 	children,
 }: {
-	id?: string;
+	id?: string | undefined;
+	compact?: boolean;
 	title: string;
 	hint?: ReactNode;
 	index: number;
 	children: ReactNode;
 }) {
+	const Heading = compact ? "h3" : "h2";
 	return (
 		<section
 			id={id}
-			className="rise surface flex scroll-mt-20 flex-col gap-4 p-4 md:p-6"
+			className={cx(
+				"flex scroll-mt-20 flex-col gap-4",
+				compact ? "border-t border-rule pt-4" : "rise surface p-4 md:p-6",
+			)}
 			style={step(index * 2)}
 			aria-label={title}
 		>
 			<div>
-				<h2 className="text-lg font-semibold">{title}</h2>
+				<Heading className="text-lg font-semibold">{title}</Heading>
 				{hint && <p className="text-sm text-graphite">{hint}</p>}
 			</div>
 			{children}
@@ -140,13 +147,13 @@ function AddEquipment({
 	if (day.isError && choices.size === 0)
 		return (
 			<p role="status" className="text-sm font-semibold text-caution">
-				No se pudo cargar la lista de equipos realizados. Vuelva a abrir la ronda con señal.
+				No se pudo cargar la lista de equipos realizados. Vuelve a abrir la ronda con señal.
 			</p>
 		);
 	if (day.isSuccess && choices.size === 0)
 		return (
 			<p role="status" className="text-sm text-graphite">
-				No hay más equipos realizados el {formatIsoDay(date)}. Márquelos como realizados en
+				No hay más equipos realizados el {formatIsoDay(date)}. Márcalos como realizados en
 				Seguimiento Biomédica y aparecerán aquí.
 			</p>
 		);
@@ -156,7 +163,7 @@ function AddEquipment({
 				label="Equipo realizado el mismo día"
 				size="field"
 				className="wide min-w-0 lg:flex-1"
-				placeholder={day.isLoading ? "Cargando…" : "Elija el equipo"}
+				placeholder={day.isLoading ? "Cargando…" : "Elige el equipo"}
 				options={[...choices].map(([value, { label }]) => ({ value, label }))}
 				value={pick ? chosen : ""}
 				onChange={(e) => setChosen(e.target.value)}
@@ -186,6 +193,7 @@ export function RoundForm({
 	unitName,
 	orderId,
 	ownEquipment,
+	compact = false,
 	onChange,
 }: {
 	orderId: string;
@@ -195,6 +203,8 @@ export function RoundForm({
 	errors: DraftErrors;
 	rluLimit: number | null;
 	unitName: string;
+	/** En la lista solo van estados, luminometría y baterías; el resto se llena solo (ADR 0045). */
+	compact?: boolean;
 	onChange: (patch: Partial<RoundDraft>) => void;
 }) {
 	const setEquipment = (key: string, patch: Partial<EquipmentDraft>) =>
@@ -210,45 +220,52 @@ export function RoundForm({
 
 	return (
 		<>
-			<Section
-				title="Visita"
-				hint="La hora se pone sola, según cuándo se marcó la visita. Cámbiela si fue distinta."
-				index={0}
-			>
-				<div className="grid gap-4 md:grid-cols-2">
-					<Field
-						label="Fecha"
-						type="date"
-						size="field"
-						value={draft.roundDate}
-						onChange={(e) => onChange({ roundDate: e.target.value })}
-						error={errors.roundDate}
-					/>
-					<TimeField
-						label="Hora de inicio"
-						value={draft.startTime}
-						onChange={(startTime) => onChange({ startTime })}
-						error={errors.startTime}
-					/>
-					<Field label="Servicio" size="field" value={unitName} readOnly />
-					<Field
-						label="Ubicación específica"
-						size="field"
-						value={draft.specificLocation}
-						onChange={(e) => onChange({ specificLocation: e.target.value })}
-						error={errors.specificLocation}
-					/>
-				</div>
-				{outside && (
-					<p role="status" className="text-sm font-semibold text-caution">
-						Queda por fuera de la jornada ({WORK_HOURS_TEXT}). Revise la fecha y las horas.
-					</p>
-				)}
-			</Section>
+			{!compact && (
+				<Section
+					title="Visita"
+					hint="La hora se pone sola, según cuándo se marcó la visita. Cámbiala si fue distinta."
+					index={0}
+				>
+					<div className="grid gap-4 md:grid-cols-2">
+						<Field
+							label="Fecha"
+							type="date"
+							size="field"
+							value={draft.roundDate}
+							onChange={(e) => onChange({ roundDate: e.target.value })}
+							error={errors.roundDate}
+						/>
+						<TimeField
+							label="Hora de inicio"
+							value={draft.startTime}
+							onChange={(startTime) => onChange({ startTime })}
+							error={errors.startTime}
+						/>
+						<Field label="Servicio" size="field" value={unitName} readOnly />
+						<Field
+							label="Ubicación específica"
+							size="field"
+							value={draft.specificLocation}
+							onChange={(e) => onChange({ specificLocation: e.target.value })}
+							error={errors.specificLocation}
+						/>
+					</div>
+					{outside && (
+						<p role="status" className="text-sm font-semibold text-caution">
+							Queda por fuera de la jornada ({WORK_HOURS_TEXT}). Revisa la fecha y las horas.
+						</p>
+					)}
+				</Section>
+			)}
 
 			<Section
 				title="Equipos revisados"
-				hint="Solo se agregan equipos que se marcaron como realizados el mismo día."
+				compact={compact}
+				hint={
+					compact
+						? undefined
+						: "Solo se agregan equipos que se marcaron como realizados el mismo día."
+				}
 				index={1}
 			>
 				{draft.equipment.map((e, i) => (
@@ -257,43 +274,54 @@ export function RoundForm({
 						className="rise grid grid-cols-2 gap-x-3 gap-y-4 border-t border-rule pt-4 md:gap-x-4"
 					>
 						<legend className="sr-only">Equipo {i + 1}</legend>
-						<div className="col-span-2 flex items-end gap-2 xl:col-span-1">
-							<Field
-								label="Nombre del equipo"
-								size="field"
-								className="min-w-0 flex-1"
-								value={e.name}
-								readOnly
-								error={errors[`equipment.${e.key}.name`]}
-							/>
-							<Button
-								variant="quiet"
-								size="field"
-								className="px-3!"
-								aria-label={`Quitar ${e.name || `equipo ${i + 1}`}`}
-								onClick={() =>
-									onChange({ equipment: draft.equipment.filter((x) => x.key !== e.key) })
-								}
-							>
-								<TrashIcon aria-hidden="true" size={22} />
-							</Button>
-						</div>
-						<div className="col-span-2 grid grid-cols-2 gap-3 md:gap-4 xl:col-span-1">
-							<Field
-								label="SN / Activo"
-								size="field"
-								value={e.serial}
-								readOnly
-								error={errors[`equipment.${e.key}.serial`]}
-							/>
-							<Field
-								label="# Reporte"
-								size="field"
-								value={e.reportNumber}
-								onChange={(x) => setEquipment(e.key, { reportNumber: x.target.value })}
-								error={errors[`equipment.${e.key}.reportNumber`]}
-							/>
-						</div>
+						{compact ? (
+							<p className="col-span-2">
+								<span className="font-semibold">{e.name}</span>
+								{e.serial && (
+									<span className="block font-mono text-sm text-graphite">{e.serial}</span>
+								)}
+							</p>
+						) : (
+							<>
+								<div className="col-span-2 flex items-end gap-2 xl:col-span-1">
+									<Field
+										label="Nombre del equipo"
+										size="field"
+										className="min-w-0 flex-1"
+										value={e.name}
+										readOnly
+										error={errors[`equipment.${e.key}.name`]}
+									/>
+									<Button
+										variant="quiet"
+										size="field"
+										className="px-3!"
+										aria-label={`Quitar ${e.name || `equipo ${i + 1}`}`}
+										onClick={() =>
+											onChange({ equipment: draft.equipment.filter((x) => x.key !== e.key) })
+										}
+									>
+										<TrashIcon aria-hidden="true" size={22} />
+									</Button>
+								</div>
+								<div className="col-span-2 grid grid-cols-2 gap-3 md:gap-4 xl:col-span-1">
+									<Field
+										label="SN / Activo"
+										size="field"
+										value={e.serial}
+										readOnly
+										error={errors[`equipment.${e.key}.serial`]}
+									/>
+									<Field
+										label="# Reporta"
+										size="field"
+										value={e.reportNumber}
+										onChange={(x) => setEquipment(e.key, { reportNumber: x.target.value })}
+										error={errors[`equipment.${e.key}.reportNumber`]}
+									/>
+								</div>
+							</>
+						)}
 						<div className="col-span-2 md:col-span-1">
 							<Segmented
 								legend="Estado físico"
@@ -314,39 +342,52 @@ export function RoundForm({
 								error={errors[`equipment.${e.key}.functionalState`]}
 							/>
 						</div>
-						<Field
-							label="Observaciones"
-							size="field"
-							className="col-span-2"
-							value={e.notes}
-							onChange={(x) => setEquipment(e.key, { notes: x.target.value })}
-							error={errors[`equipment.${e.key}.notes`]}
-						/>
+						{!compact && (
+							<Field
+								label="Observaciones"
+								size="field"
+								className="col-span-2"
+								value={e.notes}
+								onChange={(x) => setEquipment(e.key, { notes: x.target.value })}
+								error={errors[`equipment.${e.key}.notes`]}
+							/>
+						)}
 					</fieldset>
 				))}
-				<AddEquipment
-					orderId={orderId}
-					date={draft.roundDate}
-					own={ownEquipment}
-					present={draft.equipment}
-					onAdd={(e) => onChange({ equipment: [...draft.equipment, e] })}
-				/>
-				<TextArea
-					label="Otras observaciones"
-					size="field"
-					value={draft.otherNotes}
-					onChange={(e) => onChange({ otherNotes: e.target.value })}
-					error={errors.otherNotes}
-				/>
+				{compact ? (
+					draft.equipment.length === 0 && (
+						<p className="text-sm">
+							El catálogo no ubica equipos aquí. Si revisaste alguno, agrégalo en la ronda completa.
+						</p>
+					)
+				) : (
+					<AddEquipment
+						orderId={orderId}
+						date={draft.roundDate}
+						own={ownEquipment}
+						present={draft.equipment}
+						onAdd={(e) => onChange({ equipment: [...draft.equipment, e] })}
+					/>
+				)}
+				{!compact && (
+					<TextArea
+						label="Otras observaciones"
+						size="field"
+						value={draft.otherNotes}
+						onChange={(e) => onChange({ otherNotes: e.target.value })}
+						error={errors.otherNotes}
+					/>
+				)}
 			</Section>
 
 			<Section
-				id={READINGS_ID}
+				id={compact ? undefined : READINGS_ID}
 				title="Medición luminometría"
+				compact={compact}
 				hint={
 					rluLimit === null
-						? "Marque si cada superficie cumple. Las que deje sin valor no se guardan."
-						: `Límite configurado: ${formatRlu(rluLimit)}. La app propone el resultado y usted lo confirma.`
+						? "Marca si cada superficie cumple. Las que dejes sin valor no se guardan."
+						: `Límite configurado: ${formatRlu(rluLimit)}. La app propone el resultado y tú lo confirmas.`
 				}
 				index={2}
 			>
@@ -402,7 +443,7 @@ export function RoundForm({
 							<div className="rise grid gap-4 rounded-lg bg-paper-sunk p-4 max-md:col-span-2 md:col-span-3 md:grid-cols-[1.4fr_0.8fr_1.2fr]">
 								<p className="self-center text-sm">
 									<span className="block font-semibold">Segunda medición</span>
-									Si limpiaron de nuevo, mida otra vez. El informe muestra los dos valores.
+									Si limpiaron de nuevo, mide otra vez. El informe muestra los dos valores.
 								</p>
 								<Field
 									label="Nuevo valor"
@@ -451,7 +492,7 @@ export function RoundForm({
 				</Button>
 			</Section>
 
-			<Section title="Cierre de la visita" index={3}>
+			<Section title="Cierre de la visita" compact={compact} index={3}>
 				<div className="grid items-start gap-4 md:grid-cols-2">
 					<Segmented
 						legend="¿Todos los equipos que cuentan con batería quedan conectados a la red eléctrica?"
@@ -464,12 +505,14 @@ export function RoundForm({
 						onChange={(v) => onChange({ batteryConnected: v === "yes" })}
 						error={errors.batteryConnected}
 					/>
-					<TimeField
-						label="Hora final"
-						value={draft.endTime}
-						onChange={(endTime) => onChange({ endTime })}
-						error={errors.endTime}
-					/>
+					{!compact && (
+						<TimeField
+							label="Hora final"
+							value={draft.endTime}
+							onChange={(endTime) => onChange({ endTime })}
+							error={errors.endTime}
+						/>
+					)}
 					{draft.batteryConnected === false && (
 						<TextArea
 							label="¿Por qué motivo?"

@@ -51,13 +51,19 @@ interface RoundOrder {
 	floorName: string;
 	siteId: string;
 	siteName: string;
+	/** Habitación donde el catálogo ubica el equipo. */
+	roomId: string | null;
+	roomCode: string | null;
+	roomName: string | null;
 }
 
 const ORDER_SELECT = `SELECT w.id, w.code, w.status, w.scheduled_date AS scheduledDate, w.done_at AS doneAt,
 	w.closed_at AS closedAt, a.id AS assetId, a.code AS assetCode, a.name AS assetName, a.class AS assetClass,
-	a.unit_id AS unitId, u.name AS unitName, f.name AS floorName, f.site_id AS siteId, s.name AS siteName`;
+	a.unit_id AS unitId, u.name AS unitName, f.name AS floorName, f.site_id AS siteId, s.name AS siteName,
+	rm.id AS roomId, rm.code AS roomCode, rm.name AS roomName`;
 const ORDER_FROM = `FROM work_orders w JOIN assets a ON a.id = w.asset_id JOIN units u ON u.id = a.unit_id
-	JOIN floors f ON f.id = u.floor_id JOIN sites s ON s.id = f.site_id`;
+	JOIN floors f ON f.id = u.floor_id JOIN sites s ON s.id = f.site_id
+	LEFT JOIN assets rm ON rm.id = a.room_id`;
 
 async function loadOrder(db: D1Database, id: string): Promise<RoundOrder> {
 	const row = await db
@@ -241,6 +247,8 @@ const reportQuery = z.object({
 	to: isoDateSchema.optional(),
 	siteId: z.string().max(64).optional(),
 	unitId: z.string().max(64).optional(),
+	/** La habitación con los equipos que están en ella. */
+	roomId: z.string().max(64).optional(),
 	assetClass: z.enum(["room", "equipment"]).optional(),
 	after: z.string().max(80).optional(),
 });
@@ -257,7 +265,7 @@ async function writable(c: Context<AppEnv>) {
 export const roundRoutes = new Hono<AppEnv>()
 	.use(requireAuth)
 	/**
-	 * Informe de rondas, por órdenes o por rango. Toda visita realizada entra en la fecha en que
+	 * Informe de rondas, por órdenes o por rango. Solo entran las visitas realizadas, en la fecha en que
 	 * se realizó, aunque su ronda no esté llena (`round: null`), para registrarla desde ahí.
 	 */
 	.get("/report", async (c) => {
@@ -265,14 +273,14 @@ export const roundRoutes = new Hono<AppEnv>()
 		requireAny(user, READ_REPORTS);
 		const parsed = reportQuery.safeParse(c.req.query());
 		if (!parsed.success)
-			throw new ApiError(422, "invalid_query", "Filtros no válidos", "Revise los filtros.");
+			throw new ApiError(422, "invalid_query", "Filtros no válidos", "Revisa los filtros.");
 		const q = parsed.data;
 		if (!q.ids && !(q.from && q.to))
 			throw new ApiError(
 				422,
 				"invalid_query",
 				"Filtros no válidos",
-				"Elija las órdenes o un rango de fechas.",
+				"Elige las órdenes o un rango de fechas.",
 			);
 		const db = c.env.DB;
 		const scope = await sitesInScope(db, user, READ_REPORTS);
@@ -280,10 +288,11 @@ export const roundRoutes = new Hono<AppEnv>()
 			.prepare(
 				`SELECT * FROM (${ORDER_SELECT}, COALESCE(date(w.done_at, '-5 hours'), rd.round_date) AS visitDate
 				${ORDER_FROM} LEFT JOIN rounds rd ON rd.work_order_id = w.id
-				WHERE w.staged = 0 AND (w.status IN ('done', 'closed') OR (?2 IS NOT NULL AND w.status = 'scheduled' AND rd.id IS NOT NULL))
+				WHERE w.staged = 0 AND w.status IN ('done', 'closed')
 				AND (?1 IS NULL OR f.site_id IN (SELECT value FROM json_each(?1)))
 				AND (?2 IS NULL OR w.id IN (SELECT value FROM json_each(?2)))
 				AND (?5 IS NULL OR f.site_id = ?5) AND (?6 IS NULL OR a.unit_id = ?6) AND (?7 IS NULL OR a.class = ?7)
+				AND (?9 IS NULL OR a.id = ?9 OR a.room_id = ?9)
 				) WHERE (?3 IS NULL OR visitDate >= ?3) AND (?4 IS NULL OR visitDate <= ?4)
 				AND (?8 IS NULL OR visitDate || '|' || code > ?8)
 				ORDER BY visitDate, code LIMIT ${REPORT_PAGE + 1}`,
@@ -297,6 +306,7 @@ export const roundRoutes = new Hono<AppEnv>()
 				q.unitId ?? null,
 				q.assetClass ?? null,
 				q.after ?? null,
+				q.roomId ?? null,
 			)
 			.all<RoundOrder & { visitDate: string }>();
 		const page = results.slice(0, REPORT_PAGE);
@@ -350,7 +360,7 @@ export const roundRoutes = new Hono<AppEnv>()
 		const db = c.env.DB;
 		const date = isoDateSchema.safeParse(c.req.query("date"));
 		if (!date.success)
-			throw new ApiError(422, "invalid_query", "Fecha no válida", "Elija la fecha de la ronda.");
+			throw new ApiError(422, "invalid_query", "Fecha no válida", "Elige la fecha de la ronda.");
 		const order = await loadOrder(db, c.req.param("id"));
 		await ensureScope(db, user, READ_REPORTS, order.siteId);
 		const { results } = await db
@@ -374,7 +384,7 @@ export const roundRoutes = new Hono<AppEnv>()
 				"terminal_state",
 				"La ronda ya no se puede cambiar",
 				order.status === "closed"
-					? "Ya está cerrada con firmas. Registre la corrección como adenda."
+					? "Ya está cerrada con firmas. Registra la corrección como adenda."
 					: "La orden está cancelada.",
 			);
 		const receivedAt = new Date().toISOString();
@@ -383,7 +393,7 @@ export const roundRoutes = new Hono<AppEnv>()
 				422,
 				"future_capture",
 				"La hora del teléfono está adelantada",
-				"Corrija la hora del dispositivo y guarde de nuevo.",
+				"Corrige la hora del dispositivo y guarda de nuevo.",
 			);
 		const current = await db
 			.prepare(
@@ -397,14 +407,14 @@ export const roundRoutes = new Hono<AppEnv>()
 				409,
 				"round_signed",
 				"La ronda ya tiene firmas",
-				"Para corregirla, quite las firmas y vuelva a firmar.",
+				"Para corregirla, quita las firmas y vuelve a firmar.",
 			);
 		if (current && current.capturedAt > body.capturedAt)
 			throw new ApiError(
 				409,
 				"round_newer",
 				"Hay una versión más reciente de esta ronda",
-				"Otra persona u otro dispositivo la guardó después. Ábrala de nuevo para ver los datos vigentes.",
+				"Otra persona u otro dispositivo la guardó después. Ábrela de nuevo para ver los datos vigentes.",
 			);
 		const roundId = current?.id ?? uuidv7();
 		const withIds = <T extends object>(rows: readonly T[]) =>
@@ -482,7 +492,7 @@ export const roundRoutes = new Hono<AppEnv>()
 			throw new ApiError(
 				409,
 				"round_missing",
-				"Primero guarde la ronda",
+				"Primero guarda la ronda",
 				"No hay nada por firmar.",
 			);
 		if (round.signatures.some((s) => s.role === body.role))
@@ -501,7 +511,7 @@ export const roundRoutes = new Hono<AppEnv>()
 				409,
 				"round_changed",
 				"La ronda cambió",
-				"El contenido no es el que la persona vio al firmar. Revise la ronda y firme de nuevo.",
+				"El contenido no es el que la persona vio al firmar. Revisa la ronda y firma de nuevo.",
 			);
 		const receivedAt = new Date().toISOString();
 		if (isFutureCapture(body.signedAt, receivedAt))
@@ -571,7 +581,7 @@ export const roundRoutes = new Hono<AppEnv>()
 				409,
 				"terminal_state",
 				"La ronda está cerrada",
-				"Registre la corrección como adenda.",
+				"Registra la corrección como adenda.",
 			);
 		await db.batch([
 			db

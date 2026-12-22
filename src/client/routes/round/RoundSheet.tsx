@@ -123,7 +123,7 @@ export function RoundSheet({ visits }: { visits: readonly SheetVisit[] }) {
 							"SN / Activo",
 							"Estado físico",
 							"Estado funcional",
-							"# Reporte",
+							"# Reporta",
 							"Observaciones",
 						].map((h) => (
 							<th key={h} scope="col">
@@ -240,7 +240,7 @@ export function RoundSheet({ visits }: { visits: readonly SheetVisit[] }) {
 						</th>
 						<th scope="col">Sí</th>
 						<th scope="col">No</th>
-						<th scope="col">Si su respuesta fue no, ¿por qué motivo?</th>
+						<th scope="col">Si la respuesta fue no, ¿por qué motivo?</th>
 					</tr>
 					<tr>
 						<td className="sheet-center">

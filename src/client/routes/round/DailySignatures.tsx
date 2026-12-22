@@ -1,6 +1,7 @@
 import { CheckCircleIcon, PenNibIcon } from "@phosphor-icons/react";
 import { useQuery } from "@tanstack/react-query";
-import { useState } from "react";
+import { Link } from "@tanstack/react-router";
+import { Fragment, useState } from "react";
 import { formatIsoDay } from "../../../shared/format.ts";
 import { dailyIncomplete, dailyRole } from "../../../shared/round/daily.ts";
 import {
@@ -17,9 +18,16 @@ import { SignForm, type SignTarget } from "./Signatures.tsx";
 
 /**
  * Firmas de la hoja del día (ADR 0031): cada persona firma una vez y su firma queda en todas las
- * visitas del servicio que aún no la tienen.
+ * visitas de la hoja que aún no la tienen.
  */
-export function DailySignatures({ visits }: { visits: readonly SheetVisit[] }) {
+export function DailySignatures({
+	visits,
+	place,
+}: {
+	visits: readonly SheetVisit[];
+	/** La habitación de la hoja. */
+	place: string;
+}) {
 	const [role, setRole] = useState<SignatureRole | null>(null);
 	const [first] = visits;
 	const incomplete = dailyIncomplete(visits);
@@ -32,7 +40,7 @@ export function DailySignatures({ visits }: { visits: readonly SheetVisit[] }) {
 				v.round ? [{ order: v.order, content: v.round }] : [],
 			)
 		: [];
-	const title = `${first.order.unitName} · ${formatIsoDay(first.visitDate)}`;
+	const title = `${place} · ${formatIsoDay(first.visitDate)}`;
 	return (
 		<section
 			aria-label={`Firmas de ${title}`}
@@ -43,7 +51,16 @@ export function DailySignatures({ visits }: { visits: readonly SheetVisit[] }) {
 				<p className="text-sm text-graphite">{visits.map((v) => v.order.assetCode).join(", ")}</p>
 				{!signed && incomplete.length > 0 && (
 					<p className="text-sm font-semibold text-caution">
-						Para firmar, complete {incomplete.map((v) => v.order.assetCode).join(", ")}.
+						Para firmar, completa{" "}
+						{incomplete.map((v, i) => (
+							<Fragment key={v.order.id}>
+								{i > 0 && ", "}
+								<Link to="/ronda/$id" params={{ id: v.order.id }}>
+									{v.order.assetCode}
+								</Link>
+							</Fragment>
+						))}
+						.
 					</p>
 				)}
 			</div>

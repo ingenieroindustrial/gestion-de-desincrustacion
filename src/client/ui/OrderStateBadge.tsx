@@ -10,13 +10,16 @@ import { WORK_ORDER_STATUS_LABELS, type WorkOrderStatus } from "../../shared/wor
 import { cx } from "./cx.ts";
 
 const STATES: Record<WorkOrderStatus, { className: string; Icon: typeof ClockIcon }> = {
-	scheduled: { className: "text-ink border-brand/40 bg-highlight", Icon: ClockIcon },
+	scheduled: {
+		className: "text-pending border-pending-bright/50 bg-pending-wash",
+		Icon: ClockIcon,
+	},
 	done: { className: "text-ok border-ok/40 bg-ok-wash", Icon: CheckCircleIcon },
 	closed: { className: "text-on-status border-ok bg-ok", Icon: LockSimpleIcon },
 	cancelled: { className: "text-graphite border-rule bg-paper", Icon: CircleDashedIcon },
 };
 
-/** Estado de una orden, con icono y texto. Con la fecha, una pendiente atrasada dice «Vencida». */
+/** Estado de una orden, con icono y texto: naranja pendiente, rojo vencida y verde realizada. Con la fecha, una pendiente atrasada dice «Vencida». */
 export function OrderStateBadge({
 	status,
 	scheduledDate,

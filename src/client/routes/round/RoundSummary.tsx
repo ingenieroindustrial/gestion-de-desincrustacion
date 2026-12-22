@@ -36,7 +36,7 @@ export function RoundSummary({ order, round }: { order: RoundOrder; round: Round
 							<span className="text-graphite">
 								Físico: {equipmentStateLabel(e.physicalState)} · Funcional:{" "}
 								{equipmentStateLabel(e.functionalState)}
-								{e.reportNumber && ` · Reporte ${e.reportNumber}`}
+								{e.reportNumber && ` · Reporta ${e.reportNumber}`}
 							</span>
 							{e.notes && <span className="block">{e.notes}</span>}
 						</li>

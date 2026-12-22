@@ -219,7 +219,7 @@ export function SignaturePad({
 						aria-hidden="true"
 						className="pointer-events-none absolute inset-x-6 bottom-4 text-sm text-graphite"
 					>
-						Firme sobre la línea con el dedo o el lápiz
+						Firma sobre la línea con el dedo o el lápiz
 					</p>
 				)}
 			</div>

@@ -359,7 +359,8 @@ const roundReportRoute = createRoute({
 		assetClass: z.enum(["room", "equipment"]).optional().catch(undefined),
 		from: isoDateSchema.optional().catch(undefined),
 		to: isoDateSchema.optional().catch(undefined),
-		view: z.enum(["visits", "missing", "sheets"]).optional().catch(undefined),
+		view: z.enum(["visits", "missing", "unsigned", "sheets"]).optional().catch(undefined),
+		roomId: z.string().optional().catch(undefined),
 	}),
 	component: function RoundReport() {
 		const navigate = roundReportRoute.useNavigate();
