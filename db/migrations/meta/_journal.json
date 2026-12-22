@@ -71,6 +71,13 @@
 			"when": 1797951945564,
 			"tag": "0009_parametros_programacion",
 			"breakpoints": true
+		},
+		{
+			"idx": 10,
+			"version": "6",
+			"when": 1797955285714,
+			"tag": "0010_configuracion_clinica",
+			"breakpoints": true
 		}
 	]
 }

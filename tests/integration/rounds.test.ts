@@ -57,7 +57,7 @@ describe("llenar la ronda (ADR 0029)", () => {
 		const detail = await json(await bio.request("GET", "/api/v1/rounds/w1"));
 		expect(detail).toMatchObject({
 			round: null,
-			rluLimit: null,
+			rluLimit: 50,
 			suggestions: {
 				specificLocation: "Habitación 412 · HAB-412",
 				equipment: [{ name: "Monitor de signos vitales", serial: "EQ-0001" }],

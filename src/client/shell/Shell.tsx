@@ -31,6 +31,7 @@ import { NotificationBell } from "../routes/notifications/NotificationBell.tsx";
 import { AppBar } from "../ui/AppBar.tsx";
 import { Button } from "../ui/Button.tsx";
 import { cx } from "../ui/cx.ts";
+import { LegalFooter } from "./LegalFooter.tsx";
 
 const ICONS: Record<
 	NavIcon,
@@ -103,11 +104,14 @@ export function Shell() {
 			</AppBar>
 			<div className="flex flex-1">
 				<SideNav items={nav} />
-				<main id="contenido" className="min-w-0 flex-1 pb-6">
-					<ScreenSuspense>
-						<Outlet />
-					</ScreenSuspense>
-				</main>
+				<div className="flex min-w-0 flex-1 flex-col">
+					<main id="contenido" className="min-w-0 pb-6">
+						<ScreenSuspense>
+							<Outlet />
+						</ScreenSuspense>
+					</main>
+					<LegalFooter link />
+				</div>
 			</div>
 			<BottomNav items={nav} />
 		</div>

@@ -38,6 +38,7 @@ const HolidaysPage = lazyNamed(
 	() => import("../routes/schedule/plans/HolidaysPage.tsx"),
 	"HolidaysPage",
 );
+const LegalPage = lazyNamed(() => import("../routes/common/LegalPage.tsx"), "LegalPage");
 const RulesPage = lazyNamed(() => import("../routes/schedule/RulesPage.tsx"), "RulesPage");
 const MonthPage = lazyNamed(() => import("../routes/schedule/MonthPage.tsx"), "MonthPage");
 const OrdersPage = lazyNamed(() => import("../routes/schedule/OrdersPage.tsx"), "OrdersPage");
@@ -143,6 +144,11 @@ const profileRoute = createRoute({
 	getParentRoute: () => appRoute,
 	path: "/perfil",
 	component: ProfilePage,
+});
+const legalRoute = createRoute({
+	getParentRoute: () => appRoute,
+	path: "/legal",
+	component: () => <LegalPage />,
 });
 const usersRoute = createRoute({
 	getParentRoute: () => appRoute,
@@ -355,6 +361,7 @@ export const router = createRouter({
 			indexRoute,
 			changePasswordRoute,
 			profileRoute,
+			legalRoute,
 			usersRoute,
 			dashboardRoute,
 			drillRoute,

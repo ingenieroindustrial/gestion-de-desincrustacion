@@ -22,7 +22,7 @@ import { monthlyRoutes } from "./routes/monthly.ts";
 import { orderDetailRoutes } from "./routes/order-detail.ts";
 import { reportRoutes } from "./routes/reports.ts";
 import { roundRoutes } from "./routes/rounds.ts";
-import { signaturePolicyRoutes } from "./routes/signature-policies.ts";
+import { legalRoutes, signaturePolicyRoutes } from "./routes/signature-policies.ts";
 
 export const API_VERSION = "v1";
 
@@ -88,6 +88,7 @@ export function createApp() {
 	app.route(`/api/${API_VERSION}/schedule-batches`, scheduleBatchRoutes);
 	app.route(`/api/${API_VERSION}/holidays`, holidayRoutes);
 	app.route(`/api/${API_VERSION}/schedule-imports`, scheduleImportRoutes);
+	app.route(`/api/${API_VERSION}/legal`, legalRoutes);
 	app.route(`/api/${API_VERSION}/admin/signature-policies`, signaturePolicyRoutes);
 	app.route(`/api/${API_VERSION}/admin/config`, configRoutes);
 	app.route(`/api/${API_VERSION}/notifications`, notificationRoutes);

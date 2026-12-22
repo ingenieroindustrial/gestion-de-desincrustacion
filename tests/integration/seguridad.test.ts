@@ -26,6 +26,7 @@ const MATRIX: { path: string; allowed: Role[] }[] = [
 	{ path: "/admin/users", allowed: ["admin"] },
 	{ path: "/admin/config/settings", allowed: ["admin", "quality"] },
 	{ path: "/admin/signature-policies", allowed: ["admin"] },
+	{ path: "/legal", allowed: [...ROLES] },
 	{ path: "/dashboard", allowed: ALL },
 	{ path: "/reports/monthly", allowed: ALL },
 	{ path: "/orders/no-existe", allowed: ALL },
