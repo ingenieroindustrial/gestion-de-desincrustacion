@@ -388,12 +388,9 @@ function Sheets({ reports, canWrite }: { reports: readonly Report[]; canWrite: b
 	return (
 		<>
 			{reports.map((r) => (
-				<div
-					key={r.key}
-					// Safari no conserva la posición (`overflow-anchor`) cuando una hoja aplazada toma su
-					// alto real: el botón de firmar se corría bajo el dedo. Allí se dibujan todas.
-					className="flex flex-col gap-3 supports-[overflow-anchor:auto]:[contain-intrinsic-size:auto_300mm] supports-[overflow-anchor:auto]:[content-visibility:auto]"
-				>
+				// Sin `content-visibility`: al tomar su alto real, una hoja aplazada corría el botón de firmar
+				// entre presionar y soltar, y en iPhone el toque se perdía.
+				<div key={r.key} className="flex flex-col gap-3">
 					{canWrite && r.visits[0] && (
 						<DailySignatures visits={r.visits} place={placeOf(r.visits[0])} />
 					)}
