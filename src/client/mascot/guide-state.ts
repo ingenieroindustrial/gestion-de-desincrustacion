@@ -25,7 +25,7 @@ export const MODULE_POSE: Record<GuideKey, Pose> = {
 	orders: "squeegee",
 	reports: "celebrate",
 	catalog: "recycle",
-	users: "crossed",
+	users: "akimbo",
 	settings: "kneel",
 };
 

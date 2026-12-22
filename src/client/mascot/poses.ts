@@ -10,8 +10,8 @@ import kneelBody from "./assets/kneel.webp";
 import kneelParts from "./assets/kneel-partes.webp";
 import squeegeeBody from "./assets/squeegee.webp";
 import squeegeeParts from "./assets/squeegee-partes.webp";
-import crossedBody from "./assets/crossed.webp";
-import crossedParts from "./assets/crossed-partes.webp";
+import akimboBody from "./assets/akimbo.webp";
+import akimboParts from "./assets/akimbo-partes.webp";
 import clipboardBody from "./assets/clipboard.webp";
 import clipboardParts from "./assets/clipboard-partes.webp";
 import celebrateBody from "./assets/celebrate.webp";
@@ -99,16 +99,16 @@ export const POSES = {
 		],
 		eyes: [0.1208, 0.3359, 0.7699, 0.364],
 	},
-	crossed: {
-		body: crossedBody,
-		parts: crossedParts,
-		width: 532,
+	akimbo: {
+		body: akimboBody,
+		parts: akimboParts,
+		width: 547,
 		height: 760,
 		ears: [
-			{ clip: [0.0766, 0.6282, 0.6071, 0.0253], pivot: [0.331, 0.15] },
-			{ clip: [0.0241, 0.0223, 0.678, 0.6768], pivot: [0.784, 0.168] },
+			{ clip: [0.0484, 0.5985, 0.6469, 0.0237], pivot: [0.355, 0.137] },
+			{ clip: [0.0593, 0.0199, 0.638, 0.7074], pivot: [0.766, 0.152] },
 		],
-		eyes: [0.1135, 0.2513, 0.7539, 0.4053],
+		eyes: [0.1275, 0.2472, 0.7601, 0.4091],
 	},
 	clipboard: {
 		body: clipboardBody,

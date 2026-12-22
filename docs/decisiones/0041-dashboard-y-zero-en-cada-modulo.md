@@ -16,8 +16,8 @@
 |---|---|---|---|
 | Dashboard | Pulgar arriba | Informes | Celebra |
 | Programación | Planilla | Catálogo | Reciclaje |
-| Seguimiento | Trapero | Usuarios | Brazos cruzados |
+| Seguimiento | Trapero | Usuarios | Manos en la cintura |
 | Ronda | Atomizador | Configuración | Arrodillado |
 | Órdenes | Jalador | | |
 
-La lámina trae ocho poses y hay nueve módulos. La novena, de brazos cruzados, sale de la imagen de ejemplo que entregó Andrés, con la ropa recoloreada al café del uniforme.
+La lámina trae ocho poses y hay nueve módulos. La novena, con las manos en la cintura, se arma con partes de la misma lámina para que uniforme, credencial y piel sean iguales a los de las demás.
