@@ -62,9 +62,8 @@ jobs:
           node-version-file: .node-version
           cache: npm
       - run: npm ci
-      # Browser Run local (acta PDF) usa Chromium también en el job de WebKit.
       - name: Instalar navegadores de Playwright
-        run: npx playwright install --with-deps chromium ${{ matrix.browser == 'webkit' && 'webkit' || '' }}
+        run: npx playwright install --with-deps ${{ matrix.browser }}
       # Cada job siembra su propia D1 local con credenciales generadas en la corrida; no se
       # suben reportes, trazas ni capturas porque el repositorio es público.
       - name: Pruebas E2E
