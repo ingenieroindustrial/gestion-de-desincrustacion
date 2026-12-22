@@ -388,15 +388,13 @@ function Sheets({ reports, canWrite }: { reports: readonly Report[]; canWrite: b
 	return (
 		<>
 			{reports.map((r) => (
-				<div
-					key={r.key}
-					className="flex flex-col gap-3 [contain-intrinsic-size:auto_300mm] [content-visibility:auto]"
-				>
+				<div key={r.key} className="flex flex-col gap-3">
 					{canWrite && r.visits[0] && (
 						<DailySignatures visits={r.visits} place={placeOf(r.visits[0])} />
 					)}
+					{/* Solo la hoja aplaza su dibujo: con las firmas adentro, en iPhone su ventana no abría. */}
 					<div
-						className="round-preview overflow-x-auto rounded-lg bg-paper-sunk p-4 [&>*]:mx-auto"
+						className="round-preview overflow-x-auto rounded-lg bg-paper-sunk p-4 [contain-intrinsic-size:auto_300mm] [content-visibility:auto] [&>*]:mx-auto"
 						tabIndex={0}
 						role="region"
 						aria-label={`Hoja de ${r.visits[0] ? placeOf(r.visits[0]) : ""} del ${formatIsoDay(r.date)}`}
