@@ -21,6 +21,7 @@ import {
 	stepMonth,
 	workingDays,
 } from "../../../shared/scheduling/monthly.ts";
+import { DAY_MAX_MINUTES, dayOverflow, hours } from "../../../shared/scheduling/day-limit.ts";
 import { groupKey } from "../../../shared/scheduling/rules.ts";
 import { todayInBogota } from "../../../shared/work-order/overdue.ts";
 import { queryClient } from "../../auth/session.ts";
@@ -39,7 +40,14 @@ import { type MonthContext, ORDERS_KEY, useMonth } from "./api.ts";
 import { TeamTag } from "./filters.tsx";
 import { MonthCalendar } from "./MonthCalendar.tsx";
 import { MonthList } from "./MonthList.tsx";
-import { buildEntries, type Entry, ruleSummary } from "./month-model.ts";
+import {
+	buildEntries,
+	classCount,
+	type Entry,
+	loadByDay,
+	pendingToSchedule,
+	ruleSummary,
+} from "./month-model.ts";
 import { NewOrderDialog } from "./OrderDialogs.tsx";
 
 const CLASS_NAMES = {
@@ -132,12 +140,12 @@ export function MonthPage() {
 					<Message tone="fail" title="No se pudo cargar el mes">
 						{context.error instanceof ApiProblem
 							? context.error.problem.detail
-							: "Intente de nuevo."}
+							: "Intenta de nuevo."}
 					</Message>
 				) : !context.data ? (
 					sites.isSuccess && !siteId ? (
 						<EmptyState title="Aún no hay sedes">
-							Cree la sede y sus habitaciones en el catálogo para poder programar.
+							Crea la sede y sus habitaciones en el catálogo para poder programar.
 						</EmptyState>
 					) : (
 						<SkeletonList label="Cargando el mes…" rows={6} />
@@ -194,6 +202,9 @@ function MonthBoard({ siteId, context }: { siteId: string; context: MonthContext
 	const [openId, setOpenId] = useState<string | null>(null);
 	const [confirmed, setConfirmed] = useState<{ orders: number; carriedOver: number } | null>(null);
 	const [items, setItems] = useState<MonthlyItem[] | null>(() => readProposal(siteId, month));
+	/** Lo que la última propuesta dejó por fuera porque ningún día tenía espacio. */
+	const [unfit, setUnfit] = useState<string[]>([]);
+	const [moveError, setMoveError] = useState<string | null>(null);
 	const [submitKey, setSubmitKey] = useState(uuidv7);
 
 	useEffect(() => {
@@ -226,40 +237,50 @@ function MonthBoard({ siteId, context }: { siteId: string; context: MonthContext
 			(!unitId || e.asset.unitId === unitId) &&
 			(!needle || `${e.asset.code} ${e.asset.name}`.toLowerCase().includes(needle)),
 	);
-	const missing = entries.filter((e) => e.state === "none");
+	/** Solo se programa lo que muestran los filtros (ADR 0042); lo demás se avisa. */
+	const missing = shown.filter((e) => e.state === "none");
+	const pending = pendingToSchedule(entries);
+	const noRoom = entries.filter((e) => e.state === "none" && unfit.includes(e.asset.id));
+	const filtered = shown.length < entries.length;
 	const open = entries.find((e) => e.asset.id === openId) ?? null;
 	const past = month < today.slice(0, 7);
+	const load = useMemo(() => loadByDay(context.orders, entries), [context.orders, entries]);
+	const overloaded = Object.keys(load)
+		.filter((d) => (load[d] ?? 0) > DAY_MAX_MINUTES)
+		.sort();
+	/** Por qué no cabe la visita ese día; vacío si cabe o si no cambia de fecha. */
+	const overflowOf = (entry: Entry, date: string) =>
+		entry.date === date ? undefined : dayOverflow(load[date] ?? 0, entry.asset.minutes);
 
 	/** Suma a la propuesta con fecha automática: todo lo que falta o una sola habitación o equipo. */
 	const propose = (targets: readonly Entry[]) => {
-		const load: Record<string, number> = {};
 		const groupDays: Record<string, string> = {};
 		for (const e of entries) {
 			if (!e.date) continue;
-			load[e.date] = (load[e.date] ?? 0) + e.asset.minutes;
 			const group = groupKey(e.asset.groupName);
 			if (group && e.state !== "done") groupDays[group] ??= e.date;
 		}
 		setConfirmed(null);
-		setItems([
-			...(items ?? []),
-			...proposeMonth({
-				assets: targets.map(({ asset }) => ({
-					id: asset.id,
-					code: asset.code,
-					floorLevel: asset.floorLevel,
-					minutes: asset.minutes,
-					lastVisit: asset.lastVisit,
-					overdue: asset.overdueSince !== null,
-					preferredWeek: asset.preferredWeek,
-					preferredWeekday: asset.preferredWeekday,
-					groupName: asset.groupName,
-				})),
-				days,
-				load,
-				groupDays,
-			}),
-		]);
+		setMoveError(null);
+		const placed = proposeMonth({
+			assets: targets.map(({ asset }) => ({
+				id: asset.id,
+				code: asset.code,
+				floorLevel: asset.floorLevel,
+				minutes: asset.minutes,
+				lastVisit: asset.lastVisit,
+				overdue: asset.overdueSince !== null,
+				preferredWeek: asset.preferredWeek,
+				preferredWeekday: asset.preferredWeekday,
+				groupName: asset.groupName,
+			})),
+			days,
+			load,
+			groupDays,
+		});
+		const ids = new Set(placed.map((i) => i.assetId));
+		setUnfit(targets.filter((e) => !ids.has(e.asset.id)).map((e) => e.asset.id));
+		if (placed.length > 0) setItems([...(items ?? []), ...placed]);
 		setSubmitKey(uuidv7());
 	};
 
@@ -285,6 +306,9 @@ function MonthBoard({ siteId, context }: { siteId: string; context: MonthContext
 	/** Cambia la fecha: en la propuesta es inmediato; en una orden ya programada se guarda. */
 	const moveTo = (entry: Entry, date: string) => {
 		if (entry.date === date) return;
+		const overflow = overflowOf(entry, date);
+		setMoveError(overflow ? `${entry.asset.code} · ${formatIsoDay(date)}. ${overflow}` : null);
+		if (overflow) return;
 		if (entry.order) move.mutate({ orderId: entry.order.id, date });
 		else
 			setItems((current) => [
@@ -370,8 +394,8 @@ function MonthBoard({ siteId, context }: { siteId: string; context: MonthContext
 						</Button>
 						<p className="text-sm text-graphite lg:text-right">
 							{days.length === 0
-								? "Ya no quedan días hábiles en este mes. Pase al siguiente."
-								: `Reparte ${formatInteger(missing.length)} habitaciones y equipos en ${days.length} días hábiles${overdue > 0 ? `; ${formatInteger(overdue)} vencidas van primero` : ""}.`}
+								? "Ya no quedan días hábiles en este mes. Pasa al siguiente."
+								: `${filtered ? "Solo lo filtrado: reparte" : "Reparte"} ${classCount(missing)} en ${days.length} días hábiles${overdue > 0 ? `; ${formatInteger(overdue)} vencidas van primero` : ""}.`}
 						</p>
 					</div>
 				)}
@@ -395,6 +419,50 @@ function MonthBoard({ siteId, context }: { siteId: string; context: MonthContext
 						`${formatInteger(confirmed.carriedOver)} vencidas de meses anteriores pasaron a este mes.`}
 				</Message>
 			)}
+			{noRoom.length > 0 && (
+				<Message
+					tone="caution"
+					title={`No ${noRoom.length === 1 ? "cabe" : "caben"} ${classCount(noRoom)} en ${formatMonth(month)}`}
+				>
+					Cada día admite máximo {hours(DAY_MAX_MINUTES)} de actividades y no queda espacio para:{" "}
+					{noRoom.map((e) => e.asset.code).join(", ")}.
+				</Message>
+			)}
+			{overloaded.length > 0 && !past && (
+				<Message
+					tone="caution"
+					title={`${overloaded.length === 1 ? "Un día pasa" : `${overloaded.length} días pasan`} de ${hours(DAY_MAX_MINUTES)} de actividades`}
+				>
+					{overloaded.map((d) => `${formatIsoDay(d)}: ${hours(load[d] ?? 0)}`).join(" · ")}. Pasa
+					visitas a otro día.
+				</Message>
+			)}
+			{moveError && (
+				<Message tone="fail" title="No se cambió la fecha">
+					{moveError}
+				</Message>
+			)}
+			{pending.length > 0 && !past && (
+				<Message
+					tone="caution"
+					title={`${pending.length === 1 ? "Falta" : "Faltan"} ${classCount(pending)} por programar en ${formatMonth(month)}`}
+					action={
+						<Button
+							variant="secondary"
+							onClick={() => {
+								const classes = new Set(pending.map((e) => e.asset.class));
+								setAssetClass(classes.size === 1 ? (pending[0] as Entry).asset.class : "all");
+								setUnitId("");
+								setSearch("");
+							}}
+						>
+							Ver lo que falta
+						</Button>
+					}
+				>
+					La programación solo incluye lo que tenías filtrado o agregaste.
+				</Message>
+			)}
 			{move.error && (
 				<Message tone="fail" title="No se pudo cambiar la fecha">
 					{move.error instanceof ApiProblem
@@ -402,7 +470,7 @@ function MonthBoard({ siteId, context }: { siteId: string; context: MonthContext
 							Object.values(move.error.problem.errors ?? {})
 								.flat()
 								.join(" "))
-						: "Intente de nuevo."}
+						: "Intenta de nuevo."}
 				</Message>
 			)}
 
@@ -438,7 +506,7 @@ function MonthBoard({ siteId, context }: { siteId: string; context: MonthContext
 
 			{shown.length === 0 ? (
 				<EmptyState title={`No hay ${names.many} con esos filtros`}>
-					Cambie el servicio o la búsqueda.
+					Cambia el servicio o la búsqueda.
 				</EmptyState>
 			) : (
 				<>
@@ -472,8 +540,8 @@ function MonthBoard({ siteId, context }: { siteId: string; context: MonthContext
 				<div className="rise glass sticky bottom-24 z-10 flex flex-wrap items-center justify-between gap-3 border-brand/40 p-4 lg:bottom-4">
 					<div className="flex min-w-0 flex-col gap-0.5">
 						<p role="status" className="font-semibold">
-							Propuesta de {formatInteger(items.length)} {items.length === 1 ? "orden" : "órdenes"},
-							aún sin guardar
+							Propuesta de {classCount(entries.filter((e) => e.state === "proposed"))}, aún sin
+							guardar
 						</p>
 						<p className="text-sm text-graphite">
 							{confirm.error instanceof ApiProblem ? (
@@ -481,7 +549,7 @@ function MonthBoard({ siteId, context }: { siteId: string; context: MonthContext
 									{confirm.error.problem.detail ?? confirm.error.problem.title}
 								</span>
 							) : (
-								"Agregue, quite o cambie fechas y confirme."
+								"Agrega, quita o cambia fechas y confirma."
 							)}
 						</p>
 					</div>
@@ -513,6 +581,7 @@ function MonthBoard({ siteId, context }: { siteId: string; context: MonthContext
 				month={month}
 				today={today}
 				holidays={holidays}
+				overflowOf={overflowOf}
 				onClose={() => setOpenId(null)}
 				onMove={moveTo}
 				onRemove={remove}
@@ -527,6 +596,7 @@ function EntryDialog({
 	month,
 	today,
 	holidays,
+	overflowOf,
 	onClose,
 	onMove,
 	onRemove,
@@ -535,6 +605,7 @@ function EntryDialog({
 	month: string;
 	today: string;
 	holidays: ReadonlyMap<string, string>;
+	overflowOf: (entry: Entry, date: string) => string | undefined;
 	onClose: () => void;
 	onMove: (entry: Entry, date: string) => void;
 	onRemove: (entry: Entry) => void;
@@ -567,10 +638,12 @@ function EntryDialog({
 	const editable = entry.state !== "done";
 	const error =
 		date && !date.startsWith(month)
-			? `Elija un día de ${formatMonth(month)}.`
+			? `Elige un día de ${formatMonth(month)}.`
 			: date && date < today && date !== current
 				? "Ese día ya pasó."
-				: undefined;
+				: date
+					? overflowOf(entry, date)
+					: undefined;
 	const holiday = holidays.get(date);
 	const cancelProblem = cancel.error instanceof ApiProblem ? cancel.error : null;
 	return (
@@ -652,7 +725,7 @@ function EntryDialog({
 						</div>
 						{(entry.state === "none" || entry.state === "skipped") && (
 							<p className="text-sm text-graphite">
-								Se agrega a una propuesta; confírmela para guardarla.
+								Se agrega a una propuesta; confírmala para guardarla.
 							</p>
 						)}
 					</form>
@@ -676,14 +749,14 @@ function EntryDialog({
 						<Field
 							label="Motivo"
 							size="field"
-							hint="Cancela la orden y queda en la bitácora. Después la puede volver a agregar."
+							hint="Cancela la orden y queda en la bitácora. Después la puedes volver a agregar."
 							value={reason}
 							onChange={(e) => setReason(e.target.value)}
 							error={cancelProblem?.fieldError("reason")}
 						/>
 						{cancel.error && !cancelProblem?.problem.errors && (
 							<Message tone="fail" title="No se pudo quitar">
-								{cancelProblem?.problem.detail ?? "Intente de nuevo."}
+								{cancelProblem?.problem.detail ?? "Intenta de nuevo."}
 							</Message>
 						)}
 						<div className="controls">

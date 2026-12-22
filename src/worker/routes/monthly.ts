@@ -1,8 +1,10 @@
 import { Hono } from "hono";
+import { formatIsoDay } from "../../shared/format.ts";
 import { uuidv7 } from "../../shared/ids.ts";
 import { WORK_END, WORK_START } from "../../shared/round/hours.ts";
 import { bogotaInstant } from "../../shared/schemas/work-orders.ts";
 import { writeBudget } from "../../shared/scheduling/budget.ts";
+import { dayOverflow } from "../../shared/scheduling/day-limit.ts";
 import { monthRange } from "../../shared/scheduling/days.ts";
 import { type HolidayOverride, holidaysForYear } from "../../shared/scheduling/holidays.ts";
 import { monthlyConfirmSchema, monthSchema } from "../../shared/scheduling/monthly.ts";
@@ -10,6 +12,7 @@ import { type ScheduleRule, scheduleRulesSchema } from "../../shared/scheduling/
 import { todayInBogota } from "../../shared/work-order/overdue.ts";
 import { audit } from "../audit.ts";
 import { requireAuth } from "../auth/middleware.ts";
+import { dayLoads } from "../day-load.ts";
 import type { AppEnv } from "../env.ts";
 import { ensureScope, invalid, OPERATE, requireAny } from "../http/access.ts";
 import { idempotent } from "../http/idempotency.ts";
@@ -60,7 +63,7 @@ export const monthlyRoutes = new Hono<AppEnv>()
 		const user = c.get("user");
 		requireAny(user, OPERATE);
 		const siteId = c.req.query("siteId") ?? "";
-		if (!siteId) invalid("siteId", "Elija la sede.");
+		if (!siteId) invalid("siteId", "Elige la sede.");
 		const month = monthSchema.safeParse(c.req.query("month"));
 		if (!month.success) invalid("month", "El mes debe tener el formato AAAA-MM.");
 		const db = c.env.DB;
@@ -95,9 +98,11 @@ export const monthlyRoutes = new Hono<AppEnv>()
 				.all<ContextAsset>(),
 			db
 				.prepare(
-					`SELECT w.id, w.code, w.status, w.scheduled_date AS date, w.asset_id AS assetId
+					`SELECT w.id, w.code, w.status, w.scheduled_date AS date, w.asset_id AS assetId,
+					COALESCE(r.own_minutes, t.standard_minutes) AS minutes
 					FROM work_orders w JOIN assets a ON a.id = w.asset_id JOIN units u ON u.id = a.unit_id
-					JOIN floors f ON f.id = u.floor_id
+					JOIN floors f ON f.id = u.floor_id JOIN asset_types t ON t.id = a.asset_type_id
+					LEFT JOIN schedule_rules r ON r.asset_id = a.id
 					WHERE f.site_id = ? AND w.staged = 0 AND w.status <> 'cancelled'
 					AND w.scheduled_date BETWEEN ? AND ? ORDER BY w.scheduled_date, w.code`,
 				)
@@ -137,7 +142,7 @@ export const monthlyRoutes = new Hono<AppEnv>()
 			.bind(JSON.stringify(ids), siteId)
 			.first<{ n: number }>();
 		if (valid?.n !== ids.length)
-			invalid("assetIds", "Alguna habitación o equipo ya no se programa en esta sede. Recargue.");
+			invalid("assetIds", "Alguna habitación o equipo ya no se programa en esta sede. Recarga.");
 		const patch = Object.entries(rule).filter(([, v]) => v !== undefined) as [
 			keyof ScheduleRule,
 			string | number | boolean | null,
@@ -173,7 +178,7 @@ export const monthlyRoutes = new Hono<AppEnv>()
 		await ensureScope(db, user, OPERATE, body.siteId);
 		const today = todayInBogota();
 		if (body.items.some((i) => i.date < today))
-			invalid("items", "Hay fechas que ya pasaron. Actualice la propuesta.");
+			invalid("items", "Hay fechas que ya pasaron. Actualiza la propuesta.");
 		const budget = writeBudget(body.items.length, await maxBatchWriteShare(db));
 		if (budget.blocked)
 			throw new ApiError(
@@ -184,13 +189,14 @@ export const monthlyRoutes = new Hono<AppEnv>()
 			);
 		const range = monthRange(body.month);
 		const ids = JSON.stringify(body.items.map((i) => i.assetId));
-		const [valid, carried, snaps] = await Promise.all([
+		const [valid, carried, snaps, loads] = await Promise.all([
 			db
 				.prepare(
-					`SELECT a.id, a.asset_type_id AS typeId,
+					`SELECT a.id, a.asset_type_id AS typeId, COALESCE(r.own_minutes, t.standard_minutes) AS minutes,
 					EXISTS (SELECT 1 FROM work_orders w WHERE w.asset_id = a.id AND w.staged = 0 AND w.status <> 'cancelled'
 						AND w.kind = 'scheduled' AND w.scheduled_date BETWEEN ?3 AND ?4) AS taken
 					FROM assets a JOIN units u ON u.id = a.unit_id JOIN floors f ON f.id = u.floor_id
+					JOIN asset_types t ON t.id = a.asset_type_id LEFT JOIN schedule_rules r ON r.asset_id = a.id
 					WHERE a.id IN (SELECT value FROM json_each(?1)) AND f.site_id = ?2 AND a.active = 1 AND a.status = 'active'
 					AND NOT (a.class = 'equipment' AND a.room_id IS NOT NULL)`,
 				)
@@ -198,6 +204,7 @@ export const monthlyRoutes = new Hono<AppEnv>()
 				.all<{
 					id: string;
 					typeId: string;
+					minutes: number;
 					taken: number;
 				}>(),
 			// Lo vencido de meses anteriores pasa a este mes: la orden vieja cuenta como no realizada.
@@ -209,6 +216,11 @@ export const monthlyRoutes = new Hono<AppEnv>()
 				.bind(ids, range.from, today)
 				.all<{ id: string }>(),
 			snapshots(db),
+			dayLoads(
+				db,
+				body.siteId,
+				body.items.map((i) => i.date),
+			),
 		]);
 		const byId = new Map(valid.results.map((a) => [a.id, a]));
 		if (body.items.some((i) => !byId.has(i.assetId) || byId.get(i.assetId)?.taken === 1))
@@ -216,8 +228,21 @@ export const monthlyRoutes = new Hono<AppEnv>()
 				409,
 				"monthly_stale",
 				"La programación cambió",
-				"El catálogo o las órdenes de este mes cambiaron mientras usted ajustaba la propuesta. Genérela de nuevo.",
+				"El catálogo o las órdenes de este mes cambiaron mientras ajustabas la propuesta. Genérala de nuevo.",
 			);
+		for (const item of body.items) {
+			const added = byId.get(item.assetId)?.minutes ?? 0;
+			const current = loads.get(item.date) ?? 0;
+			const overflow = dayOverflow(current, added);
+			if (overflow)
+				throw new ApiError(
+					422,
+					"day_limit",
+					"Un día pasa del máximo",
+					`${formatIsoDay(item.date)}: ${overflow} Pasa alguna visita a otro día.`,
+				);
+			loads.set(item.date, current + added);
+		}
 		const batchId = uuidv7();
 		const codes = await nextCodes(db, Number(body.month.slice(0, 4)), body.items.length);
 		const rows = [...body.items]

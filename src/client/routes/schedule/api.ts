@@ -119,6 +119,8 @@ export interface MonthOrder {
 	status: WorkOrderStatus;
 	date: string;
 	assetId: string;
+	/** Duración de la visita: la propia del activo o la de su tipo. */
+	minutes: number;
 }
 export interface MonthContext {
 	month: string;

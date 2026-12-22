@@ -90,27 +90,27 @@ export const RULES_MAX_ASSETS = 500;
 
 /** Cambio de parámetros para uno o varios activos: solo se guardan los campos enviados. */
 export const scheduleRulesSchema = z.object({
-	siteId: z.string({ error: "Elija la sede." }).min(1, "Elija la sede."),
+	siteId: z.string({ error: "Elige la sede." }).min(1, "Elige la sede."),
 	assetIds: z
 		.array(z.string().min(1))
-		.min(1, "Elija al menos una habitación o un equipo.")
-		.max(RULES_MAX_ASSETS, `Cambie máximo ${RULES_MAX_ASSETS} a la vez.`),
+		.min(1, "Elige al menos una habitación o un equipo.")
+		.max(RULES_MAX_ASSETS, `Cambia máximo ${RULES_MAX_ASSETS} a la vez.`),
 	rule: z
 		.object({
 			included: z.boolean(),
-			everyMonths: z.number().int().min(1).max(12, "Elija máximo 12 meses."),
+			everyMonths: z.number().int().min(1).max(12, "Elige máximo 12 meses."),
 			preferredWeek: z.number().int().min(1).max(4).nullable(),
 			preferredWeekday: z.number().int().min(1).max(5).nullable(),
 			ownMinutes: z
-				.number({ error: "Escriba los minutos." })
-				.int("Use minutos enteros.")
-				.min(5, "Escriba mínimo 5 minutos.")
-				.max(600, "Escriba máximo 600 minutos.")
+				.number({ error: "Escribe los minutos." })
+				.int("Usa minutos enteros.")
+				.min(5, "Escribe mínimo 5 minutos.")
+				.max(600, "Escribe máximo 600 minutos.")
 				.nullable(),
 			groupName: z
 				.string()
 				.trim()
-				.max(60, "Use máximo 60 caracteres.")
+				.max(60, "Usa máximo 60 caracteres.")
 				.transform((v) => v.replace(/\s+/g, " ") || null)
 				.nullable(),
 		})

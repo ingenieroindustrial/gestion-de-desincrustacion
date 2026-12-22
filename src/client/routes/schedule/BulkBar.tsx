@@ -115,7 +115,7 @@ export function BulkBar({
 			{action === "cancel" && (
 				<p className="text-sm text-graphite">
 					Cancelar no se puede deshacer. Mover, reasignar y cambiar la ventana sí, mientras la orden
-					no empiece.
+					no empieces.
 				</p>
 			)}
 			{error && !error.problem.errors && (

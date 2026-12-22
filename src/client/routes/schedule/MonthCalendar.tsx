@@ -13,7 +13,8 @@ import { formatIsoDay } from "../../../shared/format.ts";
 import { isoWeekday, monthGrid, WEEKDAY_LABELS } from "../../../shared/scheduling/days.ts";
 import { cx } from "../../ui/cx.ts";
 import { step } from "../../ui/motion.tsx";
-import { type Entry, groupByDate, hours } from "./month-model.ts";
+import { hours } from "../../../shared/scheduling/day-limit.ts";
+import { type Entry, groupByDate } from "./month-model.ts";
 import { ENTRY_STATES } from "./MonthList.tsx";
 
 /**

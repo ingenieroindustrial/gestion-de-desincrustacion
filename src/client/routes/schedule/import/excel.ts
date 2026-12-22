@@ -72,12 +72,12 @@ export async function buildScheduleTemplate(): Promise<Blob> {
 	]);
 	help.addRow([
 		"Equipos en habitaciones",
-		"Un equipo ubicado en una habitación se revisa en la orden de la habitación: no lo programe aparte.",
+		"Un equipo ubicado en una habitación se revisa en la orden de la habitación: no lo programes aparte.",
 	]);
 	help.addRow(["Máximo", `${SCHEDULE_IMPORT_MAX_ROWS.toLocaleString("es-CO")} filas por archivo.`]);
 	help.addRow([
 		"Datos de pacientes",
-		"No escriba nombres ni documentos de pacientes en las notas.",
+		"No escribas nombres ni documentos de pacientes en las notas.",
 	]);
 	help.addRow([]);
 	help.addRow(["Columna", "Qué escribir"]).font = { bold: true };

@@ -65,7 +65,7 @@ export const SCHEDULE_IMPORT_COLUMNS: ScheduleImportColumn[] = [
 		key: "windowEnd",
 		header: "Hora de fin",
 		required: false,
-		hint: "HH:MM en 24 horas. Si escribe una hora, escriba las dos.",
+		hint: "HH:MM en 24 horas. Si escribes una hora, escribe las dos.",
 		aliases: ["Fin"],
 	},
 	{
@@ -155,10 +155,10 @@ export type ScheduleImportRow = z.infer<typeof scheduleImportRowSchema>;
 const rowsSchema = z
 	.array(scheduleImportRowSchema)
 	.min(1, "El tramo no tiene filas.")
-	.max(SCHEDULE_IMPORT_CHUNK_ROWS, `Envíe máximo ${SCHEDULE_IMPORT_CHUNK_ROWS} filas por tramo.`);
+	.max(SCHEDULE_IMPORT_CHUNK_ROWS, `Envía máximo ${SCHEDULE_IMPORT_CHUNK_ROWS} filas por tramo.`);
 
 export const scheduleImportValidateSchema = z.object({
-	siteId: z.string({ error: "Elija la sede." }).min(1, "Elija la sede."),
+	siteId: z.string({ error: "Elige la sede." }).min(1, "Elige la sede."),
 	rows: rowsSchema,
 });
 export const scheduleImportChunkSchema = z.object({
@@ -206,28 +206,28 @@ export function parseScheduleRow(
 	const dateRaw = get("date");
 	const date = dateRaw ? parseDay(dateRaw) : null;
 	if (!dateRaw) errors.push("Falta la fecha.");
-	else if (!date) errors.push(`La fecha «${dateRaw}» no es válida: use dd/mm/aaaa.`);
+	else if (!date) errors.push(`La fecha «${dateRaw}» no es válida: usa dd/mm/aaaa.`);
 
 	const kindRaw = get("kind");
 	const kind = kindRaw ? (KIND_BY_LABEL.get(normalizeText(kindRaw)) ?? null) : "scheduled";
 	if (!kind)
 		errors.push(
-			`El tipo «${kindRaw}» no existe: use Programada, Terminal por alta, Aislamiento, Brote o Solicitud.`,
+			`El tipo «${kindRaw}» no existe: usa Programada, Terminal por alta, Aislamiento, Brote o Solicitud.`,
 		);
 
 	const priorityRaw = get("priority");
 	const priority = priorityRaw ? (PRIORITY_BY_LABEL.get(normalizeText(priorityRaw)) ?? null) : 3;
-	if (!priority) errors.push(`La prioridad «${priorityRaw}» no existe: use Alta, Media o Normal.`);
+	if (!priority) errors.push(`La prioridad «${priorityRaw}» no existe: usa Alta, Media o Normal.`);
 
 	const startRaw = get("windowStart");
 	const endRaw = get("windowEnd");
 	const windowStart = startRaw ? parseHhmm(startRaw) : null;
 	const windowEnd = endRaw ? parseHhmm(endRaw) : null;
 	if (startRaw && !windowStart)
-		errors.push(`La hora de inicio «${startRaw}» no es válida: use HH:MM.`);
-	if (endRaw && !windowEnd) errors.push(`La hora de fin «${endRaw}» no es válida: use HH:MM.`);
+		errors.push(`La hora de inicio «${startRaw}» no es válida: usa HH:MM.`);
+	if (endRaw && !windowEnd) errors.push(`La hora de fin «${endRaw}» no es válida: usa HH:MM.`);
 	if (Boolean(startRaw) !== Boolean(endRaw))
-		errors.push("Escriba la hora de inicio y la de fin, o ninguna.");
+		errors.push("Escribe la hora de inicio y la de fin, o ninguna.");
 	else if (windowStart && windowEnd && minutesOfDay(windowEnd) <= minutesOfDay(windowStart))
 		errors.push("La hora de fin debe ser posterior a la de inicio.");
 

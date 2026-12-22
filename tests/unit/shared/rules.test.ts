@@ -79,7 +79,7 @@ describe("propuesta con parámetros (ADR 0033)", () => {
 		expect([dayOf(items, "EQ-1"), dayOf(items, "EQ-2")]).toEqual([date, date]);
 	});
 
-	it("si el grupo ya tiene día este mes, el resto va ese día mientras siga disponible", () => {
+	it("si el grupo ya tiene día este mes, el resto va ese día mientras sigue disponible", () => {
 		const input = { assets: [asset("a", { groupName: "G" })], days };
 		expect(dayOf(proposeMonth({ ...input, groupDays: { g: "2027-02-17" } }), "a")).toBe(
 			"2027-02-17",

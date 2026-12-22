@@ -82,7 +82,7 @@ export function ScheduleImportPage({ roles }: { roles: Role[] }) {
 				setStage({
 					kind: "failed",
 					title: "Faltan columnas obligatorias",
-					detail: `El archivo no tiene: ${missing.join(", ")}. Descargue la plantilla y conserve sus encabezados.`,
+					detail: `El archivo no tiene: ${missing.join(", ")}. Descarga la plantilla y conserva sus encabezados.`,
 				});
 				return;
 			}
@@ -95,7 +95,7 @@ export function ScheduleImportPage({ roles }: { roles: Role[] }) {
 				setStage({
 					kind: "failed",
 					title: "El archivo no tiene filas",
-					detail: "Agregue al menos una orden debajo de los encabezados.",
+					detail: "Agrega al menos una orden debajo de los encabezados.",
 				});
 				return;
 			}
@@ -103,7 +103,7 @@ export function ScheduleImportPage({ roles }: { roles: Role[] }) {
 				setStage({
 					kind: "failed",
 					title: "El archivo es demasiado grande",
-					detail: `Tiene ${formatInteger(parsed.length)} filas; divídalo en archivos de máximo ${formatInteger(SCHEDULE_IMPORT_MAX_ROWS)}.`,
+					detail: `Tiene ${formatInteger(parsed.length)} filas; divídelo en archivos de máximo ${formatInteger(SCHEDULE_IMPORT_MAX_ROWS)}.`,
 				});
 				return;
 			}
@@ -141,8 +141,8 @@ export function ScheduleImportPage({ roles }: { roles: Role[] }) {
 				title: error instanceof ApiProblem ? error.problem.title : "No se pudo leer el archivo",
 				detail:
 					error instanceof ApiProblem
-						? (error.problem.detail ?? "Intente de nuevo.")
-						: "Use un archivo .xlsx guardado desde Excel o un .csv.",
+						? (error.problem.detail ?? "Intenta de nuevo.")
+						: "Usa un archivo .xlsx guardado desde Excel o un .csv.",
 			});
 		}
 	}
@@ -230,22 +230,22 @@ export function ScheduleImportPage({ roles }: { roles: Role[] }) {
 					</Link>
 				}
 			>
-				Cargue el cronograma desde Excel o CSV. Cada fila se revisa contra el catálogo y nada se
-				crea hasta que usted confirme.
+				Carga el cronograma desde Excel o CSV. Cada fila se revisa contra el catálogo y nada se crea
+				hasta que confirmes.
 			</PageHeader>
 			<div className="flex max-w-6xl flex-col gap-6 px-4 py-6 md:px-8">
 				{!canWrite ? (
-					<Message title="Su rol no importa la programación">
-						Pida al Líder o a Biomédica que cargue el archivo.
+					<Message title="Tu rol no importa la programación">
+						Pide al Líder o a Biomédica que cargue el archivo.
 					</Message>
 				) : (
 					<ol className="grid gap-4 md:grid-cols-2">
 						<li className="surface flex flex-col gap-3 rounded-md p-5">
 							<p className="text-sm font-semibold text-graphite">Paso 1</p>
-							<h2 className="font-semibold text-ink">Elija la sede y descargue la plantilla</h2>
+							<h2 className="font-semibold text-ink">Elige la sede y descarga la plantilla</h2>
 							<Select
 								label="Sede"
-								placeholder="Elija la sede"
+								placeholder="Elige la sede"
 								value={siteId}
 								onChange={(e) => {
 									setSiteId(e.target.value);
@@ -267,7 +267,7 @@ export function ScheduleImportPage({ roles }: { roles: Role[] }) {
 						</li>
 						<li className="surface flex flex-col gap-3 rounded-md p-5">
 							<p className="text-sm font-semibold text-graphite">Paso 2</p>
-							<h2 className="font-semibold text-ink">Cargue el archivo</h2>
+							<h2 className="font-semibold text-ink">Carga el archivo</h2>
 							<p className="text-sm text-graphite">
 								Excel (.xlsx) o CSV, máximo {formatInteger(SCHEDULE_IMPORT_MAX_ROWS)} filas. Si no
 								hay horas, cada orden usa la jornada de 7:00 a 17:00.
@@ -293,7 +293,7 @@ export function ScheduleImportPage({ roles }: { roles: Role[] }) {
 									/>
 								</label>
 							</div>
-							{!siteId && <p className="text-xs text-graphite">Elija primero la sede.</p>}
+							{!siteId && <p className="text-xs text-graphite">Elige primero la sede.</p>}
 						</li>
 					</ol>
 				)}
@@ -322,8 +322,8 @@ export function ScheduleImportPage({ roles }: { roles: Role[] }) {
 								</div>
 							}
 						>
-							Aparecieron todas a la vez. Si algo no cuadra, deshaga el lote desde Lotes mientras
-							las órdenes no hayan empezado.
+							Aparecieron todas a la vez. Si algo no cuadra, deshaz el lote desde Lotes mientras las
+							órdenes no hayan empezado.
 						</Message>
 					)}
 				</div>
@@ -406,7 +406,7 @@ function Preview({
 			{errors.length > 0 ? (
 				<Message
 					tone="caution"
-					title={`Corrija ${formatInteger(errors.length)} ${errors.length === 1 ? "fila" : "filas"} y vuelva a cargar el archivo`}
+					title={`Corrige ${formatInteger(errors.length)} ${errors.length === 1 ? "fila" : "filas"} y vuelve a cargar el archivo`}
 				>
 					No se crea ninguna orden mientras haya errores, para que la programación no quede a
 					medias.
@@ -414,7 +414,7 @@ function Preview({
 			) : budget.blocked ? (
 				<Message tone="fail" title="El archivo es demasiado grande para un lote">
 					Escribiría unas {formatInteger(budget.writes)} filas y el máximo por lote es{" "}
-					{formatInteger(budget.limit)}. Divídalo en varios archivos.
+					{formatInteger(budget.limit)}. Divídelo en varios archivos.
 				</Message>
 			) : commitError ? (
 				<Message
@@ -458,7 +458,7 @@ function Preview({
 
 			{shown.length === 0 ? (
 				<EmptyState title="Sin filas para mostrar">
-					Cambie el filtro para ver todas las filas.
+					Cambia el filtro para ver todas las filas.
 				</EmptyState>
 			) : (
 				<>

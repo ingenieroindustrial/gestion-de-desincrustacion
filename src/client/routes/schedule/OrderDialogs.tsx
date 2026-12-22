@@ -173,7 +173,7 @@ function OrderDetail({
 				<p className="text-sm text-graphite">
 					{canWrite
 						? "La orden ya se realizó o se canceló: no se puede mover."
-						: "Su rol solo permite consultar."}
+						: "Tu rol solo permite consultar."}
 				</p>
 			) : (
 				<>
@@ -323,7 +323,7 @@ function NewOrderForm({ onClose }: { onClose: () => void }) {
 			<div className="grid gap-4 sm:grid-cols-2">
 				<Select
 					label="Sede"
-					placeholder="Elija la sede"
+					placeholder="Elige la sede"
 					options={(sites.data ?? []).map((s) => ({ value: s.id, label: s.name }))}
 					value={siteId}
 					onChange={(e) => {
@@ -334,7 +334,7 @@ function NewOrderForm({ onClose }: { onClose: () => void }) {
 				/>
 				<Select
 					label="Servicio"
-					placeholder="Elija el servicio"
+					placeholder="Elige el servicio"
 					options={(units.data ?? [])
 						.filter((u) => u.siteId === siteId)
 						.map((u) => ({ value: u.id, label: u.name }))}
@@ -348,7 +348,7 @@ function NewOrderForm({ onClose }: { onClose: () => void }) {
 			</div>
 			<Select
 				label="Habitación o equipo"
-				placeholder={unitId ? "Elija la habitación o el equipo" : "Primero elija el servicio"}
+				placeholder={unitId ? "Elige la habitación o el equipo" : "Primero elige el servicio"}
 				options={options}
 				value={assetId}
 				onChange={(e) => setAssetId(e.target.value)}

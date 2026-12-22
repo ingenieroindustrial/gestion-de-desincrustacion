@@ -96,7 +96,7 @@ export function InventoryPage({
 					</Link>
 				}
 			>
-				La programación del mes sale de estos dos inventarios. Defina qué entra solo, cada cuánto,
+				La programación del mes sale de estos dos inventarios. Define qué entra solo, cada cuánto,
 				en qué días y qué se programa junto.
 			</PageHeader>
 			<div className="flex flex-col gap-5 px-4 py-6 md:px-8">
@@ -113,7 +113,7 @@ export function InventoryPage({
 					<Message tone="fail" title="No se pudo cargar el inventario">
 						{context.error instanceof ApiProblem
 							? context.error.problem.detail
-							: "Intente de nuevo."}
+							: "Intenta de nuevo."}
 					</Message>
 				) : context.data ? (
 					<InventoryBoard
@@ -126,7 +126,7 @@ export function InventoryPage({
 					/>
 				) : sites.isSuccess && !siteId ? (
 					<EmptyState title="Aún no hay sedes">
-						Cree la sede, sus pisos y sus servicios en el catálogo para poder programar.
+						Crea la sede, sus pisos y sus servicios en el catálogo para poder programar.
 					</EmptyState>
 				) : (
 					<SkeletonList label="Cargando habitaciones y equipos…" rows={8} />
@@ -273,7 +273,7 @@ function InventoryBoard({
 					tone="ok"
 					title={`Parámetros guardados en ${formatInteger(saved)} ${saved === 1 ? "activo" : "activos"}`}
 				>
-					Rigen desde la próxima vez que genere la programación. Las órdenes ya programadas no
+					Rigen desde la próxima vez que generes la programación. Las órdenes ya programadas no
 					cambian.
 				</Message>
 			)}
@@ -283,8 +283,8 @@ function InventoryBoard({
 			{shown.length === 0 ? (
 				<EmptyState title={assets.length === 0 ? names.empty : "Nada coincide con esos filtros"}>
 					{assets.length === 0
-						? `Use «${names.add}» para empezar.`
-						: "Cambie el servicio, los parámetros o la búsqueda."}
+						? `Usa «${names.add}» para empezar.`
+						: "Cambia el servicio, los parámetros o la búsqueda."}
 				</EmptyState>
 			) : (
 				<section aria-label={names.title} className="surface overflow-hidden">
@@ -382,7 +382,7 @@ function InventoryBoard({
 				description={
 					editing.length === 1
 						? describe(assets.find((a) => a.id === editing[0]))
-						: "Solo se cambia lo que usted modifique aquí."
+						: "Solo se cambia lo que modifiques aquí."
 				}
 			>
 				<RuleForm
@@ -481,13 +481,13 @@ function AssetForm({
 					<h3 className="font-semibold">Quitar del inventario</h3>
 					<p className="text-sm text-graphite">
 						No se borra: conserva su historia y se puede restaurar en Catálogo. Sus órdenes
-						pendientes siguen vigentes; si no se van a hacer, quítelas primero en Programación.
+						pendientes siguen vigentes; si no se van a hacer, quítalas primero en Programación.
 					</p>
 					{archive.error && (
 						<Message tone="fail" title="No se pudo quitar">
 							{archive.error instanceof ApiProblem
 								? archive.error.problem.detail
-								: "Intente de nuevo."}
+								: "Intenta de nuevo."}
 						</Message>
 					)}
 					<Button
@@ -728,7 +728,7 @@ function RuleForm({
 				error={problem?.fieldError("rule.groupName")}
 				hint={
 					group === undefined
-						? "Tienen grupos distintos. Si no escribe nada, no cambian."
+						? "Tienen grupos distintos. Si no escribes nada, no cambian."
 						: "Las habitaciones y los equipos con el mismo nombre de grupo quedan el mismo día."
 				}
 			/>
@@ -752,7 +752,7 @@ function RuleForm({
 				error={problem?.fieldError("rule.ownMinutes")}
 				hint={
 					minutes === undefined
-						? "Tienen duraciones distintas. Si no escribe nada, no cambian."
+						? "Tienen duraciones distintas. Si no escribes nada, no cambian."
 						: typeMinutes.length === 1
 							? `Vacía usa la del tipo de activo: ${typeMinutes[0]} min.`
 							: "Vacía usa la del tipo de cada activo."
@@ -765,7 +765,7 @@ function RuleForm({
 							Object.values(problem.problem.errors ?? {})
 								.flat()
 								.join(" "))
-						: "Revise la conexión e intente de nuevo."}
+						: "Revisa la conexión e intenta de nuevo."}
 				</Message>
 			)}
 			<div className="controls flex flex-wrap gap-2">

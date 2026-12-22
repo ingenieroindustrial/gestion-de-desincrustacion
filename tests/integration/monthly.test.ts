@@ -305,3 +305,89 @@ describe("festivos", () => {
 		expect(await auditActions("2027-01-11")).toEqual(["holiday.disabled", "holiday.reset"]);
 	});
 });
+
+describe("máximo de 10 horas por día (ADR 0044)", () => {
+	const far = "2028-03";
+	const at = (n: number) => `${far}-${String(n).padStart(2, "0")}`;
+
+	it("no deja pasar el tope al confirmar, crear, mover, mover en bloque ni importar", async () => {
+		// 400 + 45 min caben; 400 + 300 no.
+		for (const [id, minutes] of [
+			["a1", 400],
+			["a2", 300],
+		] as const)
+			expect(
+				(
+					await coord.request("PUT", "/api/v1/monthly/rules", {
+						siteId: "s1",
+						assetIds: [id],
+						rule: { ownMinutes: minutes },
+					})
+				).status,
+			).toBe(200);
+		const both = await confirm(
+			coord,
+			[
+				{ assetId: "a1", date: at(6) },
+				{ assetId: "a2", date: at(6) },
+			],
+			{ month: far },
+		);
+		expect(await json(both)).toMatchObject({ code: "day_limit" });
+		const ok = await confirm(
+			coord,
+			[
+				{ assetId: "a1", date: at(6) },
+				{ assetId: "a2", date: at(7) },
+			],
+			{ month: far },
+		);
+		expect(ok.status).toBe(201);
+		const order = await env.DB.prepare(
+			"SELECT id FROM work_orders WHERE asset_id = 'a2' AND scheduled_date = ? AND status = 'scheduled'",
+		)
+			.bind(at(7))
+			.first<{ id: string }>();
+		const id = String(order?.id);
+		const move = (date: string) =>
+			coord.request("PATCH", `/api/v1/work-orders/${id}`, { scheduledDate: date });
+		expect((await move(at(6))).status).toBe(422);
+		expect((await move(at(8))).status).toBe(200);
+		expect((await move(at(7))).status).toBe(200);
+		const bulk = await json(
+			await coord.request("POST", "/api/v1/work-orders/bulk", {
+				ids: [id],
+				action: "move",
+				days: -1,
+			}),
+		);
+		expect(bulk).toMatchObject({ applied: 0 });
+		const create = (kind: string) =>
+			coord.request("POST", "/api/v1/work-orders", {
+				assetId: "a2",
+				kind,
+				priority: 3,
+				scheduledDate: at(6),
+			});
+		expect((await create("scheduled")).status).toBe(422);
+		const row = {
+			row: 2,
+			assetCode: "HAB-413",
+			date: at(6),
+			kind: "scheduled",
+			windowStart: null,
+			windowEnd: null,
+			priority: 3,
+			notes: null,
+		};
+		const imported = await json(
+			await coord.request("POST", "/api/v1/schedule-imports/validate", {
+				siteId: "s1",
+				rows: [row],
+			}),
+		);
+		expect((imported.rows as { errors: string[] }[])[0]?.errors[0]).toContain("el máximo es 10 h");
+		// Lo urgente no espera por el tope.
+		expect((await create("outbreak")).status).toBe(201);
+	});
+});
