@@ -122,6 +122,16 @@
 	html {
 		color-scheme: light;
 		-webkit-text-size-adjust: 100%;
+		/* WCAG 2.4.11: el foco y el desplazamiento no quedan detrás de la barra superior fija
+		   (60 px) ni de la navegación inferior del móvil (64 px más el área segura). */
+		scroll-padding-top: 4.5rem;
+		scroll-padding-bottom: calc(4.5rem + env(safe-area-inset-bottom));
+	}
+
+	@media (width >= 48rem) {
+		html {
+			scroll-padding-bottom: 0;
+		}
 	}
 
 	body {

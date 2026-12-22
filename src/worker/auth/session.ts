@@ -10,6 +10,16 @@ import { toBase64Url } from "../security/password.ts";
  * oculta de JavaScript y SameSite=Strict evita que otro sitio la envíe.
  */
 export const SESSION_COOKIE = "__Host-sesion";
+
+/**
+ * En `cf dev` la app corre en http://localhost, donde Safari (WebKit) descarta las cookies
+ * `Secure` y por tanto las `__Host-`. Solo ahí la cookie va sin prefijo ni `Secure`, para
+ * poder probar el flujo de campo en WebKit; staging, previews y producción no cambian.
+ */
+function cookieFor(c: Context<AppEnv>) {
+	const local = c.env.APP_ENV === "development";
+	return { name: local ? "sesion" : SESSION_COOKIE, secure: !local };
+}
 /** Solo se actualiza `last_seen_at` cada 5 minutos para cuidar las escrituras de D1. */
 const TOUCH_INTERVAL_MS = 5 * 60 * 1000;
 
@@ -45,9 +55,10 @@ export async function startSession(
 			ip: c.req.header("cf-connecting-ip") ?? null,
 			userAgent: c.req.header("user-agent")?.slice(0, 300) ?? null,
 		});
-	setCookie(c, SESSION_COOKIE, token, {
+	const cookie = cookieFor(c);
+	setCookie(c, cookie.name, token, {
 		httpOnly: true,
-		secure: true,
+		secure: cookie.secure,
 		sameSite: "Strict",
 		path: "/",
 		expires: expiresAt,
@@ -56,7 +67,8 @@ export async function startSession(
 }
 
 export function clearSessionCookie(c: Context<AppEnv>) {
-	deleteCookie(c, SESSION_COOKIE, { path: "/", secure: true });
+	const cookie = cookieFor(c);
+	deleteCookie(c, cookie.name, { path: "/", secure: cookie.secure });
 }
 
 export async function loadRoles(db: Database, userId: string) {
@@ -77,7 +89,7 @@ export async function resolveSession(
 	c: Context<AppEnv>,
 	limits: SessionLimits,
 ): Promise<CurrentUser | null> {
-	const token = getCookie(c, SESSION_COOKIE);
+	const token = getCookie(c, cookieFor(c).name);
 	if (!token || token.length > 100) return null;
 	const db = c.get("db");
 	const id = await sha256(token);
