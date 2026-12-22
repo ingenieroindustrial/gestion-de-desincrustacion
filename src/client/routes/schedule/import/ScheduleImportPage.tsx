@@ -488,7 +488,7 @@ function Preview({
 						))}
 					</ul>
 					<div
-						className="hidden overflow-x-auto lg:block"
+						className="surface table-panel hidden overflow-x-auto lg:block"
 						tabIndex={0}
 						role="region"
 						aria-label="Resultado por fila"

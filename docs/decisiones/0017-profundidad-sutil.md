@@ -1,6 +1,7 @@
 # 0017 · Profundidad sutil en escritorio, campo plano
 
 - **Estado:** aceptada (16/12/2026). Ajusta la sección 5.6 de la especificación y la ADR 0001
+- **Reemplazada por:** 0032 (22/12/2026)
 - **Origen:** Andrés pidió «efectos 3D o liquid glass en todos los elementos» y eligió «Profundidad sutil, campo plano» en la tarjeta de decisión del 16/12/2026
 
 ## Contexto

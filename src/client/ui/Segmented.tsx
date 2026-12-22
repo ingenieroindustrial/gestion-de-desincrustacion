@@ -62,8 +62,8 @@ export function Segmented<T extends string>({
 			<div
 				ref={track}
 				className={cx(
-					"relative flex flex-wrap rounded-md border bg-paper-raised p-0.5",
-					error ? "border-2 border-fail" : "border-control",
+					"relative flex flex-wrap rounded-md border bg-paper-sunk/80 p-1 shadow-[inset_0_1px_3px_rgb(15_35_64/0.12)]",
+					error ? "border-2 border-fail" : "border-control/80",
 				)}
 			>
 				{thumb && (

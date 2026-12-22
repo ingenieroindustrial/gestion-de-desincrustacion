@@ -313,7 +313,7 @@ export function DashboardPage({ search }: { search: DashboardSearch }) {
 				)}
 			</PageHeader>
 
-			<div className="flex flex-wrap items-end gap-4 border-b border-rule px-4 py-3 md:px-8">
+			<div className="flex flex-wrap items-end gap-4 px-4 py-3 md:px-8">
 				<div className="w-full max-w-xs">
 					<Segmented
 						legend="Periodo"

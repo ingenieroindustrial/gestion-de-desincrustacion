@@ -91,7 +91,7 @@ export function BatchesPage({ roles }: { roles: Role[] }) {
 					</EmptyState>
 				)}
 				{items.length > 0 && (
-					<>
+					<div className="surface table-panel">
 						<table className="hidden w-full text-sm md:table">
 							<thead>
 								<tr className="border-b border-rule text-left text-xs text-graphite">
@@ -147,7 +147,7 @@ export function BatchesPage({ roles }: { roles: Role[] }) {
 								))}
 							</tbody>
 						</table>
-						<ul className="flex flex-col divide-y divide-rule border-y border-rule md:hidden">
+						<ul className="flex flex-col divide-y divide-rule md:hidden">
 							{items.map((b) => (
 								<li key={b.id} className="flex flex-col gap-1.5 py-3">
 									<div className="flex items-start justify-between gap-3">
@@ -164,7 +164,7 @@ export function BatchesPage({ roles }: { roles: Role[] }) {
 								</li>
 							))}
 						</ul>
-					</>
+					</div>
 				)}
 			</div>
 			<ConfirmDialog

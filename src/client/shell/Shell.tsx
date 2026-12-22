@@ -87,7 +87,7 @@ export function Shell() {
 				<NotificationBell />
 				<Link
 					to="/perfil"
-					className="inline-flex min-h-10 items-center gap-2 rounded-sm px-2 text-sm text-ink no-underline transition-colors hover:bg-paper-sunk"
+					className="inline-flex min-h-10 items-center gap-2 rounded-sm px-2 text-sm text-ink no-underline transition-colors hover:bg-highlight/60"
 				>
 					<UserCircleIcon aria-hidden="true" size={22} />
 					<span className="max-md:sr-only">{session.fullName}</span>
@@ -126,14 +126,14 @@ function SideNav({ items }: { items: NavItem[] }) {
 	return (
 		<nav
 			aria-label="Principal"
-			className="hidden w-60 shrink-0 border-r border-rule bg-paper-raised md:block print:hidden"
+			className="glass sticky top-22 ml-4 mt-4 hidden w-60 shrink-0 self-start md:block print:hidden"
 		>
-			<ul ref={list} className="sticky top-16 relative flex flex-col gap-1 px-2 py-4">
+			<ul ref={list} className="relative flex flex-col gap-1 p-2">
 				{mark && (
 					<li
 						aria-hidden="true"
 						role="presentation"
-						className="absolute inset-x-2 top-0 rounded-md bg-highlight transition-[transform,height] duration-300 ease-(--ease-settle) before:absolute before:inset-y-2 before:left-0 before:w-1 before:rounded-full before:bg-brand"
+						className="drop absolute inset-x-2 top-0 rounded-md transition-[transform,height] duration-300 ease-(--ease-settle) before:absolute before:inset-y-2.5 before:left-1 before:w-1 before:rounded-full before:bg-brand"
 						style={{ transform: `translateY(${mark.y}px)`, height: mark.h }}
 					/>
 				)}
@@ -149,7 +149,7 @@ function SideNav({ items }: { items: NavItem[] }) {
 									"group flex min-h-11 items-center gap-3 rounded-md py-2 pr-2 pl-4 text-sm leading-tight no-underline transition-colors duration-(--duration-base)",
 									on
 										? "font-semibold text-ink"
-										: "text-graphite hover:bg-paper-sunk hover:text-ink",
+										: "text-ink/85 hover:bg-highlight/50 hover:text-ink",
 								)}
 							>
 								<span className="shrink-0 transition-transform duration-(--duration-base) ease-(--ease-settle) group-hover:scale-110">
@@ -169,7 +169,7 @@ function SideNav({ items }: { items: NavItem[] }) {
 const BOTTOM_VISIBLE = 4;
 
 const tabClasses =
-	"relative flex min-h-16 w-full flex-col items-center justify-center gap-1 px-1 text-2xs font-semibold whitespace-nowrap no-underline transition-colors duration-(--duration-base)";
+	"relative flex min-h-15 w-full rounded-md flex-col items-center justify-center gap-1 px-1 text-2xs font-semibold whitespace-nowrap no-underline transition-colors duration-(--duration-base)";
 
 function BottomNav({ items }: { items: NavItem[] }) {
 	const pathname = useRouterState({ select: (s) => s.location.pathname });
@@ -181,33 +181,27 @@ function BottomNav({ items }: { items: NavItem[] }) {
 	const visible = overflow ? ordered.slice(0, BOTTOM_VISIBLE) : ordered;
 	const rest = overflow ? ordered.slice(BOTTOM_VISIBLE) : [];
 	const restActive = rest.some((i) => isActive(pathname, i.to));
-	const mark = (
-		<span
-			aria-hidden="true"
-			className="pop absolute top-0 left-1/2 h-1 w-10 -translate-x-1/2 rounded-b-full bg-brand"
-		/>
-	);
 	return (
 		<nav
 			aria-label="Principal"
-			className="sticky bottom-0 z-20 border-t border-rule bg-paper-raised pb-[env(safe-area-inset-bottom)] md:hidden print:hidden"
+			className="glass sticky bottom-[calc(0.625rem+env(safe-area-inset-bottom))] z-20 mx-2.5 mb-2.5 p-1 md:hidden print:hidden"
 		>
 			{open && (
 				<ul
 					id={panelId}
-					className="rise grid grid-cols-2 gap-px border-b border-rule bg-rule [&>li:last-child:nth-child(odd)]:col-span-2"
+					className="rise mb-1 grid grid-cols-2 gap-1 border-b border-rule pb-1 [&>li:last-child:nth-child(odd)]:col-span-2"
 				>
 					{rest.map((item) => {
 						const Icon = ICONS[item.icon];
 						const on = isActive(pathname, item.to);
 						return (
-							<li key={item.to} className="bg-paper-raised">
+							<li key={item.to}>
 								<Link
 									to={item.to}
 									aria-current={on ? "page" : undefined}
 									className={cx(
-										"flex min-h-14 items-center gap-3 px-4 text-sm font-semibold no-underline",
-										on ? "bg-highlight text-ink" : "text-graphite",
+										"flex min-h-14 items-center gap-3 rounded-md px-4 text-sm font-semibold no-underline",
+										on ? "drop text-ink" : "border border-transparent text-ink/85",
 									)}
 								>
 									<Icon aria-hidden size={22} />
@@ -227,9 +221,11 @@ function BottomNav({ items }: { items: NavItem[] }) {
 							<Link
 								to={item.to}
 								aria-current={on ? "page" : undefined}
-								className={cx(tabClasses, on ? "bg-highlight text-ink" : "text-graphite")}
+								className={cx(
+									tabClasses,
+									on ? "drop text-ink" : "border border-transparent text-ink/85",
+								)}
 							>
-								{on && mark}
 								<Icon aria-hidden size={26} weight={on ? "fill" : "regular"} />
 								{item.short}
 							</Link>
@@ -246,10 +242,9 @@ function BottomNav({ items }: { items: NavItem[] }) {
 							className={cx(
 								tabClasses,
 								"cursor-pointer",
-								open || restActive ? "bg-highlight text-ink" : "text-graphite",
+								open || restActive ? "drop text-ink" : "border border-transparent text-ink/85",
 							)}
 						>
-							{restActive && mark}
 							<DotsThreeOutlineIcon aria-hidden size={26} />
 							Más
 						</button>

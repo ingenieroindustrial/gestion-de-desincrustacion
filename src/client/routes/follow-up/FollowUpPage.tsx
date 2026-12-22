@@ -415,7 +415,7 @@ function FollowRow({
 	return (
 		<li
 			className={cx(
-				"rise surface grid grid-cols-[1fr_auto] items-center gap-x-4 gap-y-3 p-4 lg:grid-cols-[9.5rem_minmax(0,1fr)_auto_auto]",
+				"rise surface grid grid-cols-[1fr_auto] items-center gap-x-4 gap-y-3 p-4 lg:grid-cols-[11.5rem_minmax(0,1fr)_auto_auto]",
 				"border-l-6! transition-colors duration-(--duration-settle)",
 				row,
 				leaving && "leaving [animation-delay:380ms]",
@@ -490,7 +490,7 @@ function LastAction({
 	return (
 		<div
 			role="status"
-			className="rise surface sticky top-18 z-10 flex flex-wrap items-center gap-3 border-ok/40 bg-ok-wash p-4 shadow-(--shadow-float)"
+			className="rise surface sticky top-20 md:top-22 z-10 flex flex-wrap items-center gap-3 border-ok/40 bg-ok-wash p-4 shadow-(--shadow-float)"
 		>
 			<span className="text-ok">
 				<DrawnCheck size={26} />

@@ -21,7 +21,7 @@ const ICON_COLOR: Record<Tone, string> = {
 
 /**
  * Mensaje en línea, junto a la acción que lo produjo (§5.6: nada de toasts
- * para todo). Filete de color a la izquierda, sin cajas con sombra.
+ * para todo). Filete de color a la izquierda.
  */
 export function Message({
 	tone = "info",
@@ -38,7 +38,10 @@ export function Message({
 	return (
 		<div
 			role={role}
-			className={cx("flex gap-3 border-l-4 bg-paper-sunk py-3 pr-4 pl-3", className)}
+			className={cx(
+				"flex gap-3 rounded-md border-l-4 bg-paper-raised/85 shadow-(--shadow-raised) py-3 pr-4 pl-3",
+				className,
+			)}
 		>
 			<Icon
 				aria-hidden="true"

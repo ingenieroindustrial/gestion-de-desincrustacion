@@ -74,7 +74,7 @@ export function DrillPage({ search }: { search: DrillSearch }) {
 				)}
 				{data && data.items.length > 0 && (
 					<div
-						className="overflow-x-auto"
+						className="surface table-panel overflow-x-auto"
 						tabIndex={0}
 						role="region"
 						aria-label="Órdenes (desplazable)"
