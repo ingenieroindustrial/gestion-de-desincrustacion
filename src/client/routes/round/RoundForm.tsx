@@ -1,5 +1,6 @@
 import { ClockIcon, PlusIcon, TrashIcon } from "@phosphor-icons/react";
-import type { ReactNode } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { type ReactNode, useState } from "react";
 import {
 	EQUIPMENT_STATE_LABELS,
 	EQUIPMENT_STATES,
@@ -7,11 +8,13 @@ import {
 } from "../../../shared/round/schemas.ts";
 import { outsideWorkHours, WORK_HOURS_TEXT } from "../../../shared/round/hours.ts";
 import { bogotaHhmm } from "../../../shared/schemas/work-orders.ts";
-import { formatRlu } from "../../../shared/format.ts";
+import { formatIsoDay, formatRlu } from "../../../shared/format.ts";
 import { Button } from "../../ui/Button.tsx";
 import { Field, TextArea } from "../../ui/Field.tsx";
 import { step } from "../../ui/motion.tsx";
 import { Segmented } from "../../ui/Segmented.tsx";
+import { Select } from "../../ui/Select.tsx";
+import { dayEquipmentQuery, type RoundDetail } from "./api.ts";
 import {
 	type DraftErrors,
 	type EquipmentDraft,
@@ -98,14 +101,96 @@ function TimeField({
 	);
 }
 
+/**
+ * Agregar un equipo a la ronda: solo los realizados ese mismo día o los que el catálogo ubica en
+ * la habitación. No se escribe a mano (ADR 0035).
+ */
+function AddEquipment({
+	orderId,
+	date,
+	own,
+	present,
+	onAdd,
+}: {
+	orderId: string;
+	date: string;
+	own: RoundDetail["suggestions"]["equipment"];
+	present: readonly EquipmentDraft[];
+	onAdd: (equipment: EquipmentDraft) => void;
+}) {
+	const [chosen, setChosen] = useState("");
+	const day = useQuery(dayEquipmentQuery(orderId, date));
+	const idOf = (e: { name: string; serial: string | null }) => `${e.serial ?? ""}|${e.name}`;
+	const added = new Set(present.map(idOf));
+	const choices = new Map(
+		[
+			...own.map((e) => ({
+				...e,
+				label: [e.serial, e.name, "de esta visita"].filter(Boolean).join(" · "),
+			})),
+			...(day.data?.items ?? []).map((e) => ({
+				...e,
+				label: `${e.code} · ${e.name} · ${e.unitName}`,
+			})),
+		]
+			.filter((e) => !added.has(idOf(e)))
+			.map((e) => [idOf(e), e]),
+	);
+	const pick = choices.get(chosen);
+	if (day.isError && choices.size === 0)
+		return (
+			<p role="status" className="text-sm font-semibold text-caution">
+				No se pudo cargar la lista de equipos realizados. Vuelva a abrir la ronda con señal.
+			</p>
+		);
+	if (day.isSuccess && choices.size === 0)
+		return (
+			<p role="status" className="text-sm text-graphite">
+				No hay más equipos realizados el {formatIsoDay(date)}. Márquelos como realizados en
+				Seguimiento Biomédica y aparecerán aquí.
+			</p>
+		);
+	return (
+		<div className="flex flex-wrap items-end gap-3">
+			<Select
+				label="Equipo realizado el mismo día"
+				size="field"
+				className="min-w-0 flex-1 basis-64"
+				placeholder={day.isLoading ? "Cargando…" : "Elija el equipo"}
+				options={[...choices].map(([value, { label }]) => ({ value, label }))}
+				value={pick ? chosen : ""}
+				onChange={(e) => setChosen(e.target.value)}
+			/>
+			<Button
+				variant="secondary"
+				size="field"
+				icon={<PlusIcon size={20} />}
+				disabled={!pick}
+				onClick={() => {
+					if (!pick) return;
+					onAdd(newEquipment(pick.name, pick.serial ?? ""));
+					setChosen("");
+				}}
+			>
+				Agregar equipo
+			</Button>
+		</div>
+	);
+}
+
 /** El formato en pantalla, en el mismo orden del papel. Objetivos de 56 px (§5.7). */
 export function RoundForm({
 	draft,
 	errors,
 	rluLimit,
 	unitName,
+	orderId,
+	ownEquipment,
 	onChange,
 }: {
+	orderId: string;
+	/** Equipos que el catálogo ubica en la habitación, o el propio equipo visitado. */
+	ownEquipment: RoundDetail["suggestions"]["equipment"];
 	draft: RoundDraft;
 	errors: DraftErrors;
 	rluLimit: number | null;
@@ -163,7 +248,7 @@ export function RoundForm({
 
 			<Section
 				title="Equipos revisados"
-				hint="Los que escriba quedan listos para la próxima visita."
+				hint="Solo se agregan equipos que se marcaron como realizados el mismo día."
 				index={1}
 			>
 				{draft.equipment.map((e, i) => (
@@ -178,7 +263,7 @@ export function RoundForm({
 								size="field"
 								className="min-w-0 flex-1"
 								value={e.name}
-								onChange={(x) => setEquipment(e.key, { name: x.target.value })}
+								readOnly
 								error={errors[`equipment.${e.key}.name`]}
 							/>
 							<Button
@@ -198,7 +283,7 @@ export function RoundForm({
 								label="SN / Activo"
 								size="field"
 								value={e.serial}
-								onChange={(x) => setEquipment(e.key, { serial: x.target.value })}
+								readOnly
 								error={errors[`equipment.${e.key}.serial`]}
 							/>
 							<Field
@@ -239,14 +324,13 @@ export function RoundForm({
 						/>
 					</fieldset>
 				))}
-				<Button
-					variant="secondary"
-					size="field"
-					icon={<PlusIcon size={20} />}
-					onClick={() => onChange({ equipment: [...draft.equipment, newEquipment()] })}
-				>
-					Agregar equipo
-				</Button>
+				<AddEquipment
+					orderId={orderId}
+					date={draft.roundDate}
+					own={ownEquipment}
+					present={draft.equipment}
+					onAdd={(e) => onChange({ equipment: [...draft.equipment, e] })}
+				/>
 				<TextArea
 					label="Otras observaciones"
 					size="field"

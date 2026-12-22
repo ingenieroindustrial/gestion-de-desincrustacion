@@ -199,8 +199,8 @@ function FormField({
 	}
 }
 
-/** Formulario de alta o edición, junto a la tabla (sin diálogos modales). */
-function ResourceForm<T extends { id: string }>({
+/** Formulario de alta o edición, junto a la tabla o, con `bare`, dentro de un diálogo que ya trae el título. */
+export function ResourceForm<T extends { id: string }>({
 	title,
 	path,
 	fields,
@@ -210,8 +210,10 @@ function ResourceForm<T extends { id: string }>({
 	onSaved,
 	extra,
 	fixed,
+	bare = false,
 }: {
 	title: string;
+	bare?: boolean;
 	path: string;
 	fixed?: Record<string, unknown> | undefined;
 	fields: FieldDef[];
@@ -249,9 +251,9 @@ function ResourceForm<T extends { id: string }>({
 			onSubmit={submit}
 			noValidate
 			aria-labelledby={headingId}
-			className="surface flex flex-col gap-4 p-5"
+			className={cx("flex flex-col gap-4", !bare && "surface p-5")}
 		>
-			<h3 id={headingId} className="text-lg font-semibold">
+			<h3 id={headingId} className={bare ? "sr-only" : "text-lg font-semibold"}>
 				{title}
 			</h3>
 			<div className="grid gap-4 sm:grid-cols-2">

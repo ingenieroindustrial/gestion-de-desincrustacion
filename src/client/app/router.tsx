@@ -39,7 +39,10 @@ const HolidaysPage = lazyNamed(
 	"HolidaysPage",
 );
 const LegalPage = lazyNamed(() => import("../routes/common/LegalPage.tsx"), "LegalPage");
-const RulesPage = lazyNamed(() => import("../routes/schedule/RulesPage.tsx"), "RulesPage");
+const InventoryPage = lazyNamed(
+	() => import("../routes/schedule/InventoryPage.tsx"),
+	"InventoryPage",
+);
 const MonthPage = lazyNamed(() => import("../routes/schedule/MonthPage.tsx"), "MonthPage");
 const OrdersPage = lazyNamed(() => import("../routes/schedule/OrdersPage.tsx"), "OrdersPage");
 const RoundsPage = lazyNamed(() => import("../routes/round/RoundsPage.tsx"), "RoundsPage");
@@ -265,13 +268,30 @@ const scheduleRoute = createRoute({
 	path: "/programacion",
 	component: () => <MonthPage />,
 });
-const scheduleRulesRoute = createRoute({
+const inventoryRoute = createRoute({
 	getParentRoute: () => appRoute,
-	path: "/programacion/parametros",
-	validateSearch: z.object({ buscar: z.string().optional().catch(undefined) }),
-	component: function ScheduleRules() {
-		const { buscar } = scheduleRulesRoute.useSearch();
-		return <RulesPage key={buscar} initialSearch={buscar ?? ""} />;
+	path: "/programacion/inventario",
+	validateSearch: z.object({
+		ver: z.enum(["habitaciones", "equipos"]).optional().catch(undefined),
+		buscar: z.string().optional().catch(undefined),
+	}),
+	component: function Inventory() {
+		const { buscar, ver } = inventoryRoute.useSearch();
+		const navigate = inventoryRoute.useNavigate();
+		return (
+			<InventoryPage
+				key={buscar}
+				initialSearch={buscar ?? ""}
+				assetClass={ver === "equipos" ? "equipment" : "room"}
+				onClass={(c) =>
+					void navigate({
+						search: { ver: c === "room" ? "habitaciones" : "equipos" },
+						replace: true,
+						resetScroll: false,
+					})
+				}
+			/>
+		);
 	},
 });
 const batchesRoute = createRoute({
@@ -384,7 +404,7 @@ export const router = createRouter({
 			assetQrRoute,
 			scheduleRoute,
 			ordersRoute,
-			scheduleRulesRoute,
+			inventoryRoute,
 			batchesRoute,
 			holidaysRoute,
 			scheduleImportRoute,

@@ -4,12 +4,14 @@ import {
 	HandIcon,
 	LinkIcon,
 	PencilSimpleIcon,
+	PlusIcon,
 	SlidersHorizontalIcon,
 } from "@phosphor-icons/react";
-import { useMutation } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { type ReactNode, useId, useMemo, useState } from "react";
 import { formatInteger } from "../../../shared/format.ts";
+import { ASSET_STATUS_LABELS } from "../../../shared/schemas/catalog-input.ts";
 import { WEEKDAY_LABELS } from "../../../shared/scheduling/days.ts";
 import { defaultMonth } from "../../../shared/scheduling/monthly.ts";
 import {
@@ -31,12 +33,30 @@ import { EmptyState, Message } from "../../ui/Message.tsx";
 import { SkeletonList } from "../../ui/motion.tsx";
 import { Segmented } from "../../ui/Segmented.tsx";
 import { Select } from "../../ui/Select.tsx";
-import { type Site, useCatalogList } from "../catalog/api.ts";
+import { type Asset, type Site, useCatalogList } from "../catalog/api.ts";
+import { useAssetFields } from "../catalog/asset-fields.ts";
+import { ResourceForm } from "../catalog/ResourceSection.tsx";
 import { PageHeader } from "../common/PageHeader.tsx";
 import { type MonthAsset, ORDERS_KEY, useMonth } from "./api.ts";
 import { dayPreference } from "./month-model.ts";
 
-type ClassChoice = "all" | "room" | "equipment";
+/** Textos de cada inventario. */
+const INVENTORY = {
+	room: {
+		title: "Inventario de habitaciones",
+		tab: "Habitaciones",
+		add: "Agregar habitación",
+		many: "habitaciones",
+		empty: "Aún no hay habitaciones en esta sede",
+	},
+	equipment: {
+		title: "Inventario de equipos",
+		tab: "Equipos",
+		add: "Agregar equipo",
+		many: "equipos",
+		empty: "Aún no hay equipos en esta sede",
+	},
+} as const;
 type View = "all" | "custom" | "manual";
 
 const isCustom = (a: ScheduleRule) =>
@@ -46,8 +66,19 @@ const isCustom = (a: ScheduleRule) =>
 	a.ownMinutes !== null ||
 	a.groupName !== null;
 
-/** Parámetros de la programación automática por habitación y equipo (ADR 0033). */
-export function RulesPage({ initialSearch }: { initialSearch: string }) {
+/**
+ * Inventario de habitaciones e inventario de equipos (ADR 0036): qué existe en la sede y cómo entra
+ * cada uno a la programación automática (ADR 0033).
+ */
+export function InventoryPage({
+	initialSearch,
+	assetClass,
+	onClass,
+}: {
+	initialSearch: string;
+	assetClass: MonthAsset["class"];
+	onClass: (assetClass: MonthAsset["class"]) => void;
+}) {
 	const sites = useCatalogList<Site>("sites", "/catalog/sites");
 	const [chosenSite, setChosenSite] = useState("");
 	const siteId = chosenSite || (sites.data?.[0]?.id ?? "");
@@ -55,8 +86,8 @@ export function RulesPage({ initialSearch }: { initialSearch: string }) {
 	return (
 		<>
 			<PageHeader
-				title="Parámetros de programación"
-				eyebrow="Programación automática"
+				title={INVENTORY[assetClass].title}
+				eyebrow="Programación"
 				actions={
 					<Link to="/programacion" className={buttonClasses("quiet")}>
 						<ArrowLeftIcon aria-hidden="true" size={18} />
@@ -64,8 +95,8 @@ export function RulesPage({ initialSearch }: { initialSearch: string }) {
 					</Link>
 				}
 			>
-				Defina qué habitaciones y equipos entran solos cada mes, cada cuánto, en qué días y cuáles
-				se programan juntos.
+				La programación del mes sale de estos dos inventarios. Defina qué entra solo, cada cuánto,
+				en qué días y qué se programa junto.
 			</PageHeader>
 			<div className="flex flex-col gap-5 px-4 py-6 md:px-8">
 				{siteId && (
@@ -78,21 +109,23 @@ export function RulesPage({ initialSearch }: { initialSearch: string }) {
 					/>
 				)}
 				{context.isError ? (
-					<Message tone="fail" title="No se pudieron cargar los parámetros">
+					<Message tone="fail" title="No se pudo cargar el inventario">
 						{context.error instanceof ApiProblem
 							? context.error.problem.detail
 							: "Intente de nuevo."}
 					</Message>
 				) : context.data ? (
-					<RulesBoard
-						key={siteId}
+					<InventoryBoard
+						key={`${siteId}:${assetClass}`}
+						assetClass={assetClass}
+						onClass={onClass}
 						siteId={siteId}
-						assets={context.data.assets}
+						all={context.data.assets}
 						initialSearch={initialSearch}
 					/>
 				) : sites.isSuccess && !siteId ? (
 					<EmptyState title="Aún no hay sedes">
-						Cree la sede y sus habitaciones en el catálogo para poder programar.
+						Cree la sede, sus pisos y sus servicios en el catálogo para poder programar.
 					</EmptyState>
 				) : (
 					<SkeletonList label="Cargando habitaciones y equipos…" rows={8} />
@@ -102,16 +135,29 @@ export function RulesPage({ initialSearch }: { initialSearch: string }) {
 	);
 }
 
-function RulesBoard({
+function InventoryBoard({
 	siteId,
-	assets,
+	all,
+	assetClass,
+	onClass,
 	initialSearch,
 }: {
 	siteId: string;
-	assets: MonthAsset[];
+	/** Habitaciones y equipos: los grupos juntan los dos inventarios. */
+	all: MonthAsset[];
+	assetClass: MonthAsset["class"];
+	onClass: (assetClass: MonthAsset["class"]) => void;
 	initialSearch: string;
 }) {
-	const [assetClass, setAssetClass] = useState<ClassChoice>("all");
+	const names = INVENTORY[assetClass];
+	const assets = useMemo(() => all.filter((a) => a.class === assetClass), [all, assetClass]);
+	const catalogSearch = `class=${assetClass}&siteId=${siteId}`;
+	const catalog = useQuery({
+		queryKey: ["catalog", "assets", catalogSearch],
+		queryFn: () => api<Asset[]>(`/catalog/assets?${catalogSearch}`),
+	});
+	const [form, setForm] = useState<Asset | "new" | null>(null);
+	const [notice, setNotice] = useState<string | null>(null);
 	const [view, setView] = useState<View>("all");
 	const [unitId, setUnitId] = useState("");
 	const [search, setSearch] = useState(initialSearch);
@@ -128,22 +174,33 @@ function RulesBoard({
 	);
 	const groups = useMemo(() => {
 		const map = new Map<string, { name: string; count: number }>();
-		for (const a of assets) {
+		for (const a of all) {
 			const key = groupKey(a.groupName);
 			if (key === null || a.groupName === null) continue;
 			const group = map.get(key) ?? { name: a.groupName, count: 0 };
 			map.set(key, { ...group, count: group.count + 1 });
 		}
 		return map;
-	}, [assets]);
+	}, [all]);
 	const needle = search.trim().toLowerCase();
 	const shown = assets.filter(
 		(a) =>
-			(assetClass === "all" || a.class === assetClass) &&
 			(!unitId || a.unitId === unitId) &&
 			(view === "all" || (view === "manual" ? !a.included : a.included && isCustom(a))) &&
 			(!needle || `${a.code} ${a.name} ${a.groupName ?? ""}`.toLowerCase().includes(needle)),
 	);
+	const programmed = new Set(assets.map((a) => a.id));
+	const apart = (catalog.data ?? []).filter(
+		(a) =>
+			!programmed.has(a.id) &&
+			view === "all" &&
+			(!unitId || a.unitId === unitId) &&
+			(!needle || `${a.code} ${a.name}`.toLowerCase().includes(needle)),
+	);
+	const openForm = (id: string) => {
+		setNotice(null);
+		setForm(catalog.data?.find((a) => a.id === id) ?? null);
+	};
 	const allSelected = shown.length > 0 && shown.every((a) => selected.has(a.id));
 	const toggle = (id: string) =>
 		setSelected((current) => {
@@ -155,17 +212,33 @@ function RulesBoard({
 
 	return (
 		<>
+			<div className="flex flex-wrap items-end justify-between gap-3">
+				<div className="min-w-0 flex-1 basis-80">
+					<Segmented
+						legend="Inventario"
+						hideLegend
+						size="field"
+						value={assetClass}
+						onChange={onClass}
+						options={(["room", "equipment"] as const).map((c) => ({
+							value: c,
+							label: INVENTORY[c].tab,
+							count: formatInteger(all.filter((a) => a.class === c).length),
+						}))}
+					/>
+				</div>
+				<Button
+					size="field"
+					icon={<PlusIcon size={20} />}
+					onClick={() => {
+						setNotice(null);
+						setForm("new");
+					}}
+				>
+					{names.add}
+				</Button>
+			</div>
 			<div className="flex flex-wrap items-end gap-3">
-				<Segmented<ClassChoice>
-					legend="Qué ver"
-					value={assetClass}
-					onChange={setAssetClass}
-					options={[
-						{ value: "all", label: "Todas" },
-						{ value: "room", label: "Habitaciones" },
-						{ value: "equipment", label: "Equipos" },
-					]}
-				/>
 				<Segmented<View>
 					legend="Parámetros"
 					value={view}
@@ -204,12 +277,16 @@ function RulesBoard({
 				</Message>
 			)}
 
+			{notice && <Message tone="ok" title={notice} />}
+
 			{shown.length === 0 ? (
-				<EmptyState title="Nada coincide con esos filtros">
-					Cambie el servicio, los parámetros o la búsqueda.
+				<EmptyState title={assets.length === 0 ? names.empty : "Nada coincide con esos filtros"}>
+					{assets.length === 0
+						? `Use «${names.add}» para empezar.`
+						: "Cambie el servicio, los parámetros o la búsqueda."}
 				</EmptyState>
 			) : (
-				<section aria-label="Habitaciones y equipos" className="surface overflow-hidden">
+				<section aria-label={names.title} className="surface overflow-hidden">
 					<label className="flex min-h-12 cursor-pointer items-center gap-3 border-b border-rule bg-paper-sunk/70 px-4 text-sm font-semibold">
 						<input
 							type="checkbox"
@@ -233,7 +310,37 @@ function RulesBoard({
 									setSaved(0);
 									setEditing([a.id]);
 								}}
+								onData={() => openForm(a.id)}
 							/>
+						))}
+					</ul>
+				</section>
+			)}
+
+			{apart.length > 0 && (
+				<section aria-labelledby="aparte" className="surface overflow-hidden">
+					<header className="border-b border-rule bg-paper-sunk/70 px-4 py-3">
+						<h2 id="aparte" className="font-semibold">
+							No se programan por separado
+						</h2>
+						<p className="text-sm text-graphite">
+							Van con su habitación o están fuera de servicio.
+						</p>
+					</header>
+					<ul className="divide-y divide-rule">
+						{apart.map((a) => (
+							<li key={a.id} className="flex items-center justify-between gap-3 px-4 py-2.5">
+								<span className="flex min-w-0 flex-col">
+									<span className="font-mono text-sm font-semibold">{a.code}</span>
+									<span className="truncate text-sm">{a.name}</span>
+									<span className="text-xs text-graphite">
+										{a.status === "active"
+											? `Se revisa con ${a.roomCode ?? "su habitación"}`
+											: ASSET_STATUS_LABELS[a.status]}
+									</span>
+								</span>
+								<EditButton code={a.code} onClick={() => openForm(a.id)} />
+							</li>
 						))}
 					</ul>
 				</section>
@@ -269,7 +376,7 @@ function RulesBoard({
 				title={
 					editing.length === 1
 						? (assets.find((a) => a.id === editing[0])?.code ?? "")
-						: `${formatInteger(editing.length)} habitaciones y equipos`
+						: `${formatInteger(editing.length)} ${names.many}`
 				}
 				description={
 					editing.length === 1
@@ -290,7 +397,108 @@ function RulesBoard({
 					}}
 				/>
 			</Dialog>
+
+			<Dialog
+				open={form !== null}
+				onClose={() => setForm(null)}
+				title={form === null ? "" : form === "new" ? names.add : `Editar ${form.code}`}
+			>
+				{form !== null && (
+					<AssetForm
+						key={form === "new" ? "new" : form.id}
+						assetClass={assetClass}
+						siteId={siteId}
+						asset={form === "new" ? null : form}
+						onClose={() => setForm(null)}
+						onDone={(text) => {
+							setForm(null);
+							setSelected(new Set());
+							setNotice(text);
+						}}
+					/>
+				)}
+			</Dialog>
 		</>
+	);
+}
+
+function EditButton({ code, onClick }: { code: string; onClick: () => void }) {
+	return (
+		<button
+			type="button"
+			onClick={onClick}
+			className={cx(buttonClasses("quiet"), "min-h-11 cursor-pointer")}
+		>
+			<PencilSimpleIcon aria-hidden="true" size={18} />
+			<span className="max-lg:sr-only">Editar</span>
+			<span className="sr-only"> {code}</span>
+		</button>
+	);
+}
+
+/** Datos de una habitación o un equipo, y su salida del inventario. */
+function AssetForm({
+	assetClass,
+	siteId,
+	asset,
+	onClose,
+	onDone,
+}: {
+	assetClass: MonthAsset["class"];
+	siteId: string;
+	asset: Asset | null;
+	onClose: () => void;
+	onDone: (notice: string) => void;
+}) {
+	const fields = useAssetFields(assetClass, siteId);
+	const refresh = () => queryClient.invalidateQueries({ queryKey: ORDERS_KEY });
+	const archive = useMutation({
+		mutationFn: (id: string) => api<Asset>(`/catalog/assets/${id}/archive`, { method: "POST" }),
+		onSuccess: async (row) => {
+			await Promise.all([refresh(), queryClient.invalidateQueries({ queryKey: ["catalog"] })]);
+			onDone(`${row.code} salió del inventario.`);
+		},
+	});
+	return (
+		<div className="flex flex-col gap-6">
+			<ResourceForm<Asset>
+				bare
+				title={asset ? `Editar ${asset.code}` : INVENTORY[assetClass].add}
+				path="/catalog/assets"
+				fields={fields}
+				initialRow={asset ? { ...asset } : { status: "active" }}
+				fixed={{ class: assetClass }}
+				editing={asset}
+				onClose={onClose}
+				onSaved={(row) => {
+					void refresh();
+					onDone(`Se guardó ${row.code}.`);
+				}}
+			/>
+			{asset && (
+				<div className="flex flex-col items-start gap-3 border-t border-rule pt-5">
+					<h3 className="font-semibold">Quitar del inventario</h3>
+					<p className="text-sm text-graphite">
+						No se borra: conserva su historia y se puede restaurar en Catálogo. Sus órdenes
+						pendientes siguen vigentes; si no se van a hacer, quítelas primero en Programación.
+					</p>
+					{archive.error && (
+						<Message tone="fail" title="No se pudo quitar">
+							{archive.error instanceof ApiProblem
+								? archive.error.problem.detail
+								: "Intente de nuevo."}
+						</Message>
+					)}
+					<Button
+						variant="danger"
+						disabled={archive.isPending}
+						onClick={() => archive.mutate(asset.id)}
+					>
+						{archive.isPending ? "Quitando…" : `Quitar ${asset.code}`}
+					</Button>
+				</div>
+			)}
+		</div>
 	);
 }
 
@@ -302,12 +510,14 @@ function RuleRow({
 	selected,
 	onToggle,
 	onEdit,
+	onData,
 }: {
 	asset: MonthAsset;
 	groupSize: number;
 	selected: boolean;
 	onToggle: () => void;
 	onEdit: () => void;
+	onData: () => void;
 }) {
 	const Icon = asset.included ? CheckCircleIcon : HandIcon;
 	return (
@@ -361,18 +571,18 @@ function RuleRow({
 					</span>
 				)}
 			</Cell>
-			<button
-				type="button"
-				onClick={onEdit}
-				className={cx(
-					buttonClasses("quiet"),
-					"min-h-11 cursor-pointer max-lg:col-start-3 max-lg:row-start-1",
-				)}
-			>
-				<PencilSimpleIcon aria-hidden="true" size={18} />
-				<span className="max-lg:sr-only">Cambiar</span>
-				<span className="sr-only"> {asset.code}</span>
-			</button>
+			<span className="flex max-lg:col-start-3 max-lg:row-start-1">
+				<button
+					type="button"
+					onClick={onEdit}
+					className={cx(buttonClasses("quiet"), "min-h-11 cursor-pointer")}
+				>
+					<SlidersHorizontalIcon aria-hidden="true" size={18} />
+					<span className="max-lg:sr-only">Parámetros</span>
+					<span className="sr-only"> de {asset.code}</span>
+				</button>
+				<EditButton code={asset.code} onClick={onData} />
+			</span>
 		</li>
 	);
 }

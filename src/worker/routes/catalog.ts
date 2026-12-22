@@ -1,3 +1,4 @@
+import { INVENTORY_ROLES } from "../../shared/auth/roles.ts";
 import { type Context, Hono } from "hono";
 import type { z } from "zod";
 import type { RoleKey } from "../../../db/schema/people.ts";
@@ -22,7 +23,7 @@ import { assetImportRoutes } from "./catalog-import.ts";
 import { checkpointPhotoRoutes, protocolRoutes, templateRoutes } from "./catalog-versions.ts";
 
 /** Quién lee y quién edita el catálogo (§2). La autorización se valida aquí, nunca en el cliente. */
-/** Biomédica y Gerencia leen el catálogo para filtrar y programar; no lo editan. */
+/** Todos leen para filtrar; quienes programan editan solo habitaciones y equipos (ADR 0036). */
 export const CATALOG_READ: RoleKey[] = [
 	"admin",
 	"coordinator",
@@ -368,7 +369,7 @@ const assets = resource({
 	table: "assets",
 	create: assetInput,
 	update: assetUpdate,
-	writeRoles: ADMIN,
+	writeRoles: [...INVENTORY_ROLES],
 	select: `SELECT t.id, t.class, t.asset_type_id AS assetTypeId, t.unit_id AS unitId, f.site_id AS siteId,
 		t.code, t.name, t.qr_token AS qrToken, t.room_id AS roomId, r.code AS roomCode,
 		t.room_kind AS roomKind, t.bed_count AS bedCount, t.serial, t.fixed_asset_number AS fixedAssetNumber,

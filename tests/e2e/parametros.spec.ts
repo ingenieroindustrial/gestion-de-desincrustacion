@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { getJson, login, USERS } from "./helpers.ts";
+import { expectAccessible, getJson, login, USERS } from "./helpers.ts";
 
 interface Asset {
 	id: string;
@@ -30,7 +30,8 @@ test("parámetros: lo que comparte grupo queda el mismo día y lo manual no entr
 		});
 	expect((await reset()).ok()).toBe(true);
 
-	await page.goto("/programacion/parametros");
+	const open = (kind: "habitaciones" | "equipos") =>
+		page.goto(`/programacion/inventario?ver=${kind}`);
 	const pick = async (code: string) => {
 		await page.getByLabel("Buscar").fill(code);
 		await page.getByRole("checkbox", { name: `Seleccionar ${code}`, exact: true }).check();
@@ -40,11 +41,17 @@ test("parámetros: lo que comparte grupo queda el mismo día y lo manual no entr
 		await dialog.getByRole("button", { name: "Guardar parámetros" }).click();
 		await expect(page.getByText(/^Parámetros guardados en/)).toBeVisible();
 	};
-	await pick(room.code);
-	await pick(equipment.code);
-	await page.getByRole("button", { name: "Cambiar parámetros" }).click();
-	await dialog.getByLabel(/Programar junto con/).fill("Prueba conjunta");
-	await save();
+	// El mismo nombre de grupo une una habitación y un equipo de los dos inventarios.
+	for (const [kind, code] of [
+		["habitaciones", room.code],
+		["equipos", equipment.code],
+	] as const) {
+		await open(kind);
+		await pick(code);
+		await page.getByRole("button", { name: "Cambiar parámetros" }).click();
+		await dialog.getByLabel(/Programar junto con/).fill("Prueba conjunta");
+		await save();
+	}
 	await pick(manual.code);
 	await page.getByRole("button", { name: "Cambiar parámetros" }).click();
 	await dialog.getByText("Solo a mano").click();
@@ -74,4 +81,38 @@ test("parámetros: lo que comparte grupo queda el mismo día y lo manual no entr
 	expect(dateOf(equipment)).toBe(dateOf(room));
 	expect(dateOf(manual)).toBeUndefined();
 	expect((await reset()).ok()).toBe(true);
+});
+
+/** ADR 0036: quien programa agrega y quita equipos de su inventario, y la programación lo sigue. */
+test("inventario: un equipo nuevo entra a la programación y al quitarlo deja de salir", async ({
+	page,
+}) => {
+	await login(page, USERS.coordinator);
+	const code = `INV-${Date.now().toString(36).toUpperCase()}`;
+	await page.goto("/programacion");
+	await page.getByRole("link", { name: "Inventario de equipos" }).click();
+	await expect(
+		page.getByRole("heading", { level: 1, name: "Inventario de equipos" }),
+	).toBeVisible();
+	await page.getByRole("button", { name: "Agregar equipo" }).click();
+	const dialog = page.getByRole("dialog");
+	await dialog.getByLabel("Código").fill(code);
+	await dialog.getByLabel("Nombre", { exact: true }).fill("Equipo de prueba");
+	await dialog.getByLabel("Servicio").selectOption({ index: 1 });
+	await dialog.getByLabel("Tipo de activo").selectOption({ index: 1 });
+	await expectAccessible(page);
+	await dialog.getByRole("button", { name: "Crear" }).click();
+	await expect(page.getByText(`Se guardó ${code}.`)).toBeVisible();
+
+	const inMonth = page.getByRole("button", { name: `Agregar ${code}`, exact: true });
+	await page.goto("/programacion");
+	await expect(inMonth).toBeVisible();
+
+	await page.goto(`/programacion/inventario?ver=equipos&buscar=${code}`);
+	await page.getByRole("button", { name: `Editar ${code}` }).click();
+	await dialog.getByRole("button", { name: `Quitar ${code}` }).click();
+	await expect(page.getByText(`${code} salió del inventario.`)).toBeVisible();
+	await page.goto("/programacion");
+	await expect(page.getByRole("button", { name: /^Agregar / }).first()).toBeVisible();
+	await expect(inMonth).toHaveCount(0);
 });

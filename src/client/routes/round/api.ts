@@ -62,6 +62,22 @@ export const roundQuery = (id: string) =>
 		networkMode: "always",
 	});
 
+export interface DayEquipment {
+	code: string;
+	name: string;
+	serial: string;
+	unitName: string;
+}
+
+/** Equipos realizados el día de la ronda, los que se le pueden agregar (ADR 0035). */
+export const dayEquipmentQuery = (id: string, date: string) =>
+	queryOptions({
+		queryKey: [...ROUNDS_KEY, id, "equipment", date],
+		queryFn: () => cachedApi<{ items: DayEquipment[] }>(`/rounds/${id}/equipment?date=${date}`),
+		networkMode: "always",
+		enabled: date !== "",
+	});
+
 /**
  * La firma se muestra como imagen, nunca como HTML: el navegador no ejecuta nada de lo que
  * pudiera venir dentro del SVG.

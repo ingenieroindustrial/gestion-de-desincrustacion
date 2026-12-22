@@ -35,6 +35,8 @@ export interface OrderItem {
 	code: string;
 	status: string;
 	assetCode: string;
+	assetName: string;
+	siteId: string;
 	unitId: string;
 	assetClass: "room" | "equipment";
 	scheduledDate: string;
