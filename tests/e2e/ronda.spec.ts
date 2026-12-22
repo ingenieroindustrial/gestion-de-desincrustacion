@@ -19,6 +19,14 @@ test("programación: propone el mes, lo confirma y las órdenes quedan en la pes
 }) => {
 	await login(page, USERS.coordinator);
 	await page.goto("/programacion");
+	// «Ambos» viene elegido y suma lo de las otras dos vistas.
+	const views = page.getByRole("group", { name: "Ver", exact: true });
+	await expect(views.getByRole("radio", { name: /^Ambos/ })).toBeChecked();
+	const [both, rooms, equipment] = (await views.locator("label").allInnerTexts()).map((t) =>
+		Number(t.replace(/\D/g, "")),
+	);
+	expect(both).toBeGreaterThan(0);
+	expect(both).toBe((rooms ?? 0) + (equipment ?? 0));
 	await page
 		.getByRole("button", { name: /^(Generar programación|Programar lo que falta)$/ })
 		.click();
@@ -38,6 +46,33 @@ test("programación: propone el mes, lo confirma y las órdenes quedan en la pes
 	// Deshacer cancela lo pendiente sin borrar nada (ADR 0020).
 	const undo = await page.request.post(`/api/v1/schedule-batches/${batchId}/undo`, { data: {} });
 	expect(((await undo.json()) as { cancelled: number }).cancelled).toBe(count);
+});
+
+test("programación: se agrega y se quita una habitación o un equipo del mes", async ({ page }) => {
+	await login(page, USERS.coordinator);
+	await page.goto("/programacion");
+	const add = page.getByRole("button", { name: /^Agregar / }).first();
+	const code = ((await add.textContent()) ?? "").replace("Agregar", "").trim();
+	const button = (action: string) =>
+		page.getByRole("button", { name: `${action} ${code}`, exact: true });
+
+	// En la propuesta se quita al instante.
+	await button("Agregar").click();
+	await expect(page.getByText(/^Propuesta de 1 orden,/)).toBeVisible();
+	await button("Quitar").click();
+	await expect(page.getByText(/^Propuesta de/)).toBeHidden();
+
+	// Ya confirmada es una orden: se quita con motivo y se puede volver a agregar.
+	await button("Agregar").click();
+	await page.getByRole("button", { name: "Confirmar programación" }).click();
+	await expect(page.getByText("Quedó programada 1 orden")).toBeVisible();
+	await button("Quitar").click();
+	const dialog = page.getByRole("dialog");
+	await dialog.getByLabel("Motivo").fill("En remodelación");
+	await expectAccessible(page);
+	await dialog.getByRole("button", { name: "Quitar del mes" }).click();
+	await expect(dialog).toBeHidden();
+	await expect(button("Agregar")).toBeVisible();
 });
 
 test("seguimiento: marca realizada, deshace y separa habitaciones de equipos", async ({ page }) => {

@@ -41,6 +41,7 @@ import { buildEntries, type Entry, ruleSummary } from "./month-model.ts";
 import { NewOrderDialog } from "./OrderDialogs.tsx";
 
 const CLASS_NAMES = {
+	all: { one: "visita", many: "visitas", title: "Ambos" },
 	room: { one: "habitación", many: "habitaciones", title: "Habitaciones" },
 	equipment: { one: "equipo", many: "equipos", title: "Equipos" },
 } as const;
@@ -167,7 +168,7 @@ function MonthStepper({ month, onChange }: { month: string; onChange: (m: string
 
 function MonthBoard({ siteId, context }: { siteId: string; context: MonthContext }) {
 	const { month, today } = context;
-	const [assetClass, setAssetClass] = useState<"room" | "equipment">("room");
+	const [assetClass, setAssetClass] = useState<keyof typeof CLASS_NAMES>("all");
 	const [layout, setLayout] = useState<"list" | "calendar">("list");
 	const [unitId, setUnitId] = useState("");
 	const [search, setSearch] = useState("");
@@ -191,7 +192,9 @@ function MonthBoard({ siteId, context }: { siteId: string; context: MonthContext
 		[month, today, holidays],
 	);
 	const entries = useMemo(() => buildEntries(context, items), [context, items]);
-	const ofClass = entries.filter((e) => e.asset.class === assetClass);
+	const inClass = (choice: keyof typeof CLASS_NAMES) =>
+		entries.filter((e) => choice === "all" || e.asset.class === choice);
+	const ofClass = inClass(assetClass);
 	/** Lo que sí se visita este mes: base del avance. */
 	const expected = ofClass.filter((e) => e.state !== "skipped");
 	const names = CLASS_NAMES[assetClass];
@@ -208,7 +211,8 @@ function MonthBoard({ siteId, context }: { siteId: string; context: MonthContext
 	const open = entries.find((e) => e.asset.id === openId) ?? null;
 	const past = month < today.slice(0, 7);
 
-	const generate = () => {
+	/** Suma a la propuesta con fecha automática: todo lo que falta o una sola habitación o equipo. */
+	const propose = (targets: readonly Entry[]) => {
 		const load: Record<string, number> = {};
 		const groupDays: Record<string, string> = {};
 		for (const e of entries) {
@@ -221,7 +225,7 @@ function MonthBoard({ siteId, context }: { siteId: string; context: MonthContext
 		setItems([
 			...(items ?? []),
 			...proposeMonth({
-				assets: missing.map(({ asset }) => ({
+				assets: targets.map(({ asset }) => ({
 					id: asset.id,
 					code: asset.code,
 					floorLevel: asset.floorLevel,
@@ -269,8 +273,11 @@ function MonthBoard({ siteId, context }: { siteId: string; context: MonthContext
 				{ assetId: entry.asset.id, date },
 			]);
 	};
-	const remove = (entry: Entry) =>
-		setItems((current) => (current ?? []).filter((i) => i.assetId !== entry.asset.id));
+	/** Sale de la propuesta al instante. Lo que ya es una orden se quita en el diálogo, con motivo. */
+	const remove = (entry: Entry) => {
+		const rest = (items ?? []).filter((i) => i.assetId !== entry.asset.id);
+		setItems(rest.length > 0 ? rest : null);
+	};
 
 	const scheduled = ofClass.filter((e) => e.order).length;
 	const done = ofClass.filter((e) => e.state === "done").length;
@@ -288,9 +295,10 @@ function MonthBoard({ siteId, context }: { siteId: string; context: MonthContext
 					setAssetClass(v);
 					setUnitId("");
 				}}
-				options={(["room", "equipment"] as const).map((c) => ({
+				options={(["all", "room", "equipment"] as const).map((c) => ({
 					value: c,
-					label: `${CLASS_NAMES[c].title} (${formatInteger(entries.filter((e) => e.asset.class === c).length)})`,
+					label: CLASS_NAMES[c].title,
+					count: formatInteger(inClass(c).length),
 				}))}
 			/>
 
@@ -333,7 +341,7 @@ function MonthBoard({ siteId, context }: { siteId: string; context: MonthContext
 						<Button
 							size="field"
 							icon={<MagicWandIcon size={22} />}
-							onClick={generate}
+							onClick={() => propose(missing)}
 							disabled={days.length === 0}
 						>
 							{items ? "Programar lo que falta" : "Generar programación"}
@@ -350,7 +358,11 @@ function MonthBoard({ siteId, context }: { siteId: string; context: MonthContext
 			{confirmed && (
 				<Message
 					tone="ok"
-					title={`Quedaron programadas ${formatInteger(confirmed.orders)} órdenes`}
+					title={
+						confirmed.orders === 1
+							? "Quedó programada 1 orden"
+							: `Quedaron programadas ${formatInteger(confirmed.orders)} órdenes`
+					}
 					action={
 						<Link to="/ordenes" className={buttonClasses("secondary")}>
 							Ver las órdenes
@@ -414,6 +426,8 @@ function MonthBoard({ siteId, context }: { siteId: string; context: MonthContext
 							today={today}
 							names={names}
 							onOpen={(e) => setOpenId(e.asset.id)}
+							onAdd={past || days.length === 0 ? null : (e) => propose([e])}
+							onRemove={(e) => (e.order ? setOpenId(e.asset.id) : remove(e))}
 						/>
 					</div>
 					{layout === "calendar" && (
@@ -435,8 +449,9 @@ function MonthBoard({ siteId, context }: { siteId: string; context: MonthContext
 			{items && (
 				<div className="rise glass sticky bottom-24 z-10 flex flex-wrap items-center justify-between gap-3 border-brand/40 p-4 md:bottom-4">
 					<div className="flex min-w-0 flex-col gap-0.5">
-						<p className="font-semibold">
-							Propuesta de {formatInteger(items.length)} órdenes, aún sin guardar
+						<p role="status" className="font-semibold">
+							Propuesta de {formatInteger(items.length)} {items.length === 1 ? "orden" : "órdenes"},
+							aún sin guardar
 						</p>
 						<p className="text-sm text-graphite">
 							{confirm.error instanceof ApiProblem ? (
@@ -444,7 +459,7 @@ function MonthBoard({ siteId, context }: { siteId: string; context: MonthContext
 									{confirm.error.problem.detail ?? confirm.error.problem.title}
 								</span>
 							) : (
-								"Incluye habitaciones y equipos. Ajuste las fechas que quiera y confirme."
+								"Agregue, quite o cambie fechas y confirme."
 							)}
 						</p>
 					</div>
@@ -478,7 +493,7 @@ function MonthBoard({ siteId, context }: { siteId: string; context: MonthContext
 				holidays={holidays}
 				onClose={() => setOpenId(null)}
 				onMove={moveTo}
-				onRemove={items ? remove : null}
+				onRemove={remove}
 			/>
 		</>
 	);
@@ -500,12 +515,26 @@ function EntryDialog({
 	holidays: ReadonlyMap<string, string>;
 	onClose: () => void;
 	onMove: (entry: Entry, date: string) => void;
-	onRemove: ((entry: Entry) => void) | null;
+	onRemove: (entry: Entry) => void;
 }) {
 	const [date, setDate] = useState("");
 	const id = entry?.asset.id;
 	const current = entry?.date ?? "";
 	useEffect(() => setDate(current), [id, current]);
+	const [reason, setReason] = useState("");
+	const cancel = useMutation({
+		mutationFn: (orderId: string) =>
+			api(`/work-orders/${orderId}/cancel`, { method: "POST", body: { reason } }),
+		onSuccess: async () => {
+			await queryClient.invalidateQueries({ queryKey: ORDERS_KEY });
+			onClose();
+		},
+	});
+	const { reset } = cancel;
+	useEffect(() => {
+		setReason("");
+		reset();
+	}, [id, reset]);
 	if (!entry)
 		return (
 			<Dialog open={false} onClose={onClose} title="">
@@ -521,6 +550,7 @@ function EntryDialog({
 				? "Ese día ya pasó."
 				: undefined;
 	const holiday = holidays.get(date);
+	const cancelProblem = cancel.error instanceof ApiProblem ? cancel.error : null;
 	return (
 		<Dialog
 			open
@@ -579,7 +609,7 @@ function EntryDialog({
 							<Button type="submit" size="field" disabled={!date || Boolean(error)}>
 								{entry.date ? "Cambiar fecha" : "Programar"}
 							</Button>
-							{onRemove && entry.state === "proposed" && (
+							{entry.state === "proposed" && (
 								<Button
 									size="field"
 									variant="quiet"
@@ -592,7 +622,7 @@ function EntryDialog({
 								</Button>
 							)}
 						</div>
-						{(entry.state === "none" || entry.state === "skipped") && !onRemove && (
+						{(entry.state === "none" || entry.state === "skipped") && (
 							<p className="text-sm text-graphite">
 								Se agrega a una propuesta; confírmela para guardarla.
 							</p>
@@ -602,6 +632,38 @@ function EntryDialog({
 					<Message tone="ok" title="Ya se realizó">
 						La fecha de una orden realizada no se puede mover.
 					</Message>
+				)}
+				{editable && entry.order && (
+					<form
+						className="flex flex-col gap-4 border-t border-rule pt-5"
+						aria-labelledby="quitar-del-mes"
+						onSubmit={(e) => {
+							e.preventDefault();
+							if (entry.order) cancel.mutate(entry.order.id);
+						}}
+					>
+						<h3 id="quitar-del-mes" className="font-semibold">
+							Quitar del mes
+						</h3>
+						<Field
+							label="Motivo"
+							size="field"
+							hint="Cancela la orden y queda en la bitácora. Después la puede volver a agregar."
+							value={reason}
+							onChange={(e) => setReason(e.target.value)}
+							error={cancelProblem?.fieldError("reason")}
+						/>
+						{cancel.error && !cancelProblem?.problem.errors && (
+							<Message tone="fail" title="No se pudo quitar">
+								{cancelProblem?.problem.detail ?? "Intente de nuevo."}
+							</Message>
+						)}
+						<div>
+							<Button type="submit" size="field" variant="danger" disabled={cancel.isPending}>
+								{cancel.isPending ? "Quitando…" : "Quitar del mes"}
+							</Button>
+						</div>
+					</form>
 				)}
 				{entry.order && (
 					<Link

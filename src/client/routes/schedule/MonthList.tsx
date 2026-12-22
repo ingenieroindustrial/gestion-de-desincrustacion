@@ -4,6 +4,7 @@ import {
 	MinusCircleIcon,
 	ClockIcon,
 	PencilSimpleIcon,
+	PlusIcon,
 	SparkleIcon,
 	WarningIcon,
 } from "@phosphor-icons/react";
@@ -68,11 +69,16 @@ export function MonthList({
 	today,
 	names,
 	onOpen,
+	onAdd,
+	onRemove,
 }: {
 	entries: readonly Entry[];
 	today: string;
 	names: { one: string; many: string };
 	onOpen: (entry: Entry) => void;
+	/** Sin días hábiles por delante no hay dónde agregar. */
+	onAdd: ((entry: Entry) => void) | null;
+	onRemove: (entry: Entry) => void;
 }) {
 	return (
 		<div className="flex flex-col gap-4">
@@ -120,7 +126,13 @@ export function MonthList({
 						</header>
 						<ul className="divide-y divide-rule">
 							{list.map((e) => (
-								<EntryRow key={e.asset.id} entry={e} onOpen={onOpen} />
+								<EntryRow
+									key={e.asset.id}
+									entry={e}
+									onOpen={onOpen}
+									onAdd={onAdd}
+									onRemove={onRemove}
+								/>
 							))}
 						</ul>
 					</section>
@@ -130,15 +142,27 @@ export function MonthList({
 	);
 }
 
-function EntryRow({ entry, onOpen }: { entry: Entry; onOpen: (entry: Entry) => void }) {
+function EntryRow({
+	entry,
+	onOpen,
+	onAdd,
+	onRemove,
+}: {
+	entry: Entry;
+	onOpen: (entry: Entry) => void;
+	onAdd: ((entry: Entry) => void) | null;
+	onRemove: (entry: Entry) => void;
+}) {
 	const { asset, state } = entry;
 	const { label, Icon, tone } = ENTRY_STATES[state];
+	const absent = state === "none" || state === "skipped";
+	const action = absent ? onAdd : state === "done" ? null : onRemove;
 	return (
-		<li>
+		<li className="flex items-stretch">
 			<button
 				type="button"
 				onClick={() => onOpen(entry)}
-				className="group grid min-h-14 w-full cursor-pointer grid-cols-[1fr_auto] items-center gap-x-4 gap-y-0.5 px-4 py-2.5 text-left transition-colors hover:bg-paper-sunk lg:grid-cols-[minmax(9rem,1.3fr)_minmax(9rem,1.4fr)_minmax(8rem,1fr)_9rem_1.25rem]"
+				className="group grid min-h-14 min-w-0 flex-1 cursor-pointer grid-cols-[1fr_auto] items-center gap-x-4 gap-y-0.5 px-4 py-2.5 text-left transition-colors hover:bg-paper-sunk lg:grid-cols-[minmax(9rem,1.3fr)_minmax(9rem,1.4fr)_minmax(8rem,1fr)_9rem_1.25rem]"
 			>
 				<span className="flex min-w-0 flex-col">
 					<span className="font-mono text-sm font-semibold">{asset.code}</span>
@@ -172,6 +196,26 @@ function EntryRow({ entry, onOpen }: { entry: Entry; onOpen: (entry: Entry) => v
 					{state === "done" ? "Ver detalle" : "Ver detalle y cambiar la fecha"}
 				</span>
 			</button>
+			<span className="flex w-14 shrink-0 items-center justify-center sm:w-28">
+				{action && (
+					<button
+						type="button"
+						onClick={() => action(entry)}
+						className={cx(
+							"inline-flex min-h-12 min-w-12 cursor-pointer items-center justify-center gap-1.5 rounded-md px-2 text-sm font-semibold transition-colors hover:bg-paper-sunk",
+							absent ? "text-brand" : "text-graphite hover:text-fail-strong",
+						)}
+					>
+						{absent ? (
+							<PlusIcon aria-hidden="true" size={18} />
+						) : (
+							<MinusCircleIcon aria-hidden="true" size={18} />
+						)}
+						<span className="max-sm:sr-only">{absent ? "Agregar" : "Quitar"}</span>
+						<span className="sr-only"> {asset.code}</span>
+					</button>
+				)}
+			</span>
 		</li>
 	);
 }

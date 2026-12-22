@@ -4,12 +4,14 @@
 ![Programación mensual](img/prog-1440.webp)
 
 1. Abra **Programación** y elija la sede y el mes.
-2. Elija **Habitaciones** o **Equipos**. La lista y el calendario muestran el servicio, la última visita y la fecha programada.
+2. Elija **Ambos**, **Habitaciones** o **Equipos**. La lista y el calendario muestran el servicio, la última visita y la fecha programada.
 3. **Generar programación** propone una visita para cada habitación y cada equipo que toque ese mes. Primero van las vencidas y después lo que lleva más tiempo sin visita. Usa solo días hábiles, sin festivos. Si el mes ya tiene órdenes, el botón dice **Programar lo que falta**.
-4. Ajuste lo que quiera: toque una fila para cambiar su fecha o quitarla de la propuesta.
+4. Ajuste lo que quiera. **Agregar** suma una habitación o un equipo con una fecha automática, aunque no le tocara ese mes. **Quitar** lo saca de la propuesta. Toque la fila para cambiar la fecha.
 5. **Confirmar programación.** Hasta ese momento no se guarda nada.
 
 Lo que quedó vencido del mes anterior pasa al mes nuevo con prioridad (ADR 0027).
+
+**Quitar** también sirve después de confirmar: pide el motivo, cancela la orden y lo deja en la bitácora. Para que algo no entre nunca solo, cámbielo en **Parámetros**. Las habitaciones y los equipos nuevos se crean en **Catálogo**.
 
 Para cambiar una fecha ya confirmada, toque la fila o arrastre la visita en el calendario.
 

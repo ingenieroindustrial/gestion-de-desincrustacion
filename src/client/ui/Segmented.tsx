@@ -18,8 +18,11 @@ export function Segmented<T extends string>({
 	error,
 }: {
 	legend: string;
-	/** `tone` colorea la opción cuando está elegida; el texto sigue diciendo el estado. */
-	options: ReadonlyArray<{ value: T; label: string; tone?: Tone }>;
+	/**
+	 * `tone` colorea la opción cuando está elegida; el texto sigue diciendo el estado.
+	 * `count` va junto al texto y, en teléfono, debajo para que quepan tres opciones.
+	 */
+	options: ReadonlyArray<{ value: T; label: string; count?: string; tone?: Tone }>;
 	value: T | null;
 	onChange: (value: T) => void;
 	size?: "field" | "desk";
@@ -103,7 +106,13 @@ export function Segmented<T extends string>({
 							onChange={() => onChange(option.value)}
 							className="sr-only"
 						/>
-						{option.label}
+						{option.count === undefined ? (
+							option.label
+						) : (
+							<span className="flex flex-col leading-tight sm:flex-row sm:gap-1.5">
+								{option.label} <span className="font-normal max-sm:text-sm">({option.count})</span>
+							</span>
+						)}
 					</label>
 				))}
 			</div>
