@@ -1,4 +1,4 @@
-import Dexie, { type EntityTable } from "dexie";
+import type { Dexie, EntityTable } from "dexie";
 import type { PendingAction } from "../../shared/field/optimistic.ts";
 
 /** Una acción de campo que espera llegar al servidor (§4.3: cola local en IndexedDB). */
@@ -36,17 +36,25 @@ export interface CacheEntry {
 }
 
 /** Base local del teléfono. Las copias se borran al cerrar sesión; la cola espera a su autor. */
-export class FieldDb extends Dexie {
-	outbox!: EntityTable<OutboxEntry, "seq">;
-	cache!: EntityTable<CacheEntry, "key">;
+export type FieldDb = Dexie & {
+	outbox: EntityTable<OutboxEntry, "seq">;
+	cache: EntityTable<CacheEntry, "key">;
+};
 
-	constructor() {
-		super("gestion-desincrustacion-campo");
-		this.version(1).stores({
+let opening: Promise<FieldDb> | undefined;
+
+/**
+ * Abre la base local. Dexie se descarga aparte, después de pintar la pantalla:
+ * así el JS inicial de las vistas de campo cabe en el presupuesto de §10.
+ */
+export function openFieldDb(): Promise<FieldDb> {
+	opening ??= import("dexie").then(({ Dexie }) => {
+		const db = new Dexie("gestion-desincrustacion-campo") as FieldDb;
+		db.version(1).stores({
 			outbox: "++seq, key, userId, orderId, state",
 			cache: "key",
 		});
-	}
+		return db;
+	});
+	return opening;
 }
-
-export const fieldDb = new FieldDb();

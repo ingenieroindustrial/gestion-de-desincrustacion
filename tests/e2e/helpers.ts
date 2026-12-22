@@ -150,8 +150,9 @@ export async function expectAccessible(page: Page) {
 				nodes: { target: string[]; html: string; failureSummary?: string }[];
 			}[];
 		};
-		// Un objetivo que en este instante queda bajo una barra fija no es un objetivo pequeño:
-		// el desplazamiento lo libera y el scroll-padding de app.css cubre WCAG 2.4.11.
+		// Un objetivo que en este instante queda bajo una barra fija (navegación inferior,
+		// barra de acciones) no es un objetivo pequeño: el desplazamiento lo libera y el
+		// scroll-padding de app.css cubre WCAG 2.4.11. axe lo reporta como target-size.
 		for (const v of result.violations)
 			if (v.id === "target-size")
 				v.nodes = v.nodes.filter((n) => !n.failureSummary?.includes("partially obscured"));
@@ -159,7 +160,7 @@ export async function expectAccessible(page: Page) {
 			.filter((v) => v.nodes.length > 0)
 			.map(
 				(v) =>
-					`${v.id}: ${v.nodes[0]?.target.join(" ")} ${v.nodes[0]?.failureSummary?.replace(/\s+/g, " ").slice(0, 200) ?? ""}`,
+					`${v.id}: ${v.nodes[0]?.target.join(" ")} ${v.nodes[0]?.html.slice(0, 160) ?? ""} ${v.nodes[0]?.failureSummary?.replace(/\s+/g, " ").slice(0, 200) ?? ""}`,
 			);
 	}, WCAG);
 	expect(violations).toEqual([]);

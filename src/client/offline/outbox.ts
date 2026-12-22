@@ -1,7 +1,7 @@
 import type { QueryClient } from "@tanstack/react-query";
 import { uuidv7 } from "../../shared/ids.ts";
 import { queryClient as appClient, sessionQuery } from "../auth/session.ts";
-import { fieldDb, type OutboxEntry } from "./db.ts";
+import { openFieldDb, type OutboxEntry } from "./db.ts";
 
 /** Respuestas que no se reintentan: dependen de la sesión, no de la acción. */
 const RETRY_LATER = new Set([401, 403, 408, 429]);
@@ -50,7 +50,7 @@ export async function enqueue(entry: NewEntry, client?: QueryClient): Promise<Ou
 		attempts: 0,
 		state: "pending",
 	};
-	const seq = await fieldDb.outbox.add(full);
+	const seq = await (await openFieldDb()).outbox.add(full);
 	if (seq !== undefined) full.seq = seq;
 	notify();
 	void flushOutbox(client);
@@ -84,7 +84,9 @@ async function send(entry: OutboxEntry): Promise<"sent" | "rejected" | "offline"
 	} catch {
 		// Sin cuerpo legible: se usa el texto genérico.
 	}
-	await fieldDb.outbox.update(entry.seq as number, {
+	await (
+		await openFieldDb()
+	).outbox.update(entry.seq as number, {
 		state: "rejected",
 		attempts: entry.attempts + 1,
 		error: {
@@ -107,14 +109,16 @@ export function flushOutbox(client?: QueryClient): Promise<void> {
 		notify();
 		try {
 			const userId = currentUserId();
-			const pending = (await fieldDb.outbox.where("state").equals("pending").sortBy("seq")).filter(
-				(e) => e.userId === userId,
-			);
+			const pending = (
+				await (await openFieldDb()).outbox.where("state").equals("pending").sortBy("seq")
+			).filter((e) => e.userId === userId);
 			const blocked = new Set<string>();
 			let sent = 0;
 			for (const entry of pending) {
 				if (blocked.has(entry.orderId)) {
-					await fieldDb.outbox.update(entry.seq as number, {
+					await (
+						await openFieldDb()
+					).outbox.update(entry.seq as number, {
 						state: "rejected",
 						error: {
 							code: "blocked_by_previous",
@@ -127,17 +131,21 @@ export function flushOutbox(client?: QueryClient): Promise<void> {
 				const result = await send(entry);
 				if (result === "offline" || result === "later") {
 					if (result === "later")
-						await fieldDb.outbox.update(entry.seq as number, { attempts: entry.attempts + 1 });
+						await (
+							await openFieldDb()
+						).outbox.update(entry.seq as number, { attempts: entry.attempts + 1 });
 					break;
 				}
 				if (result === "rejected") blocked.add(entry.orderId);
 				else {
-					await fieldDb.outbox.delete(entry.seq as number);
+					await (await openFieldDb()).outbox.delete(entry.seq as number);
 					sent += 1;
 				}
 				notify();
 			}
-			const left = await fieldDb.outbox
+			const left = await (
+				await openFieldDb()
+			).outbox
 				.where("state")
 				.equals("pending")
 				.filter((e) => e.userId === userId)
@@ -155,13 +163,13 @@ export function flushOutbox(client?: QueryClient): Promise<void> {
 
 /** Descarta una acción rechazada después de que el usuario la vio. */
 export async function dismissRejected(seq: number) {
-	await fieldDb.outbox.delete(seq);
+	await (await openFieldDb()).outbox.delete(seq);
 	notify();
 }
 
 /** Acciones aún no enviadas de una OD, en orden. */
-export function pendingFor(orderId: string) {
-	return fieldDb.outbox.where("orderId").equals(orderId).sortBy("seq");
+export async function pendingFor(orderId: string) {
+	return (await openFieldDb()).outbox.where("orderId").equals(orderId).sortBy("seq");
 }
 
 /** Sincroniza al volver la señal y cada minuto mientras haya pendientes. */

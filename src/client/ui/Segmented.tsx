@@ -24,7 +24,8 @@ export function Segmented<T extends string>({
 			<legend className={cx("mb-1.5 font-semibold", size === "field" ? "text-base" : "text-sm")}>
 				{legend}
 			</legend>
-			<div className="flex rounded-sm border border-control bg-paper-raised p-0.5">
+			{/* En pantallas angostas las opciones pasan a otra línea en lugar de desbordar. */}
+			<div className="flex flex-wrap rounded-sm border border-control bg-paper-raised p-0.5">
 				{options.map((option) => (
 					<label
 						key={option.value}

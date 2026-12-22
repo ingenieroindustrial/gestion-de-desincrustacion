@@ -217,7 +217,7 @@ export function CalendarPage({ roles }: { roles: Role[] }) {
 					<EmptyState title="Elija una sede">El calendario muestra una sede a la vez.</EmptyState>
 				) : (
 					<DragArea onDragEnd={onDragEnd} describe={describe}>
-						<div className={cx(calendar.isFetching && "opacity-70 transition-opacity")}>
+						<div className={cx(calendar.isFetching && "opacity-90 transition-opacity")}>
 							{view === "month" && (
 								<MonthView
 									anchor={anchor}

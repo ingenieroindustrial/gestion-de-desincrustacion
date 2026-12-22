@@ -55,6 +55,43 @@ test("el manifiesto y el service worker de la PWA están publicados", async ({ r
 	expect(sw.headers()["cache-control"]).toContain("no-cache");
 });
 
+/**
+ * Presupuesto de §10: LCP menor de 2 s en un Android de gama media con 4G. Se emula con
+ * CDP: CPU 4 veces más lenta y red 4G (9 Mbps de bajada, 1,5 de subida, 150 ms de latencia),
+ * con la caché vacía, que es la primera visita del turno.
+ */
+test("el ingreso pinta su contenido principal en menos de 2 s con 4G y CPU de gama media", async ({
+	page,
+	browserName,
+}) => {
+	test.skip(browserName !== "chromium", "La emulación de red y CPU usa CDP.");
+	const cdp = await page.context().newCDPSession(page);
+	await cdp.send("Network.enable");
+	await cdp.send("Network.setCacheDisabled", { cacheDisabled: true });
+	await cdp.send("Network.emulateNetworkConditions", {
+		offline: false,
+		latency: 150,
+		downloadThroughput: (9 * 1024 * 1024) / 8,
+		uploadThroughput: (1.5 * 1024 * 1024) / 8,
+	});
+	await cdp.send("Emulation.setCPUThrottlingRate", { rate: 4 });
+
+	await page.goto("/ingresar", { waitUntil: "load" });
+	await expect(page.getByRole("button", { name: "Ingresar" })).toBeVisible();
+	const lcp = await page.evaluate(
+		() =>
+			new Promise<number>((resolve) => {
+				new PerformanceObserver((list) => {
+					const entries = list.getEntries();
+					resolve(entries[entries.length - 1]?.startTime ?? 0);
+				}).observe({ type: "largest-contentful-paint", buffered: true });
+			}),
+	);
+	console.log(`LCP de /ingresar: ${Math.round(lcp)} ms`);
+	expect(lcp).toBeGreaterThan(0);
+	expect(lcp).toBeLessThan(2000);
+});
+
 test("el service worker queda activo para abrir la app sin señal (§4.3)", async ({ page }) => {
 	await page.goto("/ingresar");
 	// Instalar copia la app en caché; se espera a que termine de activarse.
