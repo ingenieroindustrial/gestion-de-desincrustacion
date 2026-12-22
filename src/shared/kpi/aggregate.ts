@@ -11,14 +11,14 @@ export type AggregateScope = "all" | "claimed";
 
 /**
  * Filtros de la profundización (`range`): `?1` y `?2` fechas, `?3` sedes permitidas (JSON o NULL),
- * `?4` sede, `?5` servicio, `?6` tipo de activo y `?7` cuadrilla. NULL = sin filtro.
+ * `?4` sede, `?5` servicio y `?6` tipo de activo. NULL = sin filtro.
  */
 export const RANGE_FILTER_SQL = `FROM work_orders w JOIN assets a ON a.id = w.asset_id
 	JOIN units u ON u.id = a.unit_id JOIN floors f ON f.id = u.floor_id
 	WHERE w.scheduled_date BETWEEN ?1 AND ?2
 	AND (?3 IS NULL OR f.site_id IN (SELECT value FROM json_each(?3)))
 	AND (?4 IS NULL OR f.site_id = ?4) AND (?5 IS NULL OR a.unit_id = ?5)
-	AND (?6 IS NULL OR a.asset_type_id = ?6) AND (?7 IS NULL OR w.crew_id = ?7) AND`;
+	AND (?6 IS NULL OR a.asset_type_id = ?6) AND`;
 
 /** Columnas por OD que usan los indicadores. Con `claimed`, `?1` es el lote tomado de `kpi_dirty`. */
 export function orderFactsSql(filter: AggregateScope | "range"): string {
@@ -30,52 +30,31 @@ export function orderFactsSql(filter: AggregateScope | "range"): string {
 	JOIN assets a ON a.id = w.asset_id AND a.unit_id = k.unit_id
 	WHERE k.claim = ?1 AND`
 				: "FROM work_orders w JOIN assets a ON a.id = w.asset_id\n\tWHERE";
-	return `cfg AS (
-	SELECT COALESCE((SELECT json_extract(value_json, '$.value') FROM settings
-		WHERE key = 'atp.caution_counts_as_pass' ORDER BY version DESC LIMIT 1), 1) AS caution_ok
-),
-od AS MATERIALIZED (
-	SELECT w.id, w.scheduled_date AS d, a.unit_id AS u, a.asset_type_id AS t, COALESCE(w.crew_id, '') AS c,
-		w.status,
+	return `od AS MATERIALIZED (
+	SELECT w.id, w.scheduled_date AS d, a.unit_id AS u, a.asset_type_id AS t, w.status,
+		CASE WHEN w.status IN ('done', 'closed') THEN 1 ELSE 0 END AS done,
 		CASE WHEN w.status = 'closed' THEN 1 ELSE 0 END AS closed,
-		CASE WHEN w.status = 'cancelled' AND w.cancel_reason IS NOT NULL THEN 1 ELSE 0 END AS justified_cancel,
-		CASE WHEN w.status = 'closed' AND w.closed_at <= w.window_end THEN 1 ELSE 0 END AS on_time,
-		(SELECT MAX(r.attempt) FROM atp_readings r WHERE r.work_order_id = w.id) AS max_attempt,
-		(SELECT COUNT(*) FROM atp_readings r WHERE r.work_order_id = w.id) AS readings,
-		(SELECT COUNT(*) FROM atp_readings r, cfg WHERE r.work_order_id = w.id
-			AND (r.band = 'pass' OR (r.band = 'caution' AND cfg.caution_ok = 1))) AS readings_ok,
-		EXISTS (SELECT 1 FROM atp_readings r, cfg WHERE r.work_order_id = w.id AND r.attempt = 1
-			AND (r.band = 'fail' OR (r.band = 'caution' AND cfg.caution_ok = 0))) AS first_fail,
-		EXISTS (SELECT 1 FROM equipment_checks e WHERE e.work_order_id = w.id) AS eq_checked,
-		EXISTS (SELECT 1 FROM equipment_checks e WHERE e.work_order_id = w.id AND e.unfit = 1) AS eq_unfit,
-		EXISTS (SELECT 1 FROM nonconformity_acceptances n WHERE n.work_order_id = w.id) AS accepted
+		CASE WHEN w.status = 'cancelled' AND COALESCE(w.cancel_reason, '') <> 'carried_over' THEN 1 ELSE 0 END AS justified_cancel,
+		CASE WHEN w.status IN ('done', 'closed') AND date(w.done_at, '-5 hours') <= w.scheduled_date THEN 1 ELSE 0 END AS on_time,
+		(SELECT COUNT(*) FROM rounds o JOIN round_readings r ON r.round_id = o.id WHERE o.work_order_id = w.id) AS readings,
+		(SELECT COUNT(*) FROM rounds o JOIN round_readings r ON r.round_id = o.id WHERE o.work_order_id = w.id
+			AND (r.meets = 1 OR r.retest_meets = 1)) AS readings_ok,
+		(SELECT COUNT(*) FROM rounds o JOIN round_readings r ON r.round_id = o.id WHERE o.work_order_id = w.id
+			AND r.meets = 0) AS first_fails
 	${from} w.staged = 0 AND COALESCE(w.cancel_reason, '') <> 'batch_undone'
 )`;
 }
 
 /** Numerador y denominador de cada indicador diario, como expresiones sobre `od`. */
 export const DAILY_METRIC_SQL: Record<string, { num: string; den: string }> = {
-	program_compliance: { num: "closed", den: "CASE WHEN justified_cancel = 1 THEN 0 ELSE 1 END" },
-	program_compliance_gross: { num: "closed", den: "1" },
-	timeliness: { num: "on_time", den: "closed" },
+	program_compliance: { num: "done", den: "CASE WHEN justified_cancel = 1 THEN 0 ELSE 1 END" },
+	timeliness: { num: "on_time", den: "done" },
 	atp_first_pass: {
-		num: "CASE WHEN readings > 0 AND first_fail = 0 THEN 1 ELSE 0 END",
+		num: "CASE WHEN readings > 0 AND first_fails = 0 THEN 1 ELSE 0 END",
 		den: "CASE WHEN readings > 0 THEN 1 ELSE 0 END",
 	},
 	checkpoint_pass: { num: "readings_ok", den: "readings" },
-	rework_rate: {
-		num: "CASE WHEN max_attempt > 1 THEN 1 ELSE 0 END",
-		den: "CASE WHEN readings > 0 THEN 1 ELSE 0 END",
-	},
-	attempts_to_pass: {
-		num: "CASE WHEN readings > 0 AND status IN ('pending_handover', 'closed') THEN max_attempt ELSE 0 END",
-		den: "CASE WHEN readings > 0 AND status IN ('pending_handover', 'closed') THEN 1 ELSE 0 END",
-	},
-	unfit_rate: { num: "eq_unfit", den: "eq_checked" },
-	accepted_nc_rate: {
-		num: "accepted",
-		den: "CASE WHEN readings > 0 THEN 1 ELSE 0 END",
-	},
+	signed_rounds: { num: "closed", den: "done" },
 };
 
 /**
@@ -90,9 +69,9 @@ export function rebuildDailySql(filter: AggregateScope): string {
 	const keys = JSON.stringify(entries.map(([key]) => key));
 	return `INSERT INTO kpi_daily (date, unit_id, asset_type_id, crew_id, metric_key, numerator, denominator)
 WITH ${orderFactsSql(filter)}
-SELECT d, u, t, c, m.value, SUM(${pick("num")}) AS num, SUM(${pick("den")}) AS den
+SELECT d, u, t, '', m.value, SUM(${pick("num")}) AS num, SUM(${pick("den")}) AS den
 FROM od CROSS JOIN json_each('${keys}') m
-GROUP BY d, u, t, c, m.value HAVING den > 0`;
+GROUP BY d, u, t, m.value HAVING den > 0`;
 }
 
 /** Borra lo que se va a recalcular. */

@@ -1,6 +1,6 @@
 import { z } from "zod";
-import { equipmentStateOptionsSchema, protocolStepsSchema } from "./catalog.ts";
-import { hhmmSchema, minutesOfDay, workDaysSchema } from "./common.ts";
+import { protocolStepsSchema } from "./catalog.ts";
+import { hhmmSchema, minutesOfDay } from "./common.ts";
 
 /**
  * Entradas del catálogo maestro (§4.1), compartidas por los formularios y la API.
@@ -84,7 +84,8 @@ export const assetTypeInput = z.object({
 		.int("Use minutos enteros.")
 		.min(5, "La duración mínima es 5 minutos.")
 		.max(600, "La duración máxima es 600 minutos."),
-	requiresBiomedCheck: z.boolean(),
+	/** Ya no se pide en pantalla (ADR 0028); se conserva la columna. */
+	requiresBiomedCheck: z.boolean().default(true),
 });
 
 const assetBase = z.object({
@@ -147,34 +148,6 @@ export const swabLotInput = z.object({
 	expiresAt: isoDateTime,
 });
 
-const crewBase = z.object({
-	name: name("el nombre de la cuadrilla", 80),
-	siteId: ref("Elija la sede."),
-	shift: name("el nombre del turno", 60),
-	shiftStart: hhmmSchema,
-	shiftEnd: hhmmSchema,
-	workDays: workDaysSchema,
-	capacityMinutes: z
-		.number({ error: "Escriba la capacidad en minutos." })
-		.int("Use minutos enteros.")
-		.min(30, "La capacidad mínima es 30 minutos.")
-		.max(1440, "Un turno no puede superar 1.440 minutos."),
-});
-const shiftOk = (v: { shiftStart?: string | undefined; shiftEnd?: string | undefined }) =>
-	v.shiftStart === undefined ||
-	v.shiftEnd === undefined ||
-	minutesOfDay(v.shiftEnd) > minutesOfDay(v.shiftStart);
-const shiftIssue = {
-	message: "La hora de fin debe ser posterior a la de inicio.",
-	path: ["shiftEnd"],
-};
-export const crewInput = crewBase.refine(shiftOk, shiftIssue);
-export const crewUpdate = crewBase.partial().refine(shiftOk, shiftIssue);
-
-export const crewMembersInput = z.object({
-	userIds: z.array(z.string().min(1)).max(50, "Una cuadrilla admite máximo 50 personas."),
-});
-
 /** Punto de control en una versión nueva de plantilla. `copyPhotoFrom` conserva la foto de un punto anterior. */
 export const checkpointDraft = z.object({
 	name: name("el nombre del punto", 80),
@@ -199,8 +172,6 @@ export const protocolInput = z.object({
 export const protocolVersionInput = z.object({ steps: protocolStepsSchema });
 
 export const renameInput = z.object({ name: name("el nombre") });
-
-export { equipmentStateOptionsSchema };
 
 /** Textos de interfaz de los valores del catálogo. */
 export const RISK_LEVEL_LABELS: Record<(typeof RISK_LEVELS)[number], string> = {

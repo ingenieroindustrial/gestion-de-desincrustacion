@@ -1,5 +1,5 @@
 /**
- * JSON canónico para el hash de la entrega (ADR 0023): claves ordenadas, sin
+ * JSON canónico para la huella de lo que se firma (ADR 0023 y 0029): claves ordenadas, sin
  * espacios y sin `undefined`. Dos objetos con los mismos datos dan el mismo texto
  * sin importar el orden en que se armaron.
  */

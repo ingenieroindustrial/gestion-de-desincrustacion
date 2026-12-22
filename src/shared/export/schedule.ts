@@ -1,13 +1,13 @@
 import { formatIsoDay, formatTime } from "../format.ts";
-import { isoWeekday } from "../scheduling/recurrence.ts";
-import { weekStart } from "../scheduling/calendar.ts";
+import { isoWeekday, weekStart } from "../scheduling/days.ts";
+import { TEAM_NAME } from "../team.ts";
 import { WORK_ORDER_KIND_LABELS, type WorkOrderKind } from "../schemas/scheduling.ts";
 import { PRIORITY_LABELS } from "../schemas/work-orders.ts";
 import { WORK_ORDER_STATUS_LABELS, type WorkOrderStatus } from "../work-order/states.ts";
 
 /**
  * Exportaciones de la programación (§4.8): filas con columnas estándar, CSV,
- * calendario `.ics` por cuadrilla y agrupaciones para hojas y la vista de ronda.
+ * calendario `.ics` y agrupaciones para hojas y la vista de ronda.
  * Módulo puro: el navegador arma los archivos (ADR 0014), sin endpoints propios.
  */
 
@@ -31,8 +31,6 @@ export interface ExportOrder {
 	assetClass: "room" | "equipment";
 	unitName: string;
 	siteId: string;
-	crewName: string | null;
-	assigneeName: string | null;
 }
 
 export type ExportKey =
@@ -49,8 +47,7 @@ export type ExportKey =
 	| "kind"
 	| "priority"
 	| "status"
-	| "crew"
-	| "assignee"
+	| "team"
 	| "notes";
 
 export interface ExportColumn {
@@ -61,7 +58,7 @@ export interface ExportColumn {
 
 /**
  * Columnas estándar. Los encabezados de activo, fecha, tipo, horas, prioridad,
- * cuadrilla y notas coinciden con la plantilla de importación: un archivo
+ * y notas coinciden con la plantilla de importación: un archivo
  * exportado se puede editar y volver a importar como programación nueva.
  */
 export const EXPORT_COLUMNS: ExportColumn[] = [
@@ -78,8 +75,7 @@ export const EXPORT_COLUMNS: ExportColumn[] = [
 	{ key: "kind", header: "Tipo", width: 18 },
 	{ key: "priority", header: "Prioridad", width: 10 },
 	{ key: "status", header: "Estado", width: 26 },
-	{ key: "crew", header: "Cuadrilla", width: 22 },
-	{ key: "assignee", header: "Operario", width: 22 },
+	{ key: "team", header: "Equipo", width: 16 },
 	{ key: "notes", header: "Notas", width: 40 },
 ];
 
@@ -103,8 +99,7 @@ export function exportRow(order: ExportOrder, siteNames: ReadonlyMap<string, str
 		kind: WORK_ORDER_KIND_LABELS[order.kind],
 		priority: PRIORITY_LABELS[order.priority],
 		status: WORK_ORDER_STATUS_LABELS[order.status],
-		crew: order.crewName ?? "",
-		assignee: order.assigneeName ?? "",
+		team: TEAM_NAME,
 		notes: order.notes ?? "",
 	};
 }
@@ -205,7 +200,7 @@ export interface RoundDay<T> {
 }
 
 /**
- * Vista de ronda: por día y por servicio, en el orden en que la cuadrilla recorre
+ * Vista de ronda: por día y por servicio, en el orden en que el equipo recorre
  * (hora de inicio y luego código del activo). Las anuladas no salen en la hoja.
  */
 export function roundSheets<T extends ExportOrder>(orders: readonly T[]): RoundDay<T>[] {
@@ -261,7 +256,7 @@ export function foldIcsLine(line: string): string {
 const icsStamp = (iso: string) => iso.replace(/[-:]/g, "").replace(/\.\d{3}/, "");
 
 /**
- * Calendario de una cuadrilla. Cada orden es un evento con su ventana en UTC y
+ * Calendario de la programación. Cada orden es un evento con su ventana en UTC y
  * un UID estable: al volver a importar el archivo, el calendario actualiza los
  * eventos en lugar de duplicarlos. Las anuladas salen como canceladas.
  */
@@ -284,7 +279,7 @@ export function buildIcs(
 			`Orden ${o.code}`,
 			`${WORK_ORDER_KIND_LABELS[o.kind]} · prioridad ${PRIORITY_LABELS[o.priority].toLowerCase()}`,
 			`Estado: ${WORK_ORDER_STATUS_LABELS[o.status]}`,
-			o.assigneeName ? `Operario: ${o.assigneeName}` : "Sin operario asignado",
+			`Equipo: ${TEAM_NAME}`,
 			o.notes ? `Notas: ${o.notes}` : "",
 		].filter(Boolean);
 		lines.push(
