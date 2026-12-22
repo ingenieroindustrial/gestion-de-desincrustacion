@@ -8,7 +8,7 @@ export const GUIDES = {
 	dashboard: [
 		{
 			title: "Así va el mes",
-			text: "Aquí ve cuántas visitas programadas ya se realizaron, cuáles están vencidas y qué rondas faltan por firmar.",
+			text: "Aquí ves cuántas visitas programadas ya se realizaron, cuáles están vencidas y qué rondas faltan por firmar.",
 		},
 		{
 			title: "Cada cifra se puede abrir",
@@ -67,7 +67,7 @@ export const GUIDES = {
 			text: "En rojo lo vencido, en naranja lo pendiente y en verde lo realizado. Empieza por lo vencido.",
 		},
 		{
-			title: "Un toca y queda marcada",
+			title: "Un toque y queda marcada",
 			text: "Al terminar la visita, toca «Realizada». Entra sola en el informe de rondas. Si te equivocaste, puedes deshacerlo.",
 		},
 		{

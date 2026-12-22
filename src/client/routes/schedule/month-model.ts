@@ -1,5 +1,5 @@
 import { formatInteger, formatMonth } from "../../../shared/format.ts";
-import type { MonthlyItem } from "../../../shared/scheduling/monthly.ts";
+import type { MonthlyAsset, MonthlyItem } from "../../../shared/scheduling/monthly.ts";
 import { type IsoWeekday, WEEKDAY_LABELS } from "../../../shared/scheduling/days.ts";
 import {
 	everyLabel,
@@ -116,6 +116,42 @@ export function loadByDay(
 	for (const o of orders) add(o.date, o.minutes);
 	for (const e of entries) if (e.state === "proposed" && e.date) add(e.date, e.asset.minutes);
 	return load;
+}
+
+/** Lo que necesita el reparto automático de una habitación o un equipo. */
+export function toMonthlyAsset(asset: MonthAsset): MonthlyAsset {
+	return {
+		id: asset.id,
+		code: asset.code,
+		floorLevel: asset.floorLevel,
+		minutes: asset.minutes,
+		lastVisit: asset.lastVisit,
+		overdue: asset.overdueSince !== null,
+		preferredWeek: asset.preferredWeek,
+		preferredWeekday: asset.preferredWeekday,
+		groupName: asset.groupName,
+	};
+}
+
+/**
+ * Lo propuesto sin guardar que puede cambiar de día para nivelar (ADR 0044): no se mueve lo que
+ * la persona ubicó a mano ni lo que tiene semana, día o grupo en sus parámetros.
+ */
+export function movableEntries(
+	entries: readonly Entry[],
+	proposal: readonly MonthlyItem[],
+): { asset: MonthlyAsset; date: string }[] {
+	const byHand = new Set(proposal.filter((i) => i.byHand).map((i) => i.assetId));
+	return entries.flatMap(({ asset, date, state }) =>
+		state === "proposed" &&
+		date &&
+		!byHand.has(asset.id) &&
+		!asset.preferredWeek &&
+		!asset.preferredWeekday &&
+		!asset.groupName
+			? [{ asset: toMonthlyAsset(asset), date }]
+			: [],
+	);
 }
 
 /** Preferencia de fecha: «primera semana, martes». Vacío si va cualquier día hábil. */

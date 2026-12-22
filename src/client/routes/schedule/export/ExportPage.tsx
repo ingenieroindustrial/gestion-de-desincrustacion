@@ -321,7 +321,7 @@ export function ExportPage({ search }: { search: ExportSearch }) {
 							</h2>
 							<p className="text-sm text-graphite">
 								Archivo .ics para Google Calendar, Outlook o el calendario del celular. Si lo
-								importa otra vez, actualiza los eventos en lugar de duplicarlos.
+								importas otra vez, actualiza los eventos en lugar de duplicarlos.
 							</p>
 							<div className="controls mt-auto">
 								<Button variant="secondary" onClick={downloadIcs} disabled={!ready || busy}>

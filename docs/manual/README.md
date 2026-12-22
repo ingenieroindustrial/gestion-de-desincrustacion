@@ -18,7 +18,7 @@ Para el equipo técnico: [Usuarios de staging y previews](usuarios-entorno.md) �
 ## Para todos
 - **Ingresar:** usuario y contraseña que te entrega el Administrador. En el primer ingreso la aplicación te pide cambiarla.
 - **Olvidé mi contraseña:** pídele al Administrador una contraseña nueva. Tras 5 intentos fallidos la cuenta se bloquea 15 minutos o hasta que el Administrador la desbloquee.
-- **¿Cómo funciona?:** junto al título de cada módulo, Zero lo explica en tres pasos. Aparece solo la primera vez; en **Perfil** puede activarlo o apagarlo.
+- **¿Cómo funciona?:** junto al título de cada módulo, Zero lo explica en tres pasos. Aparece solo la primera vez; en **Perfil** puedes activarlo o apagarlo.
 
   ![Zero explica el Seguimiento](img/zero-seguimiento-1440.webp)
 - **Perfil:** cambia tu contraseña y las notificaciones que quieres recibir.

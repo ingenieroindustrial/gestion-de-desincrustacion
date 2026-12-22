@@ -45,8 +45,10 @@ import {
 	classCount,
 	type Entry,
 	loadByDay,
+	movableEntries,
 	pendingToSchedule,
 	ruleSummary,
+	toMonthlyAsset,
 } from "./month-model.ts";
 import { NewOrderDialog } from "./OrderDialogs.tsx";
 
@@ -56,8 +58,11 @@ const CLASS_NAMES = {
 	equipment: { one: "equipo", many: "equipos", title: "Equipos" },
 } as const;
 
-/** La propuesta sin confirmar se conserva mientras la pestaña siga abierta. */
-const storageKey = (siteId: string, month: string) => `propuesta:${siteId}:${month}`;
+/**
+ * La propuesta sin confirmar se conserva mientras la pestaña siga abierta. El número cambia
+ * cuando una propuesta anterior ya no sirve: las de antes de nivelar podían pasar de 10 horas.
+ */
+const storageKey = (siteId: string, month: string) => `propuesta:2:${siteId}:${month}`;
 function readProposal(siteId: string, month: string): MonthlyItem[] | null {
 	try {
 		const raw = sessionStorage.getItem(storageKey(siteId, month));
@@ -263,24 +268,17 @@ function MonthBoard({ siteId, context }: { siteId: string; context: MonthContext
 		setConfirmed(null);
 		setMoveError(null);
 		const placed = proposeMonth({
-			assets: targets.map(({ asset }) => ({
-				id: asset.id,
-				code: asset.code,
-				floorLevel: asset.floorLevel,
-				minutes: asset.minutes,
-				lastVisit: asset.lastVisit,
-				overdue: asset.overdueSince !== null,
-				preferredWeek: asset.preferredWeek,
-				preferredWeekday: asset.preferredWeekday,
-				groupName: asset.groupName,
-			})),
+			assets: targets.map((e) => toMonthlyAsset(e.asset)),
 			days,
 			load,
 			groupDays,
+			// Al agregar una sola visita, las demás se quedan donde están.
+			movable: targets.length > 1 ? movableEntries(entries, items ?? []) : [],
 		});
 		const ids = new Set(placed.map((i) => i.assetId));
 		setUnfit(targets.filter((e) => !ids.has(e.asset.id)).map((e) => e.asset.id));
-		if (placed.length > 0) setItems([...(items ?? []), ...placed]);
+		if (placed.length > 0)
+			setItems([...(items ?? []).filter((i) => !ids.has(i.assetId)), ...placed]);
 		setSubmitKey(uuidv7());
 	};
 
@@ -313,7 +311,7 @@ function MonthBoard({ siteId, context }: { siteId: string; context: MonthContext
 		else
 			setItems((current) => [
 				...(current ?? []).filter((i) => i.assetId !== entry.asset.id),
-				{ assetId: entry.asset.id, date },
+				{ assetId: entry.asset.id, date, byHand: true },
 			]);
 	};
 	/** Sale de la propuesta al instante. Lo que ya es una orden se quita en el diálogo, con motivo. */

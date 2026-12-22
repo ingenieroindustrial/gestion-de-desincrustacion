@@ -91,6 +91,6 @@ export function onError(error: Error, c: Context) {
 		status: 500,
 		code: "internal_error",
 		title: "Error interno",
-		detail: "Ocurrió un error inesperado. Si persiste, informe el código de la solicitud.",
+		detail: "Ocurrió un error inesperado. Si persiste, informa el código de la solicitud.",
 	});
 }

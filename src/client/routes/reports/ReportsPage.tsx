@@ -371,7 +371,7 @@ function Exports({ from, to, siteId }: { from: string; to: string; siteId: strin
 			if (kind === "csv") await downloadAtpCsv(range, rows);
 			else await downloadAtpXlsx(range, rows);
 			setStatus(
-				`${formatInteger(rows.length)} mediciones exportadas${truncated ? " (se alcanzó el máximo; acorte el rango)" : ""}.`,
+				`${formatInteger(rows.length)} mediciones exportadas${truncated ? " (se alcanzó el máximo; acorta el rango)" : ""}.`,
 			);
 		} catch (e) {
 			setStatus(null);

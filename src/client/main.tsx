@@ -5,6 +5,16 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { router } from "./app/router.tsx";
 
+// Una pestaña abierta desde antes de publicar una versión pide pantallas que ya no existen:
+// se recarga una sola vez para tomar la versión nueva.
+window.addEventListener("vite:preloadError", (event) => {
+	const last = Number(sessionStorage.getItem("recarga-por-version") ?? 0);
+	if (Date.now() - last < 60_000) return;
+	sessionStorage.setItem("recarga-por-version", String(Date.now()));
+	event.preventDefault();
+	window.location.reload();
+});
+
 const root = document.getElementById("root");
 if (!root) throw new Error("No se encontró el elemento raíz de la aplicación.");
 

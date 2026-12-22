@@ -91,5 +91,5 @@ export const PASSWORD_PROBLEM_MESSAGES: Record<PasswordProblem, string> = {
 	too_short: "La contraseña es demasiado corta.",
 	too_long: "La contraseña no puede superar 128 caracteres.",
 	same_as_username: "La contraseña no puede contener el nombre de usuario.",
-	needs_variety: "Combine al menos dos tipos: minúsculas, mayúsculas, números o símbolos.",
+	needs_variety: "Combina al menos dos tipos: minúsculas, mayúsculas, números o símbolos.",
 };

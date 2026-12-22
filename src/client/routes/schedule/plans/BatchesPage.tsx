@@ -91,7 +91,7 @@ export function BatchesPage({ roles }: { roles: Role[] }) {
 				)}
 				{batches.isSuccess && items.length === 0 && (
 					<EmptyState title="Aún no hay lotes">
-						Aparecen aquí cuando confirma la programación de un mes, importa un archivo o cambia
+						Aparecen aquí cuando confirmas la programación de un mes, importas un archivo o cambias
 						varias órdenes a la vez.
 					</EmptyState>
 				)}
