@@ -83,7 +83,7 @@ async function resolveScope(c: Context<AppEnv>, raw: FilterInput): Promise<Scope
 	let siteId = raw.siteId ?? null;
 	if (allowedSet) {
 		if (siteId && !allowedSet.has(siteId))
-			throw new ApiError(403, "forbidden", "No tiene permiso", "Su rol no incluye esta sede.");
+			throw new ApiError(403, "forbidden", "No tienes permiso", "Tu rol no incluye esta sede.");
 		if (!siteId && allowedSet.size === 1) siteId = [...allowedSet][0] as string;
 	}
 	const allowed = allowedSet ? JSON.stringify([...allowedSet]) : null;

@@ -34,7 +34,7 @@ export function LegalPage() {
 				))}
 				{policy.isError && (
 					<Message tone="fail" title="No se pudo cargar la política de firma">
-						Revise la conexión y recargue la página.
+						Revisa la conexión y recarga la página.
 					</Message>
 				)}
 				{current && (

@@ -474,7 +474,7 @@ export function DesignPage() {
 							<Field
 								label="Lote de hisopos"
 								defaultValue="UXL-24B20"
-								error="El lote no existe en el catálogo. Revise la etiqueta de la caja o pida al Líder que lo registre."
+								error="El lote no existe en el catálogo. Revisa la etiqueta de la caja o pide al Líder que lo registre."
 							/>
 							<Segmented
 								legend="Tipo de activo"
@@ -646,14 +646,14 @@ export function DesignPage() {
 					<Section
 						id="mensajes"
 						title="Mensajes"
-						intro="Junto a la acción que los produjo, no en avisos flotantes. Trato de usted, cortos y con el siguiente paso."
+						intro="Junto a la acción que los produjo, no en avisos flotantes. Trato de tú, cortos y con el siguiente paso."
 					>
 						<div className="grid items-start gap-6 lg:grid-cols-2">
 							<Message tone="ok" title="Ronda guardada">
 								Cubículo UCI 204 queda pendiente de las firmas.
 							</Message>
 							<Message tone="caution" title="Una superficie no cumple">
-								Limpie de nuevo la superficie y anote la segunda medición. El informe muestra las
+								Limpia de nuevo la superficie y anota la segunda medición. El informe muestra las
 								dos.
 							</Message>
 							<Message tone="fail" title="No se pudo sincronizar">

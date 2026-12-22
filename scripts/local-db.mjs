@@ -86,7 +86,7 @@ async function migrate() {
 
 async function seed() {
 	if (!existsSync(SEED_FILE))
-		throw new Error(`No existe ${SEED_FILE}. Ejecute primero: npm run db:seed:generate`);
+		throw new Error(`No existe ${SEED_FILE}. Ejecuta primero: npm run db:seed:generate`);
 	const lines = readFileSync(SEED_FILE, "utf8")
 		.split("\n")
 		.filter((l) => l.trim().length > 0);

@@ -128,7 +128,7 @@ export function FollowUpPage() {
 			setError(
 				e instanceof ApiProblem
 					? { title: `${order.assetCode}: ${e.problem.title}`, detail: e.problem.detail }
-					: { title: `${order.assetCode}: no se pudo guardar`, detail: "Intente de nuevo." },
+					: { title: `${order.assetCode}: no se pudo guardar`, detail: "Intenta de nuevo." },
 			);
 			void client.invalidateQueries({ queryKey: ORDERS_KEY });
 		} finally {
@@ -174,13 +174,13 @@ export function FollowUpPage() {
 				eyebrow="Realizadas, pendientes y vencimientos"
 			>
 				<span className="leading-7">
-					Marque cada visita de <TeamTag /> cuando se realice.
+					Marca cada visita de <TeamTag /> cuando se realice.
 				</span>
 			</PageHeader>
 			<div className="flex flex-col gap-6 px-4 py-6 md:px-8">
 				<OutboxBar />
 				{offlineCopy && (
-					<Message tone="info" title="Está viendo la última copia guardada">
+					<Message tone="info" title="Estás viendo la última copia guardada">
 						Se actualiza al volver la señal.
 					</Message>
 				)}
@@ -282,7 +282,7 @@ export function FollowUpPage() {
 
 				{orders.isError ? (
 					<Message tone="fail" title="No se pudieron cargar las órdenes">
-						{orders.error instanceof ApiProblem ? orders.error.problem.detail : "Intente de nuevo."}
+						{orders.error instanceof ApiProblem ? orders.error.problem.detail : "Intenta de nuevo."}
 					</Message>
 				) : orders.isPending ? (
 					<SkeletonList label="Cargando el seguimiento…" />

@@ -8,8 +8,8 @@ export const OPERATE: RoleKey[] = ["coordinator", "biomedical", "admin"];
 export const READ_ORDERS: RoleKey[] = [...OPERATE, "quality"];
 export const READ_REPORTS: RoleKey[] = [...READ_ORDERS, "management"];
 
-export function forbidden(detail = "Su rol no permite realizar esta acción."): never {
-	throw new ApiError(403, "forbidden", "No tiene permiso", detail);
+export function forbidden(detail = "Tu rol no permite realizar esta acción."): never {
+	throw new ApiError(403, "forbidden", "No tienes permiso", detail);
 }
 
 export function invalid(field: string, message: string): never {
@@ -30,5 +30,5 @@ export async function ensureScope(
 	siteId: string,
 ): Promise<void> {
 	const scope = await sitesInScope(db, user, roles);
-	if (scope !== null && !scope.has(siteId)) forbidden("Está en una sede fuera de su alcance.");
+	if (scope !== null && !scope.has(siteId)) forbidden("Está en una sede fuera de tu alcance.");
 }

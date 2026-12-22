@@ -68,8 +68,8 @@ function forbidden(): never {
 	throw new ApiError(
 		403,
 		"forbidden",
-		"No tiene permiso",
-		"Su rol no permite realizar esta acción.",
+		"No tienes permiso",
+		"Tu rol no permite realizar esta acción.",
 	);
 }
 
@@ -406,7 +406,7 @@ const assets = resource({
 			invalid("assetTypeId", "El tipo elegido no corresponde a la clase del activo.");
 		}
 		if (current && body.class !== current.class) {
-			invalid("class", "No se puede cambiar la clase de un activo; cree uno nuevo.");
+			invalid("class", "No se puede cambiar la clase de un activo; crea uno nuevo.");
 		}
 		if (body.class === "room" && body.roomId)
 			invalid("roomId", "Una habitación no se ubica en otra.");
@@ -415,7 +415,7 @@ const assets = resource({
 		}
 		if (body.roomId) {
 			const room = await mustExist(db, "assets", body.roomId, "roomId", "La habitación no existe.");
-			if (room?.class !== "room") invalid("roomId", "Elija una habitación, no un equipo.");
+			if (room?.class !== "room") invalid("roomId", "Elige una habitación, no un equipo.");
 			const [a, b] = await Promise.all([
 				parentSite(db, SITE_OF_UNIT, room?.unit_id),
 				parentSite(db, SITE_OF_UNIT, body.unitId),

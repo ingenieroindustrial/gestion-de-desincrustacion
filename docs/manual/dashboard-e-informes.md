@@ -12,9 +12,9 @@
 ## Informes
 Solo los ve el Administrador (ADR 0038); el informe de rondas se abre desde **Ronda**.
 
-- **Informe mensual:** elija mes y sede. Trae indicadores, servicios, superficies que más fallan, visitas sin realizar y las **acciones de mejora** que registre. **Imprimir informe** usa la impresora del navegador.
+- **Informe mensual:** elige mes y sede. Trae indicadores, servicios, superficies que más fallan, visitas sin realizar y las **acciones de mejora** que registres. **Imprimir informe** usa la impresora del navegador.
 - **Exportaciones:** luminometría del rango elegido, en Excel o CSV.
-- **Informe de rondas:** el formato lleno de cada visita. Vea [Ronda e informe](ronda-e-informe.md).
+- **Informe de rondas:** el formato lleno de cada visita. Consulta [Ronda e informe](ronda-e-informe.md).
 
 ## Notificaciones
-La **campana** dice cuántas faltan por leer: órdenes vencidas, rondas sin firmar, luminómetros o hisopos por vencer y el resumen diario. En **Perfil** elija cuáles quiere recibir. No hay avisos por correo.
+La **campana** dice cuántas faltan por leer: órdenes vencidas, rondas sin firmar, luminómetros o hisopos por vencer y el resumen diario. En **Perfil** elige cuáles quieres recibir. No hay avisos por correo.

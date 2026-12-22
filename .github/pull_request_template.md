@@ -4,7 +4,7 @@
 
 ## Capturas (390 / 820 / 1440 px)
 
-<!-- Obligatorio si el PR toca interfaz. Tómelas con Playwright. -->
+<!-- Obligatorio si el PR toca interfaz. Tómalas con Playwright. -->
 
 | Teléfono 390 px | Tablet 820 px | Escritorio 1440 px |
 | --- | --- | --- |

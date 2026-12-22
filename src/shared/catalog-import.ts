@@ -158,7 +158,7 @@ export const assetImportRequestSchema = z.object({
 	rows: z
 		.array(assetImportRowSchema)
 		.min(1, "El tramo no tiene filas.")
-		.max(IMPORT_CHUNK_ROWS, `Envíe máximo ${IMPORT_CHUNK_ROWS} filas por tramo.`),
+		.max(IMPORT_CHUNK_ROWS, `Envía máximo ${IMPORT_CHUNK_ROWS} filas por tramo.`),
 	/** Habitaciones del mismo archivo que aún no existen (solo al validar). */
 	fileRooms: z
 		.array(z.object({ code: z.string().max(40), site: z.string().max(120) }))
@@ -198,7 +198,7 @@ export function parseAssetRow(cells: string[], map: HeaderMap, row: number): Par
 	const classRaw = get("class");
 	const cls = classRaw ? (CLASS_BY_LABEL[normalizeText(classRaw)] ?? null) : null;
 	if (!classRaw) errors.push("Falta la clase (Habitación o Equipo).");
-	else if (!cls) errors.push(`La clase «${classRaw}» no es válida: use Habitación o Equipo.`);
+	else if (!cls) errors.push(`La clase «${classRaw}» no es válida: usa Habitación o Equipo.`);
 
 	const kindRaw = get("roomKind");
 	const roomKind = kindRaw ? (ROOM_KIND_BY_LABEL.get(normalizeText(kindRaw)) ?? null) : null;

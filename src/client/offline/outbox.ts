@@ -42,7 +42,7 @@ export function currentUserId(): string | null {
 /** Guarda la acción en el teléfono y trata de enviarla de inmediato. */
 export async function enqueue(entry: NewEntry, client?: QueryClient): Promise<OutboxEntry> {
 	const userId = currentUserId();
-	if (!userId) throw new Error("La sesión terminó. Ingrese de nuevo para registrar.");
+	if (!userId) throw new Error("La sesión terminó. Ingresa de nuevo para registrar.");
 	const full: OutboxEntry = {
 		...entry,
 		userId,

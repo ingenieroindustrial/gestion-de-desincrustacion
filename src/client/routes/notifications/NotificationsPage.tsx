@@ -41,14 +41,14 @@ export function NotificationsPage() {
 					)
 				}
 			>
-				Avisos de sus órdenes y de su alcance. Elija cuáles recibir en{" "}
+				Avisos de tus órdenes y de tu alcance. Elige cuáles recibir en{" "}
 				<Link to="/perfil">Perfil</Link>.
 			</PageHeader>
 			<div className="px-4 py-6 md:px-8">
 				{isPending && <p className="text-graphite">Cargando…</p>}
 				{data && data.items.length === 0 && (
 					<EmptyState title="Sin notificaciones">
-						Cuando algo requiera su atención, aparecerá aquí.
+						Cuando algo requiera tu atención, aparecerá aquí.
 					</EmptyState>
 				)}
 				{data && data.items.length > 0 && (

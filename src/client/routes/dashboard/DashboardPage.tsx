@@ -345,7 +345,7 @@ export function DashboardPage({ search }: { search: DashboardSearch }) {
 							</Button>
 						}
 					>
-						{error instanceof ApiProblem ? error.problem.detail : "Intente de nuevo."}
+						{error instanceof ApiProblem ? error.problem.detail : "Intenta de nuevo."}
 					</Message>
 				</div>
 			)}
@@ -431,8 +431,8 @@ export function DashboardPage({ search }: { search: DashboardSearch }) {
 								}))}
 								empty={
 									<EmptyState title="Sin superficies críticas en el periodo">
-										Ninguna superficie reúne {data.hotspotMinReadings} mediciones o más. Amplíe el
-										periodo o quite filtros.
+										Ninguna superficie reúne {data.hotspotMinReadings} mediciones o más. Amplía el
+										periodo o quita filtros.
 									</EmptyState>
 								}
 							/>

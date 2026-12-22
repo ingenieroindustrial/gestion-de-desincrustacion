@@ -63,7 +63,7 @@ export function LoginPage() {
 						/>
 						<div className="border-l border-rule pl-4">
 							<h1 className="font-semibold leading-tight">Gestión de Desincrustación</h1>
-							<p className="text-sm text-graphite">Ingrese con su usuario</p>
+							<p className="text-sm text-graphite">Ingresa con tu usuario</p>
 						</div>
 					</div>
 
@@ -115,8 +115,8 @@ export function LoginPage() {
 					</form>
 
 					<p className="text-sm text-graphite">
-						¿Olvidó su contraseña? Pida al Administrador que la restablezca. Recibirá una contraseña
-						temporal que deberá cambiar al ingresar.
+						¿Olvidaste tu contraseña? Pide al Administrador que la restablezca. Recibirás una
+						contraseña temporal que deberás cambiar al ingresar.
 					</p>
 				</div>
 			</main>

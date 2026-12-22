@@ -89,7 +89,7 @@ export async function buildTemplate(lists: TemplateLists): Promise<Blob> {
 	]);
 	help.addRow([
 		"Equipos en habitaciones",
-		"Escriba el código de la habitación en la columna «Habitación (código)». La habitación puede venir en este mismo archivo.",
+		"Escribe el código de la habitación en la columna «Habitación (código)». La habitación puede venir en este mismo archivo.",
 	]);
 	help.addRow(["Máximo", "5.000 filas por archivo."]);
 	help.addRow([]);

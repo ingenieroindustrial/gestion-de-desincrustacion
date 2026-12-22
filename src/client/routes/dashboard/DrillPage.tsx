@@ -64,7 +64,7 @@ export function DrillPage({ search }: { search: DrillSearch }) {
 				{isPending && <SkeletonList label="Buscando órdenes…" />}
 				{error && (
 					<Message tone="fail" title="No se pudo cargar el detalle">
-						{error instanceof ApiProblem ? error.problem.detail : "Intente de nuevo."}
+						{error instanceof ApiProblem ? error.problem.detail : "Intenta de nuevo."}
 					</Message>
 				)}
 				{data && data.items.length === 0 && (

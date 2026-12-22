@@ -33,7 +33,7 @@ const OFFLINE: ProblemBody = {
 	title: "Sin conexión con el servidor",
 	status: 0,
 	code: "network_error",
-	detail: "Revise la conexión a internet e intente de nuevo.",
+	detail: "Revisa la conexión a internet e intenta de nuevo.",
 };
 
 export async function api<T>(
@@ -62,7 +62,7 @@ export async function api<T>(
 			title: "Error del servidor",
 			status: response.status,
 			code: "http_error",
-			detail: "Intente de nuevo en unos minutos.",
+			detail: "Intenta de nuevo en unos minutos.",
 		});
 	}
 	return (await response.json()) as T;

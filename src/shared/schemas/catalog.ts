@@ -7,7 +7,7 @@ import { z } from "zod";
 export const protocolStepSchema = z
 	.object({
 		id: z.string().min(1),
-		text: z.string().trim().min(3, "Escriba el paso.").max(200, "El paso es demasiado largo."),
+		text: z.string().trim().min(3, "Escribe el paso.").max(200, "El paso es demasiado largo."),
 		kind: z.enum(["check", "yes_no"]),
 		required: z.boolean(),
 		reasonWhenNo: z.boolean().default(false),

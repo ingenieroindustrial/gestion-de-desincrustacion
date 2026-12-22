@@ -58,7 +58,7 @@ export function PolicyPage() {
 						title={`Versión vigente: ${current.version}`}
 					>
 						{current.isExample
-							? "Es un texto de EJEMPLO. Publique la política que apruebe el área jurídica de la clínica."
+							? "Es un texto de EJEMPLO. Publica la política que apruebe el área jurídica de la clínica."
 							: `Publicada el ${current.publishedAt ? formatDateTime(current.publishedAt) : "—"}${current.publishedBy ? ` por ${current.publishedBy}` : ""}.`}
 					</Message>
 				)}

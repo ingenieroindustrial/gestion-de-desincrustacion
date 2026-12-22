@@ -107,7 +107,7 @@ describe("importación de activos", () => {
 			"La habitación HAB-999 no existe en el catálogo ni en el archivo.",
 		);
 		expect(rows[3]?.errors).toContain("El servicio «Cirugía» no existe en la sede Kennedy.");
-		expect(rows[4]?.errors[0]).toMatch(/es de equipos; revise la clase/);
+		expect(rows[4]?.errors[0]).toMatch(/es de equipos; revisa la clase/);
 		expect(rows[5]?.errors).toContain("El código IMP-101 ya aparece en la fila 2.");
 		const count = await env.DB.prepare(
 			"SELECT COUNT(*) AS n FROM assets WHERE code LIKE 'IMP-%'",
@@ -181,6 +181,6 @@ describe("importación de activos", () => {
 				rows: [row(2, { code: "IMP-401", name: "Habitación 401" })],
 			}),
 		);
-		expect(rows[0]?.errors).toContain("No tiene permiso para editar activos de Sede Kennedy.");
+		expect(rows[0]?.errors).toContain("No tienes permiso para editar activos de Sede Kennedy.");
 	});
 });

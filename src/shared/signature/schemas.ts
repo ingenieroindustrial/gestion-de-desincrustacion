@@ -9,20 +9,20 @@ export const addendumSchema = z.object({
 	reason: text(
 		5,
 		120,
-		"Escriba el motivo de la adenda.",
+		"Escribe el motivo de la adenda.",
 		"El motivo no puede pasar de 120 caracteres.",
 	),
 	body: text(
 		10,
 		2000,
-		"Describa la corrección (mínimo 10 caracteres).",
+		"Describe la corrección (mínimo 10 caracteres).",
 		"La adenda no puede pasar de 2.000 caracteres.",
 	),
 });
 export type Addendum = z.infer<typeof addendumSchema>;
 
 export const signaturePolicySchema = z.object({
-	title: text(5, 120, "Escriba el título.", "El título es muy largo."),
+	title: text(5, 120, "Escribe el título.", "El título es muy largo."),
 	body: text(
 		50,
 		20_000,
@@ -32,7 +32,7 @@ export const signaturePolicySchema = z.object({
 	acceptanceText: text(
 		20,
 		500,
-		"Escriba el texto de aceptación.",
+		"Escribe el texto de aceptación.",
 		"El texto de aceptación es muy largo.",
 	),
 });

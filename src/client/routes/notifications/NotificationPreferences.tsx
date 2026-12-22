@@ -27,7 +27,7 @@ export function NotificationPreferences() {
 				Notificaciones
 			</h2>
 			<p className="text-sm text-graphite">
-				Solo llegan los avisos que corresponden a su rol y su alcance. Se ven en la campana de la
+				Solo llegan los avisos que corresponden a tu rol y tu alcance. Se ven en la campana de la
 				barra superior; no se envían correos.
 			</p>
 			<ul className="flex flex-col">
