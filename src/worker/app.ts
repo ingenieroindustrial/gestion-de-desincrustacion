@@ -13,19 +13,16 @@ import {
 	holidayRoutes,
 	scheduleBatchRoutes,
 	scheduleImportRoutes,
-	scheduleLoadRoutes,
-	schedulePlanRoutes,
-} from "./routes/schedule-plans.ts";
-import { savedFilterRoutes, workOrderRoutes } from "./routes/work-orders.ts";
-import { requestRoutes } from "./routes/requests.ts";
+} from "./routes/schedule-batches.ts";
+import { workOrderRoutes } from "./routes/work-orders.ts";
 import { dashboardRoutes } from "./routes/dashboard.ts";
 import { configRoutes } from "./routes/config.ts";
 import { notificationRoutes } from "./routes/notifications.ts";
+import { monthlyRoutes } from "./routes/monthly.ts";
 import { orderDetailRoutes } from "./routes/order-detail.ts";
 import { reportRoutes } from "./routes/reports.ts";
-import { fieldRoutes } from "./routes/field.ts";
-import { followUpRoutes } from "./routes/follow-up.ts";
-import { handoverRoutes, publicVerifyRoutes, signaturePolicyRoutes } from "./routes/handover.ts";
+import { roundRoutes } from "./routes/rounds.ts";
+import { signaturePolicyRoutes } from "./routes/signature-policies.ts";
 
 export const API_VERSION = "v1";
 
@@ -54,11 +51,9 @@ export function createApp() {
 		if (method !== "GET" && method !== "HEAD" && method !== "OPTIONS") {
 			const type = c.req.header("content-type") ?? "";
 			const length = c.req.header("content-length");
-			// Excepciones: la foto de referencia de un punto de control y las fotos de campo se suben como imagen.
+			// Excepción: la foto de referencia de un punto de control se sube como imagen.
 			const isPhoto =
-				type.startsWith("image/") &&
-				((method === "PUT" && c.req.path.endsWith("/reference-photo")) ||
-					(method === "POST" && /^\/api\/v1\/field\/orders\/[^/]+\/photos$/.test(c.req.path)));
+				type.startsWith("image/") && method === "PUT" && c.req.path.endsWith("/reference-photo");
 			if (
 				!isPhoto &&
 				!type.startsWith("application/json") &&
@@ -85,21 +80,15 @@ export function createApp() {
 	);
 	app.route(`/api/${API_VERSION}/auth`, authRoutes);
 	app.route(`/api/${API_VERSION}/admin/users`, adminUserRoutes);
-	app.route(`/api/${API_VERSION}/field`, fieldRoutes);
 	app.route(`/api/${API_VERSION}/dashboard`, dashboardRoutes);
 	app.route(`/api/${API_VERSION}/catalog`, catalogRoutes);
 	app.route(`/api/${API_VERSION}/work-orders`, workOrderRoutes);
-	app.route(`/api/${API_VERSION}/saved-filters`, savedFilterRoutes);
-	app.route(`/api/${API_VERSION}/schedule-plans`, schedulePlanRoutes);
+	app.route(`/api/${API_VERSION}/monthly`, monthlyRoutes);
+	app.route(`/api/${API_VERSION}/rounds`, roundRoutes);
 	app.route(`/api/${API_VERSION}/schedule-batches`, scheduleBatchRoutes);
-	app.route(`/api/${API_VERSION}/schedule`, scheduleLoadRoutes);
 	app.route(`/api/${API_VERSION}/holidays`, holidayRoutes);
 	app.route(`/api/${API_VERSION}/schedule-imports`, scheduleImportRoutes);
-	app.route(`/api/${API_VERSION}/requests`, requestRoutes);
-	app.route(`/api/${API_VERSION}/follow-up`, followUpRoutes);
-	app.route(`/api/${API_VERSION}/handover`, handoverRoutes);
 	app.route(`/api/${API_VERSION}/admin/signature-policies`, signaturePolicyRoutes);
-	app.route(`/api/${API_VERSION}/public/verify`, publicVerifyRoutes);
 	app.route(`/api/${API_VERSION}/admin/config`, configRoutes);
 	app.route(`/api/${API_VERSION}/notifications`, notificationRoutes);
 	app.route(`/api/${API_VERSION}/orders`, orderDetailRoutes);

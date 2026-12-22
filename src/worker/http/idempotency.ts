@@ -1,5 +1,5 @@
 import { createMiddleware } from "hono/factory";
-import { isIdempotencyKey } from "../../shared/field/schemas.ts";
+import { isIdempotencyKey } from "../../shared/round/records.ts";
 import type { AppEnv } from "../env.ts";
 import { ApiError } from "./problem.ts";
 

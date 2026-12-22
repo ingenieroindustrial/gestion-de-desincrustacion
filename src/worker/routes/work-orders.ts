@@ -1,40 +1,32 @@
 import { type Context, Hono } from "hono";
-import type { RoleKey } from "../../../db/schema/people.ts";
 import { uuidv7, workOrderCode } from "../../shared/ids.ts";
 import {
 	addDays,
-	assignSchema,
 	bogotaHhmm,
 	bogotaInstant,
 	type BulkRequest,
 	bulkRequestSchema,
 	cancelSchema,
-	rescheduleSchema,
-	savedFilterSchema,
+	markDoneSchema,
 	type WorkOrderCreate,
 	type WorkOrderQuery,
 	workOrderCreateSchema,
 	workOrderQuerySchema,
 	workOrderUpdateSchema,
 } from "../../shared/schemas/work-orders.ts";
-import { acceptNonconformitySchema } from "../../shared/field/schemas.ts";
-import type { WorkOrderStatus } from "../../shared/work-order/states.ts";
-import { transition, type WorkOrderEvent } from "../../shared/work-order/state-machine.ts";
+import { todayInBogota } from "../../shared/work-order/overdue.ts";
+import { isPending, type WorkOrderStatus } from "../../shared/work-order/states.ts";
+import { transition } from "../../shared/work-order/state-machine.ts";
 import { audit } from "../audit.ts";
 import { requireAuth } from "../auth/middleware.ts";
 import type { AppEnv, CurrentUser } from "../env.ts";
+import { ensureScope, invalid, OPERATE, READ_ORDERS, requireAny } from "../http/access.ts";
+import { idempotent } from "../http/idempotency.ts";
 import { ApiError, readJson } from "../http/problem.ts";
 import { sitesInScope } from "./catalog.ts";
 
-/** Quién programa y quién solo consulta (§2). */
-const WRITE: RoleKey[] = ["coordinator", "admin"];
-const READ: RoleKey[] = ["coordinator", "quality", "admin"];
-/** Estados en los que la OD todavía no empezó y se puede mover o editar. */
-const EDITABLE = new Set<WorkOrderStatus>(["scheduled", "assigned"]);
 const PAGE = 100;
 const NOW = "strftime('%Y-%m-%dT%H:%M:%fZ','now')";
-/** Máximo de reprocesos si la configuración no lo define (ADR 0011, configurable). */
-const DEFAULT_MAX_REWORK = 2;
 
 type D1 = D1Database;
 
@@ -47,34 +39,13 @@ interface OrderRow {
 	windowEnd: string;
 	priority: number;
 	notes: string | null;
-	crewId: string | null;
-	assigneeId: string | null;
-	reworkCount: number;
+	assetId: string;
 	siteId: string;
-	unitId: string;
-}
-
-function forbidden(detail = "Su rol no permite realizar esta acción."): never {
-	throw new ApiError(403, "forbidden", "No tiene permiso", detail);
-}
-function invalid(field: string, message: string): never {
-	throw new ApiError(422, "validation_failed", "Hay datos por corregir", undefined, {
-		[field]: [message],
-	});
-}
-const hasRole = (user: CurrentUser, roles: RoleKey[]) =>
-	user.roles.some((g) => roles.includes(g.role));
-
-async function ensureScope(db: D1, user: CurrentUser, roles: RoleKey[], siteId: string) {
-	const scope = await sitesInScope(db, user, roles);
-	if (scope !== null && !scope.has(siteId))
-		forbidden("La orden pertenece a una sede fuera de su alcance.");
 }
 
 const ORDER_SELECT = `SELECT wo.id, wo.code, wo.status, wo.scheduled_date AS scheduledDate,
 	wo.window_start AS windowStart, wo.window_end AS windowEnd, wo.priority, wo.notes,
-	wo.crew_id AS crewId, wo.assignee_id AS assigneeId, wo.rework_count AS reworkCount,
-	f.site_id AS siteId, a.unit_id AS unitId
+	wo.asset_id AS assetId, f.site_id AS siteId
 	FROM work_orders wo JOIN assets a ON a.id = wo.asset_id JOIN units u ON u.id = a.unit_id
 	JOIN floors f ON f.id = u.floor_id`;
 
@@ -87,40 +58,31 @@ async function loadOrder(db: D1, id: string): Promise<OrderRow> {
 	return row;
 }
 
-/** Cuadrilla activa de la misma sede y operario activo; `undefined` = no se cambia. */
-async function checkAssignment(
+/**
+ * Marca una OD como realizada. Si el activo tenía órdenes pendientes más antiguas, quedan
+ * canceladas como «pasó al mes siguiente»: la visita ya se hizo (ADR 0027).
+ */
+export function markDoneStatements(
 	db: D1,
-	siteId: string,
-	crewId: string | null | undefined,
-	assigneeId: string | null | undefined,
-) {
-	if (crewId) {
-		const crew = await db
-			.prepare("SELECT site_id AS siteId, active FROM crews WHERE id = ?")
-			.bind(crewId)
-			.first<{ siteId: string; active: number }>();
-		if (!crew || crew.active !== 1) invalid("crewId", "La cuadrilla no existe o está archivada.");
-		if (crew.siteId !== siteId) invalid("crewId", "La cuadrilla es de otra sede.");
-	}
-	if (assigneeId) {
-		const op = await db
+	order: { id: string; assetId: string; scheduledDate: string },
+	doneAt: string,
+	userId: string,
+): D1PreparedStatement[] {
+	return [
+		db
 			.prepare(
-				`SELECT 1 AS ok FROM users u JOIN user_roles ur ON ur.user_id = u.id JOIN roles r ON r.id = ur.role_id
-				WHERE u.id = ? AND u.active = 1 AND r.key = 'operator' LIMIT 1`,
+				`UPDATE work_orders SET status = 'done', done_at = ?, done_by = ?, updated_at = ${NOW}
+				WHERE id = ? AND status = 'scheduled'`,
 			)
-			.bind(assigneeId)
-			.first();
-		if (!op) invalid("assigneeId", "Elija un operario activo.");
-	}
-}
-
-function applyTransition(status: WorkOrderStatus, event: WorkOrderEvent, reworkCount: number) {
-	return transition(status, event, {
-		hasUnfitEquipment: false,
-		reworkCount,
-		maxReworkAttempts: DEFAULT_MAX_REWORK,
-		extraAttemptsAuthorized: 0,
-	});
+			.bind(doneAt, userId, order.id),
+		db
+			.prepare(
+				`UPDATE work_orders SET status = 'cancelled', cancel_reason = 'carried_over', updated_at = ${NOW}
+				WHERE asset_id = ? AND id <> ? AND status = 'scheduled' AND staged = 0
+				AND kind = 'scheduled' AND scheduled_date < ?`,
+			)
+			.bind(order.assetId, order.id, order.scheduledDate),
+	];
 }
 
 /** Reserva `count` códigos consecutivos del año con un solo UPSERT atómico. */
@@ -136,6 +98,12 @@ export async function nextCodes(db: D1, year: number, count: number): Promise<st
 	return Array.from({ length: count }, (_, i) => workOrderCode(year, last - count + 1 + i));
 }
 
+const ROUND_FILTER: Record<NonNullable<WorkOrderQuery["round"]>, string> = {
+	none: "rd.id IS NULL",
+	draft: "rd.id IS NOT NULL AND wo.status <> 'closed'",
+	signed: "rd.id IS NOT NULL AND wo.status = 'closed'",
+};
+
 // ── Listado ────────────────────────────────────────────────────────────────
 
 const SORT_COLUMN: Record<WorkOrderQuery["sort"], string> = {
@@ -147,13 +115,25 @@ const SORT_COLUMN: Record<WorkOrderQuery["sort"], string> = {
 
 function parseQuery(params: URLSearchParams): WorkOrderQuery {
 	const raw: Record<string, unknown> = {};
-	for (const key of ["siteId", "unitId", "crewId", "kind", "from", "to", "q", "sort", "dir"]) {
+	for (const key of [
+		"siteId",
+		"floorId",
+		"unitId",
+		"assetClass",
+		"kind",
+		"round",
+		"from",
+		"to",
+		"q",
+		"sort",
+		"dir",
+	]) {
 		const v = params.get(key);
 		if (v) raw[key] = v;
 	}
 	const statuses = params.get("statuses");
 	if (statuses) raw.statuses = statuses.split(",");
-	if (params.get("unassigned") === "1") raw.unassigned = true;
+	if (params.get("overdue") === "1") raw.overdue = true;
 	const parsed = workOrderQuerySchema.safeParse(raw);
 	if (!parsed.success) {
 		throw new ApiError(400, "invalid_query", "Filtro inválido", parsed.error.issues[0]?.message);
@@ -187,17 +167,11 @@ async function runBulk(db: D1, user: CurrentUser, body: BulkRequest) {
 		.prepare(`${ORDER_SELECT} WHERE wo.id IN (SELECT value FROM json_each(?)) AND wo.staged = 0`)
 		.bind(JSON.stringify(ids))
 		.all<OrderRow>();
-	const scope = await sitesInScope(db, user, WRITE);
+	const scope = await sitesInScope(db, user, OPERATE);
 	const found = new Map(rows.map((r) => [r.id, r]));
 	const outcomes: BulkOutcome[] = [];
 	const statements: D1PreparedStatement[] = [];
 	const previous: Record<string, unknown>[] = [];
-
-	if (body.action === "reassign") {
-		const sites = new Set(rows.map((r) => r.siteId));
-		for (const site of sites) await checkAssignment(db, site, body.crewId, body.assigneeId);
-		if (!body.crewId && !body.assigneeId) invalid("crewId", "Elija una cuadrilla o un operario.");
-	}
 
 	for (const id of ids) {
 		const o = found.get(id);
@@ -210,8 +184,8 @@ async function runBulk(db: D1, user: CurrentUser, body: BulkRequest) {
 			skip("Está en una sede fuera de su alcance.");
 			continue;
 		}
-		if (!EDITABLE.has(o.status)) {
-			skip("Ya empezó o terminó; no se puede cambiar.");
+		if (!isPending(o.status)) {
+			skip("Ya se realizó o se canceló; no se puede cambiar.");
 			continue;
 		}
 		const before = {
@@ -220,27 +194,8 @@ async function runBulk(db: D1, user: CurrentUser, body: BulkRequest) {
 			scheduledDate: o.scheduledDate,
 			windowStart: o.windowStart,
 			windowEnd: o.windowEnd,
-			crewId: o.crewId,
-			assigneeId: o.assigneeId,
 		};
 		switch (body.action) {
-			case "reassign": {
-				const event =
-					o.status === "scheduled" ? { type: "assign" as const } : { type: "reassign" as const };
-				const r = applyTransition(o.status, event, o.reworkCount);
-				if (!r.ok) {
-					skip(r.message);
-					continue;
-				}
-				statements.push(
-					db
-						.prepare(
-							`UPDATE work_orders SET status = ?, crew_id = ?, assignee_id = ?, updated_at = ${NOW} WHERE id = ?`,
-						)
-						.bind(r.to, body.crewId, body.assigneeId, id),
-				);
-				break;
-			}
 			case "move": {
 				const date = addDays(o.scheduledDate, body.days);
 				const shift = body.days * 86_400_000;
@@ -258,21 +213,8 @@ async function runBulk(db: D1, user: CurrentUser, body: BulkRequest) {
 				);
 				break;
 			}
-			case "window":
-				statements.push(
-					db
-						.prepare(
-							`UPDATE work_orders SET window_start = ?, window_end = ?, updated_at = ${NOW} WHERE id = ?`,
-						)
-						.bind(
-							bogotaInstant(o.scheduledDate, body.windowStart),
-							bogotaInstant(o.scheduledDate, body.windowEnd),
-							id,
-						),
-				);
-				break;
 			case "cancel": {
-				const r = applyTransition(o.status, { type: "cancel", reason: body.reason }, o.reworkCount);
+				const r = transition(o.status, { type: "cancel", reason: body.reason });
 				if (!r.ok) {
 					skip(r.message);
 					continue;
@@ -314,15 +256,11 @@ async function runBulk(db: D1, user: CurrentUser, body: BulkRequest) {
 
 // ── Rutas ──────────────────────────────────────────────────────────────────
 
-/** Órdenes de desincrustación (§4.2) bajo `/api/v1/work-orders`. Toda consulta filtra `staged = 0` (ADR 0019). */
-/**
- * Crea una OD manual (§4.2) validando activo, alcance, duplicados y asignación. La usan
- * la programación manual y la aprobación de solicitudes ad hoc.
- */
-export async function createWorkOrder(
+/** Crea una OD manual (§4.2) validando activo, alcance y duplicados. */
+async function createWorkOrder(
 	c: Context<AppEnv>,
 	body: WorkOrderCreate,
-): Promise<{ id: string; code: string; status: "assigned" | "scheduled" }> {
+): Promise<{ id: string; code: string; status: "scheduled" }> {
 	const user = c.get("user");
 	const db = c.env.DB;
 	const asset = await db
@@ -349,7 +287,7 @@ export async function createWorkOrder(
 			protocolId: string | null;
 		}>();
 	if (!asset) invalid("assetId", "El activo no existe.");
-	await ensureScope(db, user, WRITE, asset.siteId);
+	await ensureScope(db, user, OPERATE, asset.siteId);
 	if (asset.active !== 1) invalid("assetId", "El activo está archivado.");
 	if (asset.status !== "active") invalid("assetId", "El activo está fuera de servicio o de baja.");
 	if (asset.class === "equipment" && asset.roomId) {
@@ -362,15 +300,14 @@ export async function createWorkOrder(
 		const dup = await db
 			.prepare(
 				`SELECT code FROM work_orders WHERE asset_id = ? AND scheduled_date = ? AND staged = 0
-				AND status NOT IN ('cancelled', 'not_executed') LIMIT 1`,
+				AND status <> 'cancelled' LIMIT 1`,
 			)
 			.bind(asset.id, body.scheduledDate)
 			.first<{ code: string }>();
 		if (dup) invalid("scheduledDate", `El activo ya tiene la orden ${dup.code} ese día.`);
 	}
-	await checkAssignment(db, asset.siteId, body.crewId, body.assigneeId);
 
-	const [template, protocol, rework] = await Promise.all([
+	const [template, protocol] = await Promise.all([
 		asset.templateId
 			? db
 					.prepare(
@@ -387,28 +324,20 @@ export async function createWorkOrder(
 					.bind(asset.protocolId)
 					.first<{ id: string }>()
 			: null,
-		db
-			.prepare(
-				"SELECT value_json AS v FROM settings WHERE key = 'rework.max_attempts' ORDER BY version DESC LIMIT 1",
-			)
-			.first<{ v: string }>(),
 	]);
-	const maxRework = rework ? Number((JSON.parse(rework.v) as { value?: unknown }).value) : NaN;
 	const snapshot = {
 		checkpointTemplateVersionId: template?.id ?? null,
 		protocolVersionId: protocol?.id ?? null,
-		maxReworkAttempts: Number.isInteger(maxRework) ? maxRework : DEFAULT_MAX_REWORK,
 	};
 	const windowStart = body.windowStart ?? asset.unitStart;
 	const windowEnd = body.windowEnd ?? asset.unitEnd;
-	const assigned = Boolean(body.crewId || body.assigneeId);
 	const id = uuidv7();
 	const [code] = await nextCodes(db, Number(body.scheduledDate.slice(0, 4)), 1);
 	await db
 		.prepare(
 			`INSERT INTO work_orders (id, code, asset_id, kind, priority, scheduled_date, window_start, window_end,
-			status, crew_id, assignee_id, versions_snapshot_json, notes, created_by)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			status, versions_snapshot_json, notes, created_by)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'scheduled', ?, ?, ?)`,
 		)
 		.bind(
 			id,
@@ -419,9 +348,6 @@ export async function createWorkOrder(
 			body.scheduledDate,
 			bogotaInstant(body.scheduledDate, windowStart),
 			bogotaInstant(body.scheduledDate, windowEnd),
-			assigned ? "assigned" : "scheduled",
-			body.crewId ?? null,
-			body.assigneeId ?? null,
 			JSON.stringify(snapshot),
 			body.notes ?? null,
 			user.id,
@@ -433,22 +359,14 @@ export async function createWorkOrder(
 		entityId: id,
 		diff: { code, assetCode: asset.code, kind: body.kind, scheduledDate: body.scheduledDate },
 	});
-	if (assigned) {
-		await audit(c, {
-			action: "work_order.assigned",
-			entity: "work_order",
-			entityId: id,
-			diff: { crewId: body.crewId ?? null, assigneeId: body.assigneeId ?? null },
-		});
-	}
-	return { id, code: code ?? "", status: assigned ? "assigned" : "scheduled" };
+	return { id, code: code ?? "", status: "scheduled" };
 }
 
 export const workOrderRoutes = new Hono<AppEnv>()
 	.use(requireAuth)
 	.get("/", async (c) => {
 		const user = c.get("user");
-		if (!hasRole(user, READ)) forbidden();
+		requireAny(user, READ_ORDERS);
 		const db = c.env.DB;
 		const q = parseQuery(new URL(c.req.url).searchParams);
 		const where = ["wo.staged = 0"];
@@ -457,27 +375,29 @@ export const workOrderRoutes = new Hono<AppEnv>()
 			where.push(sql);
 			params.push(...values);
 		};
-		const scope = await sitesInScope(db, user, READ);
+		const scope = await sitesInScope(db, user, READ_ORDERS);
 		if (scope !== null) {
 			if (scope.size === 0) return c.json({ items: [], nextCursor: null, total: 0 });
 			add("f.site_id IN (SELECT value FROM json_each(?))", JSON.stringify([...scope]));
 		}
 		if (q.siteId) add("f.site_id = ?", q.siteId);
 		if (q.unitId) add("a.unit_id = ?", q.unitId);
-		if (q.crewId) add("wo.crew_id = ?", q.crewId);
+		if (q.floorId) add("u.floor_id = ?", q.floorId);
+		if (q.assetClass) add("a.class = ?", q.assetClass);
 		if (q.kind) add("wo.kind = ?", q.kind);
 		if (q.from) add("wo.scheduled_date >= ?", q.from);
 		if (q.to) add("wo.scheduled_date <= ?", q.to);
 		if (q.statuses?.length)
 			add("wo.status IN (SELECT value FROM json_each(?))", JSON.stringify(q.statuses));
-		if (q.unassigned) where.push("wo.crew_id IS NULL AND wo.assignee_id IS NULL");
+		if (q.overdue) add("wo.status = 'scheduled' AND wo.scheduled_date < ?", todayInBogota());
+		if (q.round) where.push(ROUND_FILTER[q.round]);
 		if (q.q) {
 			const like = `%${q.q.replace(/[%_]/g, "")}%`;
 			add("(wo.code LIKE ? OR a.code LIKE ? OR a.name LIKE ?)", like, like, like);
 		}
 		const from = `FROM work_orders wo JOIN assets a ON a.id = wo.asset_id JOIN units u ON u.id = a.unit_id
-			JOIN floors f ON f.id = u.floor_id LEFT JOIN crews cr ON cr.id = wo.crew_id
-			LEFT JOIN users us ON us.id = wo.assignee_id`;
+			JOIN floors f ON f.id = u.floor_id LEFT JOIN rounds rd ON rd.work_order_id = wo.id
+			LEFT JOIN users us ON us.id = wo.done_by`;
 		const baseWhere = where.join(" AND ");
 		const pageWhere = [...where];
 		const pageParams = [...params];
@@ -493,8 +413,10 @@ export const workOrderRoutes = new Hono<AppEnv>()
 				`SELECT wo.id, wo.code, wo.status, wo.kind, wo.priority, wo.scheduled_date AS scheduledDate,
 				wo.window_start AS windowStart, wo.window_end AS windowEnd, wo.notes, wo.cancel_reason AS cancelReason,
 				wo.batch_id AS batchId, wo.asset_id AS assetId, a.code AS assetCode, a.name AS assetName,
-				a.class AS assetClass, a.unit_id AS unitId, u.name AS unitName, f.site_id AS siteId,
-				wo.crew_id AS crewId, cr.name AS crewName, wo.assignee_id AS assigneeId, us.full_name AS assigneeName,
+				a.class AS assetClass, a.unit_id AS unitId, u.name AS unitName, f.name AS floorName, f.site_id AS siteId,
+				wo.done_at AS doneAt, us.full_name AS doneByName, wo.closed_at AS closedAt,
+				CASE WHEN rd.id IS NULL THEN 'none' WHEN wo.status = 'closed' THEN 'signed' ELSE 'draft' END AS round,
+				(SELECT COUNT(*) FROM round_signatures sg WHERE sg.round_id = rd.id AND sg.voided_at IS NULL) AS signatures,
 				${col} AS sortValue
 				${from} WHERE ${pageWhere.join(" AND ")}
 				ORDER BY ${col} ${q.dir}, wo.code ${q.dir} LIMIT ${PAGE + 1}`,
@@ -520,22 +442,22 @@ export const workOrderRoutes = new Hono<AppEnv>()
 	})
 	.post("/", async (c) => {
 		const user = c.get("user");
-		if (!hasRole(user, WRITE)) forbidden();
+		requireAny(user, OPERATE);
 		const body = await readJson(c, workOrderCreateSchema);
 		return c.json(await createWorkOrder(c, body), 201);
 	})
 	.patch("/:id", async (c) => {
 		const user = c.get("user");
-		if (!hasRole(user, WRITE)) forbidden();
+		requireAny(user, OPERATE);
 		const db = c.env.DB;
 		const order = await loadOrder(db, c.req.param("id"));
-		await ensureScope(db, user, WRITE, order.siteId);
-		if (!EDITABLE.has(order.status)) {
+		await ensureScope(db, user, OPERATE, order.siteId);
+		if (!isPending(order.status)) {
 			throw new ApiError(
 				409,
 				"not_editable",
-				"La orden ya empezó",
-				"Solo se editan órdenes programadas o asignadas.",
+				"La orden ya no está pendiente",
+				"Solo se editan órdenes pendientes.",
 			);
 		}
 		const body = await readJson(c, workOrderUpdateSchema);
@@ -578,43 +500,63 @@ export const workOrderRoutes = new Hono<AppEnv>()
 		});
 		return c.json({ id: order.id, changed: true });
 	})
-	.post("/:id/assign", async (c) => {
+	/** Realizada (ADR 0028). La fecha se elige cuando se registra después. */
+	.post("/:id/done", idempotent, async (c) => {
 		const user = c.get("user");
-		if (!hasRole(user, WRITE)) forbidden();
+		requireAny(user, OPERATE);
 		const db = c.env.DB;
 		const order = await loadOrder(db, c.req.param("id"));
-		await ensureScope(db, user, WRITE, order.siteId);
-		const body = await readJson(c, assignSchema);
-		await checkAssignment(db, order.siteId, body.crewId, body.assigneeId);
-		const event =
-			order.status === "scheduled" ? { type: "assign" as const } : { type: "reassign" as const };
-		const r = applyTransition(order.status, event, order.reworkCount);
-		if (!r.ok) throw new ApiError(409, r.code, "No se puede asignar", r.message);
-		await db
-			.prepare(
-				`UPDATE work_orders SET status = ?, crew_id = ?, assignee_id = ?, updated_at = ${NOW} WHERE id = ?`,
-			)
-			.bind(r.to, body.crewId ?? null, body.assigneeId ?? null, order.id)
-			.run();
+		await ensureScope(db, user, OPERATE, order.siteId);
+		const { doneOn } = await readJson(c, markDoneSchema);
+		const r = transition(order.status, { type: "mark_done" });
+		if (!r.ok) throw new ApiError(409, r.code, "No se puede marcar como realizada", r.message);
+		const today = todayInBogota();
+		if (doneOn && doneOn > today) invalid("doneOn", "La fecha no puede ser posterior a hoy.");
+		const doneAt =
+			doneOn && doneOn !== today ? bogotaInstant(doneOn, "12:00") : new Date().toISOString();
+		await db.batch(markDoneStatements(db, order, doneAt, user.id));
 		await audit(c, {
-			action: event.type === "assign" ? "work_order.assigned" : "work_order.reassigned",
+			action: "work_order.done",
 			entity: "work_order",
 			entityId: order.id,
-			diff: {
-				crewId: { from: order.crewId, to: body.crewId ?? null },
-				assigneeId: { from: order.assigneeId, to: body.assigneeId ?? null },
-			},
+			diff: { doneAt },
 		});
+		return c.json({ id: order.id, status: r.to, doneAt });
+	})
+	/** Devuelve a pendiente una orden marcada por error, si la ronda no tiene firmas. */
+	.post("/:id/pending", idempotent, async (c) => {
+		const user = c.get("user");
+		requireAny(user, OPERATE);
+		const db = c.env.DB;
+		const order = await loadOrder(db, c.req.param("id"));
+		await ensureScope(db, user, OPERATE, order.siteId);
+		const signed = await db
+			.prepare(
+				`SELECT COUNT(*) AS n FROM round_signatures s JOIN rounds r ON r.id = s.round_id
+				WHERE r.work_order_id = ? AND s.voided_at IS NULL`,
+			)
+			.bind(order.id)
+			.first<{ n: number }>();
+		const r = transition(order.status, { type: "mark_pending", signatures: signed?.n ?? 0 });
+		if (!r.ok) throw new ApiError(409, r.code, "No se puede devolver a pendiente", r.message);
+		await db
+			.prepare(
+				`UPDATE work_orders SET status = 'scheduled', done_at = NULL, done_by = NULL, updated_at = ${NOW}
+				WHERE id = ? AND status = 'done'`,
+			)
+			.bind(order.id)
+			.run();
+		await audit(c, { action: "work_order.pending", entity: "work_order", entityId: order.id });
 		return c.json({ id: order.id, status: r.to });
 	})
 	.post("/:id/cancel", async (c) => {
 		const user = c.get("user");
-		if (!hasRole(user, WRITE)) forbidden();
+		requireAny(user, OPERATE);
 		const db = c.env.DB;
 		const order = await loadOrder(db, c.req.param("id"));
-		await ensureScope(db, user, WRITE, order.siteId);
+		await ensureScope(db, user, OPERATE, order.siteId);
 		const { reason } = await readJson(c, cancelSchema);
-		const r = applyTransition(order.status, { type: "cancel", reason }, order.reworkCount);
+		const r = transition(order.status, { type: "cancel", reason });
 		if (!r.ok) throw new ApiError(409, r.code, "No se puede cancelar", r.message);
 		await db
 			.prepare(
@@ -630,114 +572,9 @@ export const workOrderRoutes = new Hono<AppEnv>()
 		});
 		return c.json({ id: order.id, status: "cancelled" });
 	})
-	.post("/:id/reschedule", async (c) => {
-		const user = c.get("user");
-		if (!hasRole(user, WRITE)) forbidden();
-		const db = c.env.DB;
-		const order = await loadOrder(db, c.req.param("id"));
-		await ensureScope(db, user, WRITE, order.siteId);
-		const body = await readJson(c, rescheduleSchema);
-		const r = applyTransition(order.status, { type: "reschedule" }, order.reworkCount);
-		if (!r.ok) throw new ApiError(409, r.code, "No se puede reprogramar", r.message);
-		const start = body.windowStart ?? bogotaHhmm(order.windowStart);
-		const end = body.windowEnd ?? bogotaHhmm(order.windowEnd);
-		await db
-			.prepare(
-				`UPDATE work_orders SET status = 'scheduled', scheduled_date = ?, window_start = ?, window_end = ?,
-				crew_id = NULL, assignee_id = NULL, attempt = attempt + 1, updated_at = ${NOW} WHERE id = ?`,
-			)
-			.bind(
-				body.scheduledDate,
-				bogotaInstant(body.scheduledDate, start),
-				bogotaInstant(body.scheduledDate, end),
-				order.id,
-			)
-			.run();
-		await audit(c, {
-			action: "work_order.rescheduled",
-			entity: "work_order",
-			entityId: order.id,
-			diff: { scheduledDate: { from: order.scheduledDate, to: body.scheduledDate } },
-		});
-		return c.json({ id: order.id, status: "scheduled" });
-	})
-	// Escalamiento: lo resuelve Coordinación (ADR 0022).
-	.post("/:id/escalation/authorize", async (c) => {
-		const user = c.get("user");
-		if (!hasRole(user, WRITE)) forbidden();
-		const db = c.env.DB;
-		const order = await loadOrder(db, c.req.param("id"));
-		await ensureScope(db, user, WRITE, order.siteId);
-		const r = applyTransition(order.status, { type: "authorize_extra_attempt" }, order.reworkCount);
-		if (!r.ok) throw new ApiError(409, r.code, "No se puede autorizar el intento", r.message);
-		await db
-			.prepare(
-				`UPDATE work_orders SET status = ?, extra_attempts = extra_attempts + 1, updated_at = ${NOW}
-				WHERE id = ? AND status = 'escalated'`,
-			)
-			.bind(r.to, order.id)
-			.run();
-		await audit(c, {
-			action: "work_order.authorize_extra_attempt",
-			entity: "work_order",
-			entityId: order.id,
-			diff: { from: order.status, to: r.to },
-		});
-		return c.json({ id: order.id, status: r.to });
-	})
-	.post("/:id/escalation/accept", async (c) => {
-		const user = c.get("user");
-		if (!hasRole(user, WRITE)) forbidden();
-		const db = c.env.DB;
-		const order = await loadOrder(db, c.req.param("id"));
-		await ensureScope(db, user, WRITE, order.siteId);
-		const { justification } = await readJson(c, acceptNonconformitySchema);
-		// Si algún equipo quedó no apto, la OD sigue a NO_APTO en vez de a la entrega.
-		const unfit = await db
-			.prepare(
-				`SELECT ec.unfit FROM equipment_checks ec WHERE ec.work_order_id = ?
-				AND ec.captured_at = (SELECT MAX(x.captured_at) FROM equipment_checks x
-					WHERE x.work_order_id = ec.work_order_id AND x.asset_id = ec.asset_id)
-				AND ec.unfit = 1 LIMIT 1`,
-			)
-			.bind(order.id)
-			.first();
-		const r = transition(
-			order.status,
-			{ type: "accept_nonconformity", justification },
-			{
-				hasUnfitEquipment: unfit !== null,
-				reworkCount: order.reworkCount,
-				maxReworkAttempts: DEFAULT_MAX_REWORK,
-				extraAttemptsAuthorized: 0,
-			},
-		);
-		if (!r.ok) throw new ApiError(409, r.code, "No se puede aceptar la no conformidad", r.message);
-		const now = new Date().toISOString();
-		await db.batch([
-			db
-				.prepare(
-					`UPDATE work_orders SET status = ?, updated_at = ${NOW} WHERE id = ? AND status = 'escalated'`,
-				)
-				.bind(r.to, order.id),
-			db
-				.prepare(
-					`INSERT INTO nonconformity_acceptances (id, work_order_id, accepted_by, justification, accepted_at, created_by)
-					VALUES (?, ?, ?, ?, ?, ?)`,
-				)
-				.bind(uuidv7(), order.id, user.id, justification, now, user.id),
-		]);
-		await audit(c, {
-			action: "work_order.accept_nonconformity",
-			entity: "work_order",
-			entityId: order.id,
-			diff: { from: order.status, to: r.to, justification },
-		});
-		return c.json({ id: order.id, status: r.to });
-	})
 	.post("/bulk", async (c) => {
 		const user = c.get("user");
-		if (!hasRole(user, WRITE)) forbidden();
+		requireAny(user, OPERATE);
 		const body = await readJson(c, bulkRequestSchema);
 		const result = await runBulk(c.env.DB, user, body);
 		if (result.batchId) {
@@ -754,77 +591,43 @@ export const workOrderRoutes = new Hono<AppEnv>()
 		}
 		return c.json(result);
 	})
-	/** Cuadrillas y operarios disponibles para asignar, según el alcance del usuario. */
-	.get("/assignees", async (c) => {
+	/** Cuentas de Seguimiento Biomédica: vencimientos, realizadas del mes y rondas sin firmar. */
+	.get("/summary", async (c) => {
 		const user = c.get("user");
-		if (!hasRole(user, READ)) forbidden();
+		requireAny(user, READ_ORDERS);
 		const db = c.env.DB;
-		const scope = await sitesInScope(db, user, READ);
-		const sites = scope === null ? null : JSON.stringify([...scope]);
-		const [crews, operators] = await Promise.all([
-			db
-				.prepare(
-					`SELECT id, name, site_id AS siteId FROM crews WHERE active = 1
-					${sites ? "AND site_id IN (SELECT value FROM json_each(?))" : ""} ORDER BY name`,
-				)
-				.bind(...(sites ? [sites] : []))
-				.all(),
-			db
-				.prepare(
-					`SELECT DISTINCT u.id, u.full_name AS fullName,
-					(SELECT group_concat(cm.crew_id) FROM crew_members cm WHERE cm.user_id = u.id) AS crewIds
-					FROM users u JOIN user_roles ur ON ur.user_id = u.id JOIN roles r ON r.id = ur.role_id
-					WHERE u.active = 1 AND r.key = 'operator' ORDER BY u.full_name`,
-				)
-				.all<{ id: string; fullName: string; crewIds: string | null }>(),
-		]);
-		return c.json({
-			crews: crews.results,
-			operators: operators.results.map((o) => ({
-				...o,
-				crewIds: o.crewIds ? o.crewIds.split(",") : [],
-			})),
-		});
-	});
-
-/** Filtros guardados por usuario (§4.2). Cada quien ve y borra solo los suyos. */
-export const savedFilterRoutes = new Hono<AppEnv>()
-	.use(requireAuth)
-	.get("/", async (c) => {
-		const view = c.req.query("view") ?? "schedule";
-		const { results } = await c.env.DB.prepare(
-			"SELECT id, name, query_json AS queryJson FROM saved_filters WHERE user_id = ? AND view = ? ORDER BY name",
-		)
-			.bind(c.get("user").id, view)
-			.all<{ id: string; name: string; queryJson: string }>();
-		return c.json(
-			results.map((r) => ({ id: r.id, name: r.name, query: JSON.parse(r.queryJson) as unknown })),
-		);
-	})
-	.post("/", async (c) => {
-		const user = c.get("user");
-		if (!hasRole(user, READ)) forbidden();
-		const body = await readJson(c, savedFilterSchema);
-		const db = c.env.DB;
-		const count = await db
-			.prepare("SELECT COUNT(*) AS n FROM saved_filters WHERE user_id = ? AND view = ?")
-			.bind(user.id, body.view)
-			.first<{ n: number }>();
-		if ((count?.n ?? 0) >= 30)
-			invalid("name", "Tiene 30 filtros guardados; borre alguno antes de crear otro.");
-		const id = uuidv7();
-		await db
+		const q = parseQuery(new URL(c.req.url).searchParams);
+		const scope = await sitesInScope(db, user, READ_ORDERS);
+		const today = todayInBogota();
+		const row = await db
 			.prepare(
-				"INSERT INTO saved_filters (id, user_id, view, name, query_json) VALUES (?, ?, ?, ?, ?)",
+				`SELECT
+				SUM(wo.status = 'scheduled' AND wo.scheduled_date < ?1) AS overdue,
+				SUM(wo.status = 'scheduled' AND wo.scheduled_date = ?1) AS today,
+				SUM(wo.status = 'scheduled' AND wo.scheduled_date > ?1 AND wo.scheduled_date <= ?2) AS week,
+				SUM(wo.status = 'scheduled' AND wo.scheduled_date > ?2) AS later,
+				SUM(wo.status IN ('done', 'closed') AND date(wo.done_at, '-5 hours') = ?1) AS doneToday,
+				SUM(wo.status IN ('done', 'closed') AND substr(wo.scheduled_date, 1, 7) = substr(?1, 1, 7)) AS doneMonth,
+				SUM(wo.status <> 'cancelled' AND substr(wo.scheduled_date, 1, 7) = substr(?1, 1, 7)) AS month,
+				SUM(wo.status = 'done') AS unsigned
+				FROM work_orders wo JOIN assets a ON a.id = wo.asset_id JOIN units u ON u.id = a.unit_id
+				JOIN floors f ON f.id = u.floor_id
+				WHERE wo.staged = 0 AND (?3 IS NULL OR f.site_id IN (SELECT value FROM json_each(?3)))
+				AND (?4 IS NULL OR f.site_id = ?4) AND (?5 IS NULL OR u.floor_id = ?5)
+				AND (?6 IS NULL OR a.unit_id = ?6) AND (?7 IS NULL OR a.class = ?7)`,
 			)
-			.bind(id, user.id, body.view, body.name, JSON.stringify(body.query))
-			.run();
-		return c.json({ id, name: body.name, query: body.query }, 201);
-	})
-	.delete("/:id", async (c) => {
-		const result = await c.env.DB.prepare("DELETE FROM saved_filters WHERE id = ? AND user_id = ?")
-			.bind(c.req.param("id"), c.get("user").id)
-			.run();
-		if (result.meta.changes === 0) throw new ApiError(404, "not_found", "Filtro no encontrado");
-		return c.body(null, 204);
+			.bind(
+				today,
+				addDays(today, 7),
+				scope === null ? null : JSON.stringify([...scope]),
+				q.siteId ?? null,
+				q.floorId ?? null,
+				q.unitId ?? null,
+				q.assetClass ?? null,
+			)
+			.first<Record<string, number | null>>();
+		return c.json({
+			today,
+			counts: Object.fromEntries(Object.entries(row ?? {}).map(([k, v]) => [k, v ?? 0])),
+		});
 	});
