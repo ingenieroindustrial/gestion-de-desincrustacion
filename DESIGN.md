@@ -6,7 +6,7 @@ Fuente de verdad visual. Resume §5 de la especificación con la paleta azul de 
 Un instrumento clínico calibrado: papel y tinta en azul, números protagonistas, densidad alta pero tranquila. La interfaz es de operación, así que la marca vive en los detalles: el azul Medical, la tipografía y las cifras en mono.
 
 ## Tokens (`src/client/styles/app.css`)
-- **Color:** `paper`, `paper-sunk`, `paper-raised`, `ink`, `graphite`, `rule` (decorativo), `control` (bordes de controles, ≥ 3:1), `brand`, `brand-strong`, `on-brand`, `highlight` (solo relleno detrás de tinta), `ok`, `caution`, `pending` (lo pendiente en Seguimiento, con `pending-bright` para la franja) y `fail` con sus `-wash`, `on-status`. Tema `night` (sala de situación) con `data-theme="night"` en `<html>`.
+- **Color:** `paper`, `paper-sunk`, `paper-raised`, `ink`, `graphite`, `rule` (decorativo), `control` (bordes de controles, ≥ 3:1), `brand`, `brand-strong`, `on-brand`, `highlight` (solo relleno detrás de tinta), `ok`, `caution`, `pending` (lo pendiente en Seguimiento, con `pending-bright` para la franja) y `fail` con sus `-wash`, `on-status`. Tema `night` con `data-theme="night"` en `<html>`.
 - **Tipografía:** Atkinson Hyperlegible Next (UI) y Mono (RLU, códigos, horas, tablas), con `tabular-nums` en toda cifra comparable. Escala: `2xs` 12, `xs` 13, `sm` 14, `base` 16, `lg` 18, `xl` 22, `2xl` 28, `3xl` 36, `display` 72.
 - **Forma:** retícula de 4 px, radios de 10 px en controles, 14 px en bloques y 20 px en superficies, líneas de 1 px.
 - **Vidrio líquido (ADR 0032):** todo flota sobre un fondo con luz (`body::before` y `.ambient`: tres focos suaves con `--light-1`, `--light-2` y `--light-3`).
@@ -18,7 +18,7 @@ Un instrumento clínico calibrado: papel y tinta en azul, números protagonistas
 - **Relieve:** `--shadow-control` en botones y selectores, `--shadow-pressed` al pulsar y `--shadow-float` en capas flotantes.
 - **Movimiento (ADR 0030):** 120, 180 y 220 ms con `ease-settle` en controles. Entradas `rise` (340 ms, escalonadas con `--i`), `pop`, `draw`, `grow-x`, `grow-y` y salida `leaving`; ninguna pasa de 620 ms. Con `prefers-reduced-motion` todo queda en 1 ms y sin retraso.
 
-- **Zero (ADR 0040):** la mascota va en el ingreso, en «¿Cómo funciona?» y en el vacío de Seguimiento. Máximo una en pantalla, siempre quieta antes de 5 s y nunca encima del contenido.
+- **Zero (ADR 0040 y 0041):** la mascota va en el ingreso y en el encabezado de cada módulo, con una pose por módulo sin repetir. Máximo una en pantalla, siempre quieta antes de 5 s y nunca encima del contenido.
 
 ## Reglas
 - El estado nunca se comunica solo con color: siempre icono (Phosphor regular) y texto.

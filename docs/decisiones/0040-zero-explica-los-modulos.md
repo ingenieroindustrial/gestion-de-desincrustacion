@@ -1,6 +1,6 @@
 # 0040 · Zero, la mascota, explica cada módulo
 
-- **Estado:** aceptada (22/12/2026). Amplía el ADR 0030
+- **Estado:** aceptada (22/12/2026). Amplía el ADR 0030. Los lugares, las poses y la textura los ajusta el ADR 0041
 - **Origen:** pedido de Andrés: «involucra a la mascota institucional en la aplicación, genera animaciones y haz que genere explicaciones de cada módulo, algo bien pro pero que no sature la aplicación»
 
 ## Decisión

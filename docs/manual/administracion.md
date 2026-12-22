@@ -24,7 +24,7 @@
 ## Configuración
 **Administración → Configuración.**
 - **Parámetros:** límite de luminometría (50 RLU), avisos, hora del resumen diario y reglas de ingreso. Cada cambio crea una versión con historial.
-- **Metas** de los indicadores del tablero.
+- **Metas** de los indicadores del Dashboard.
 - **Festivos:** días en que la programación mensual no propone visitas.
 
 Los valores sembrados dicen «EJEMPLO — validar con el Comité de Infecciones». Cámbielos cuando el Comité apruebe los definitivos.
