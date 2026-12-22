@@ -62,10 +62,6 @@ const DashboardPage = lazyNamed(
 	"DashboardPage",
 );
 const DrillPage = lazyNamed(() => import("../routes/dashboard/DrillPage.tsx"), "DrillPage");
-const SituationRoomPage = lazyNamed(
-	() => import("../routes/dashboard/SituationRoomPage.tsx"),
-	"SituationRoomPage",
-);
 const OrderDetailPage = lazyNamed(
 	() => import("../routes/dashboard/OrderDetailPage.tsx"),
 	"OrderDetailPage",
@@ -160,10 +156,10 @@ const usersRoute = createRoute({
 	component: AdminUsersPage,
 });
 
-/** Tablero (§4.7): los filtros viven en la URL para compartir la vista y volver del detalle. */
+/** Dashboard (§4.7): los filtros viven en la URL para compartir la vista y volver del detalle. */
 const dashboardRoute = createRoute({
 	getParentRoute: () => appRoute,
-	path: "/tablero",
+	path: "/dashboard",
 	validateSearch: dashboardSearchSchema,
 	component: function Dashboard() {
 		return <DashboardPage search={dashboardRoute.useSearch()} />;
@@ -171,18 +167,18 @@ const dashboardRoute = createRoute({
 });
 const drillRoute = createRoute({
 	getParentRoute: () => appRoute,
-	path: "/tablero/detalle",
+	path: "/dashboard/detalle",
 	validateSearch: drillSearchSchema,
 	component: function Drill() {
 		return <DrillPage search={drillRoute.useSearch()} />;
 	},
 });
-const situationRoomRoute = createRoute({
+/** Enlaces guardados antes de que el Tablero se llamara Dashboard (ADR 0041). */
+const oldDashboardRoute = createRoute({
 	getParentRoute: () => appRoute,
-	path: "/tablero/sala",
-	validateSearch: dashboardSearchSchema,
-	component: function SituationRoom() {
-		return <SituationRoomPage search={situationRoomRoute.useSearch()} />;
+	path: "/tablero",
+	beforeLoad: () => {
+		throw redirect({ to: "/dashboard" });
 	},
 });
 const orderDetailRoute = createRoute({
@@ -390,7 +386,7 @@ export const router = createRouter({
 			usersRoute,
 			dashboardRoute,
 			drillRoute,
-			situationRoomRoute,
+			oldDashboardRoute,
 			orderDetailRoute,
 			configRoute,
 			reportsRoute,

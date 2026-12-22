@@ -1,9 +1,8 @@
 import { ArrowLeftIcon, ArrowRightIcon, CheckIcon, XIcon } from "@phosphor-icons/react";
 import { useEffect, useId, useRef, useState } from "react";
 import { Button } from "../ui/Button.tsx";
-import type { GuideKey } from "./guide-state.ts";
+import { type GuideKey, MODULE_POSE } from "./guide-state.ts";
 import { GUIDES, type GuideStep } from "./guides.ts";
-import { POSES } from "./poses.ts";
 import { Zero } from "./Zero.tsx";
 
 /** Zero explica el módulo paso a paso, en la página y sin tapar nada (ADR 0040). */
@@ -25,17 +24,11 @@ export function GuideCard({
 	const titleId = useId();
 	const card = useRef<HTMLElement>(null);
 	const step = steps[index] ?? steps[0]!;
-	const next = steps[index + 1];
-	const last = !next;
+	const last = index === steps.length - 1;
 
 	useEffect(() => {
 		if (focusOnOpen) card.current?.focus();
 	}, [focusOnOpen]);
-	// La pose siguiente queda lista para que el cambio no parpadee.
-	useEffect(() => {
-		if (!next) return;
-		for (const src of [POSES[next.pose].body, POSES[next.pose].parts]) new Image().src = src;
-	}, [next]);
 
 	return (
 		<section
@@ -48,7 +41,7 @@ export function GuideCard({
 			className="rise surface relative grid max-w-3xl grid-cols-[auto_minmax(0,1fr)] items-end gap-x-3 p-4 pb-0 sm:gap-x-6 sm:px-6 sm:pt-5"
 		>
 			<div className="flex w-24 justify-center self-end sm:row-span-2 sm:w-40">
-				<Zero pose={step.pose} className="h-32 sm:h-48" />
+				<Zero pose={MODULE_POSE[guide]} className="h-32 sm:h-48" />
 			</div>
 			<div className="flex min-w-0 flex-col gap-1 self-stretch pb-4">
 				<div className="flex items-start justify-between gap-2">

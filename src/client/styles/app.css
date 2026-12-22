@@ -99,7 +99,7 @@
 	--duration-settle: 220ms;
 }
 
-/* Modo sala de situación (§5.2): mismos roles, tonos recalculados para fondo noche. */
+/* Tema nocturno (§5.2): mismos roles, tonos recalculados para fondo noche. */
 [data-theme="night"] {
 	--color-paper: #0b1626;
 	--color-paper-sunk: #13223a;
@@ -263,7 +263,7 @@
 		border-bottom: 0;
 	}
 
-	/* Luz del fondo; también en capas que tapan la página entera (sala de situación). */
+	/* Luz del fondo; también en capas que tapan la página entera. */
 	body::before,
 	.dock::before,
 	.ambient {

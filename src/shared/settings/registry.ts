@@ -29,7 +29,7 @@ export type SettingValue = boolean | number | string | null;
 
 export const SETTING_GROUPS: ReadonlyArray<{ key: SettingGroup; label: string }> = [
 	{ key: "round", label: "Ronda y luminometría" },
-	{ key: "dashboard", label: "Tablero, alertas y resumen diario" },
+	{ key: "dashboard", label: "Dashboard, alertas y resumen diario" },
 	{ key: "scheduling", label: "Programación" },
 	{ key: "auth", label: "Ingreso y sesiones" },
 ];

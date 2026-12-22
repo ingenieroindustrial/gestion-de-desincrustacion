@@ -1,3 +1,5 @@
+import type { Pose } from "./poses.ts";
+
 /** Módulos con explicación de Zero. El texto vive en `guides.ts`, que se descarga al abrirla. */
 export type GuideKey =
 	| "dashboard"
@@ -11,6 +13,21 @@ export type GuideKey =
 	| "catalog"
 	| "users"
 	| "settings";
+
+/** Una pose por módulo, sin repetir (ADR 0041). Las pantallas internas usan la de su módulo. */
+export const MODULE_POSE: Record<GuideKey, Pose> = {
+	dashboard: "thumbs",
+	schedule: "clipboard",
+	inventory: "clipboard",
+	followUp: "mop",
+	round: "spray",
+	roundReport: "spray",
+	orders: "squeegee",
+	reports: "celebrate",
+	catalog: "recycle",
+	users: "crossed",
+	settings: "kneel",
+};
 
 interface GuideState {
 	/** Zero aparece solo la primera vez que la persona abre cada módulo. */

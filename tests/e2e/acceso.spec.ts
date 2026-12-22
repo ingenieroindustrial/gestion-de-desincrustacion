@@ -132,6 +132,6 @@ test("permisos: cada rol solo llega a lo suyo, en el menú y en la API", async (
 	// Sin sesión, la API responde 401 y la aplicación lleva al ingreso.
 	await page.context().clearCookies();
 	expect((await page.request.get("/api/v1/work-orders")).status()).toBe(401);
-	await page.goto("/tablero");
+	await page.goto("/dashboard");
 	await expect(page).toHaveURL(/\/ingresar/);
 });

@@ -4,9 +4,9 @@ import { ACTIVE_ROLES, canOpen, homePathFor, NAV, navFor } from "../../../src/sh
 describe("navegación por rol", () => {
 	it("lleva a cada rol a su pantalla de inicio", () => {
 		expect(homePathFor(["biomedical"])).toBe("/seguimiento");
-		expect(homePathFor(["biomedical", "coordinator"])).toBe("/tablero");
-		expect(homePathFor(["coordinator"])).toBe("/tablero");
-		expect(homePathFor(["management"])).toBe("/tablero");
+		expect(homePathFor(["biomedical", "coordinator"])).toBe("/dashboard");
+		expect(homePathFor(["coordinator"])).toBe("/dashboard");
+		expect(homePathFor(["management"])).toBe("/dashboard");
 		// Los roles retirados no dan acceso a ninguna sección (ADR 0028).
 		expect(homePathFor(["requester"])).toBe("/perfil");
 		expect(homePathFor([])).toBe("/perfil");
@@ -14,7 +14,7 @@ describe("navegación por rol", () => {
 
 	it("muestra solo las secciones permitidas", () => {
 		expect(navFor(["admin"]).map((i) => i.label)).toEqual([
-			"Tablero",
+			"Dashboard",
 			"Programación",
 			"Órdenes",
 			"Seguimiento Biomédica",
@@ -24,9 +24,9 @@ describe("navegación por rol", () => {
 			"Usuarios",
 			"Configuración",
 		]);
-		expect(navFor(["management"]).map((i) => i.label)).toEqual(["Tablero"]);
+		expect(navFor(["management"]).map((i) => i.label)).toEqual(["Dashboard"]);
 		expect(navFor(["biomedical"]).map((i) => i.to)).toEqual([
-			"/tablero",
+			"/dashboard",
 			"/programacion",
 			"/seguimiento",
 			"/ronda",
@@ -50,11 +50,18 @@ describe("navegación por rol", () => {
 				expect(canOpen(path, [role]), `${role} ${path}`).toBe(false);
 		}
 		for (const role of ACTIVE_ROLES)
-			for (const path of ["/tablero", "/ordenes/0190", "/ronda/informe", "/perfil", "/"])
+			for (const path of ["/dashboard", "/ordenes/0190", "/ronda/informe", "/perfil", "/"])
 				expect(canOpen(path, [role]), `${role} ${path}`).toBe(true);
 	});
 
 	it("cada sección tiene un lugar propio en la barra del teléfono y solo roles vigentes", () => {
+		const bar = navFor(["admin"]).sort((a, b) => a.mobile - b.mobile);
+		expect(bar.slice(0, 4).map((i) => i.short)).toEqual([
+			"Dashboard",
+			"Programación",
+			"Seguimiento",
+			"Ronda",
+		]);
 		expect(new Set(NAV.map((i) => i.mobile)).size).toBe(NAV.length);
 		for (const item of NAV)
 			for (const role of item.roles) expect(ACTIVE_ROLES as readonly string[]).toContain(role);

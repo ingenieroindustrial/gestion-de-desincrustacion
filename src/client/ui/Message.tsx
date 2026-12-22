@@ -63,17 +63,13 @@ export function EmptyState({
 	title,
 	children,
 	action,
-	art,
 }: {
 	title: string;
 	children: ReactNode;
 	action?: ReactNode;
-	/** Ilustración decorativa sobre el título. */
-	art?: ReactNode;
 }) {
 	return (
 		<div className="flex flex-col items-start gap-2 border border-dashed border-control px-5 py-6">
-			{art}
 			<p className="font-semibold">{title}</p>
 			<p className="max-w-prose text-sm text-graphite">{children}</p>
 			{action && <div className="mt-2">{action}</div>}

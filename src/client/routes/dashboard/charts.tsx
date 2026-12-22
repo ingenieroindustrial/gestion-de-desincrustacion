@@ -100,7 +100,7 @@ export function Heatmap({
 											</span>
 										) : (
 											<Link
-												to="/tablero/detalle"
+												to="/dashboard/detalle"
 												search={{
 													...search,
 													indicador: metric,
@@ -307,7 +307,7 @@ function roomState(room: FloorRoom) {
  * Plano esquemático en vivo (§4.7): pisos y servicios generados del catálogo; cada
  * habitación con su último estado o su última ATP, siempre con icono y texto.
  */
-export function FloorPlan({ data, large = false }: { data: FloorPlanData; large?: boolean }) {
+export function FloorPlan({ data }: { data: FloorPlanData }) {
 	if (data.floors.length === 0)
 		return (
 			<EmptyState title="Sin habitaciones en el catálogo">
@@ -322,7 +322,7 @@ export function FloorPlan({ data, large = false }: { data: FloorPlanData; large?
 					aria-label={floor.name}
 					className="grid grid-cols-1 gap-3 border-t border-rule pt-3 md:grid-cols-[10rem_1fr]"
 				>
-					<h3 className={cx("font-semibold", large ? "text-lg" : "text-sm")}>{floor.name}</h3>
+					<h3 className="text-sm font-semibold">{floor.name}</h3>
 					<div className="flex flex-col gap-3">
 						{floor.units.map((unit) => (
 							<div key={unit.id} className="flex flex-col gap-1.5">
@@ -335,26 +335,21 @@ export function FloorPlan({ data, large = false }: { data: FloorPlanData; large?
 										const label = `${room.name}: ${state.label}${room.orderCode ? ` · ${room.orderCode}` : ""}${room.isolation ? " · aislamiento" : ""}`;
 										const body = (
 											<>
-												<state.Icon aria-hidden size={large ? 18 : 14} weight="bold" />
+												<state.Icon aria-hidden size={14} weight="bold" />
 												<span className="font-mono font-semibold tabular">
 													{room.code.replace(/^HAB-/, "").replace(/-[A-Z][A-Z0-9_]*$/, "")}
 												</span>
-												<span className={cx("truncate", large ? "text-sm" : "text-2xs")}>
-													{state.label}
-												</span>
+												<span className="truncate text-2xs">{state.label}</span>
 											</>
 										);
 										const className = cx(
-											"flex items-center gap-1 rounded-sm border no-underline",
-											large
-												? "min-h-12 min-w-36 px-2.5 text-base"
-												: "min-h-9 min-w-28 px-2 text-xs",
+											"flex min-h-9 min-w-28 items-center gap-1 rounded-sm border px-2 text-xs no-underline",
 											room.isolation && "outline-2 outline-offset-1 outline-dashed outline-caution",
 											state.className,
 										);
 										return (
 											<li key={room.assetId}>
-												{room.orderId && !large ? (
+												{room.orderId ? (
 													<Link
 														to="/ordenes/$id"
 														params={{ id: room.orderId }}

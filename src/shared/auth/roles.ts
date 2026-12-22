@@ -65,18 +65,18 @@ export interface NavItem {
 	short: string;
 	icon: NavIcon;
 	roles: ReadonlyArray<Role>;
-	/** Orden en la barra inferior del teléfono; menor va primero. */
+	/** Orden en la barra inferior de teléfono y tableta (ADR 0041); menor va primero. */
 	mobile: number;
 }
 
 export const NAV: ReadonlyArray<NavItem> = [
 	{
-		to: "/tablero",
-		label: "Tablero",
-		short: "Tablero",
+		to: "/dashboard",
+		label: "Dashboard",
+		short: "Dashboard",
 		icon: "dashboard",
 		roles: ACTIVE_ROLES,
-		mobile: 4,
+		mobile: 1,
 	},
 	{
 		to: "/programacion",
@@ -84,7 +84,7 @@ export const NAV: ReadonlyArray<NavItem> = [
 		short: "Programación",
 		icon: "calendar",
 		roles: ["coordinator", "biomedical", "admin"],
-		mobile: 5,
+		mobile: 2,
 	},
 	{
 		to: "/ordenes",
@@ -92,7 +92,7 @@ export const NAV: ReadonlyArray<NavItem> = [
 		short: "Órdenes",
 		icon: "orders",
 		roles: ["admin"],
-		mobile: 3,
+		mobile: 5,
 	},
 	{
 		to: "/seguimiento",
@@ -100,7 +100,7 @@ export const NAV: ReadonlyArray<NavItem> = [
 		short: "Seguimiento",
 		icon: "followUp",
 		roles: ["coordinator", "biomedical", "admin"],
-		mobile: 1,
+		mobile: 3,
 	},
 	{
 		to: "/ronda",
@@ -108,7 +108,7 @@ export const NAV: ReadonlyArray<NavItem> = [
 		short: "Ronda",
 		icon: "round",
 		roles: ["coordinator", "biomedical", "quality", "admin"],
-		mobile: 2,
+		mobile: 4,
 	},
 	{
 		to: "/informes",
@@ -155,7 +155,7 @@ export function navFor(userRoles: ReadonlyArray<Role>): NavItem[] {
 /**
  * Órdenes, Informes, Catálogo, Usuarios y Configuración solo las abre el Administrador
  * (ADR 0038), tampoco con el enlace directo. El detalle de una orden sigue abierto: se llega
- * a él desde el Tablero y la Programación.
+ * a él desde el Dashboard y la Programación.
  */
 export function canOpen(pathname: string, userRoles: ReadonlyArray<Role>): boolean {
 	if (userRoles.includes("admin")) return true;

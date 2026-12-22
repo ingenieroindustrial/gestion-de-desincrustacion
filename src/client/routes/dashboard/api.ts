@@ -4,7 +4,7 @@ import type { PChartResult } from "../../../shared/kpi/p-chart.ts";
 import type { WorkOrderStatus } from "../../../shared/work-order/states.ts";
 import { api } from "../../lib/api.ts";
 
-/** Filtros del tablero en la URL: se comparten con la profundización y la sala de situación. */
+/** Filtros del tablero en la URL: se comparten con la profundización. */
 export const dashboardSearchSchema = z.object({
 	semanas: z.enum(["4", "8", "13", "26"]).optional().catch(undefined),
 	sede: z.string().max(64).optional().catch(undefined),
@@ -167,7 +167,7 @@ export interface FloorPlanData {
 	generatedAt: string;
 }
 
-/** Refresco cada 60 s en el escritorio; la sala de situación usa el mismo intervalo. */
+/** Refresco cada 60 s. */
 export const REFRESH_MS = 60_000;
 
 export const dashboardQuery = (s: DashboardSearch) =>

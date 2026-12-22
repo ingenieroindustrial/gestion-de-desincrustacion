@@ -80,7 +80,7 @@ const COLORS: Array<{ token: string; day: string; night: string; use: string; co
 
 const TYPE_SCALE: Array<{ token: string; size: string; sample: string; mono?: boolean }> = [
 	{ token: "display", size: "72/72", sample: "1.250", mono: true },
-	{ token: "3xl", size: "36/44", sample: "Tablero de control" },
+	{ token: "3xl", size: "36/44", sample: "Dashboard" },
 	{ token: "2xl", size: "28/36", sample: "UCI Adultos · Piso 2" },
 	{ token: "xl", size: "22/28", sample: "Registrar lectura" },
 	{ token: "lg", size: "18/28", sample: "Cubículo UCI 204 · Ventilador mecánico" },
@@ -212,9 +212,9 @@ export function DesignPage() {
 					icon={theme === "day" ? <MoonIcon size={18} /> : <SunIcon size={18} />}
 					onClick={() => setTheme(theme === "day" ? "night" : "day")}
 					aria-pressed={theme === "night"}
-					aria-label="Modo sala de situación"
+					aria-label="Modo noche"
 				>
-					<span className="hidden sm:inline">Modo sala de situación</span>
+					<span className="hidden sm:inline">Modo noche</span>
 				</Button>
 			</AppBar>
 
@@ -299,7 +299,7 @@ export function DesignPage() {
 											Claro
 										</th>
 										<th scope="col" className="eyebrow py-2 pr-4 font-semibold">
-											Sala
+											Noche
 										</th>
 										<th scope="col" className="eyebrow py-2 pr-4 font-semibold">
 											Uso

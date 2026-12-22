@@ -1,7 +1,8 @@
 import { type ReactNode, Suspense } from "react";
 import { lazyNamed } from "../../app/lazy.tsx";
-import type { GuideKey } from "../../mascot/guide-state.ts";
+import { type GuideKey, MODULE_POSE } from "../../mascot/guide-state.ts";
 import { GuideButton } from "../../mascot/GuideButton.tsx";
+import { Zero } from "../../mascot/Zero.tsx";
 import { useGuide } from "../../mascot/useGuide.ts";
 
 const GuideCard = lazyNamed(() => import("../../mascot/GuideCard.tsx"), "GuideCard");
@@ -25,10 +26,17 @@ export function PageHeader({
 	const zero = useGuide(guide);
 	return (
 		<>
-			<header className="flex flex-wrap items-end justify-between gap-4 px-4 pt-6 pb-2 md:px-8 md:pt-8 print:hidden">
-				<div className="flex min-w-0 flex-col gap-1 max-sm:w-full">
+			<header className="flex flex-wrap items-end gap-x-4 gap-y-4 px-4 pt-6 pb-2 md:px-8 md:pt-8 lg:gap-x-6 print:hidden">
+				{/* Con la explicación abierta, Zero está en ella: nunca hay dos en pantalla. */}
+				{guide && !zero.open && (
+					<Zero
+						pose={MODULE_POSE[guide]}
+						className="order-1 h-28 self-end sm:h-32 lg:order-none lg:h-36"
+					/>
+				)}
+				<div className="flex min-w-0 flex-1 flex-col gap-1 lg:basis-80">
 					{eyebrow && <p className="eyebrow">{eyebrow}</p>}
-					<div className="flex items-center gap-x-4 gap-y-2 max-sm:justify-between">
+					<div className="flex flex-wrap items-center gap-x-3">
 						<h1 className="text-2xl font-semibold md:text-3xl">{title}</h1>
 						{guide && (
 							<GuideButton ref={zero.button} open={zero.open !== null} onClick={zero.toggle} />
@@ -36,7 +44,11 @@ export function PageHeader({
 					</div>
 					{children && <div className="max-w-prose text-sm text-graphite">{children}</div>}
 				</div>
-				{actions && <div className="controls flex flex-wrap items-center gap-2">{actions}</div>}
+				{actions && (
+					<div className="controls order-2 flex flex-wrap items-center gap-2 lg:max-w-full">
+						{actions}
+					</div>
+				)}
 			</header>
 			{guide && zero.open && (
 				<Suspense fallback={null}>

@@ -53,7 +53,7 @@ afterEach(() => vi.unstubAllGlobals());
 describe("rutas y sesión", () => {
 	it("envía al ingreso a quien no tiene sesión", async () => {
 		mockSession(null);
-		const r = renderAt("/tablero");
+		const r = renderAt("/dashboard");
 		expect(await screen.findByRole("button", { name: "Ingresar" })).toBeInTheDocument();
 		expect(r.state.location.pathname).toBe("/ingresar");
 	});
@@ -85,7 +85,7 @@ describe("rutas y sesión", () => {
 	it("muestra al coordinador la navegación de escritorio sin Usuarios", async () => {
 		mockSession({ ...operator, roles: [{ role: "coordinator", siteId: null, unitId: null }] });
 		renderAt("/");
-		expect(await screen.findByRole("heading", { level: 1, name: "Tablero" })).toBeInTheDocument();
+		expect(await screen.findByRole("heading", { level: 1, name: "Dashboard" })).toBeInTheDocument();
 		expect(screen.getAllByRole("link", { name: /Programación/ }).length).toBeGreaterThan(0);
 		expect(screen.queryByRole("link", { name: /Usuarios/ })).toBeNull();
 	});

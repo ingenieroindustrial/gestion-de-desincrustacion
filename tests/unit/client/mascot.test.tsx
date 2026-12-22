@@ -2,13 +2,15 @@ import { QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { beforeAll, beforeEach, describe, expect, it } from "vite-plus/test";
 import { queryClient, sessionQuery } from "../../../src/client/auth/session.ts";
+import { MODULE_POSE } from "../../../src/client/mascot/guide-state.ts";
 import { GUIDES } from "../../../src/client/mascot/guides.ts";
+import { NAV } from "../../../src/shared/auth/roles.ts";
 import { PageHeader } from "../../../src/client/routes/common/PageHeader.tsx";
 
 const mount = () =>
 	render(
 		<QueryClientProvider client={queryClient}>
-			<PageHeader title="Tablero" guide="dashboard" />
+			<PageHeader title="Dashboard" guide="dashboard" />
 		</QueryClientProvider>,
 	);
 const title = (i: 0 | 1 | 2) => GUIDES.dashboard[i].title;
@@ -25,6 +27,12 @@ beforeEach(() => {
 		mustChangePassword: false,
 		roles: [],
 	});
+});
+
+it("cada módulo del menú tiene su propia pose (ADR 0041)", () => {
+	const { inventory, roundReport, ...modules } = MODULE_POSE;
+	expect(new Set(Object.values(modules)).size).toBe(NAV.length);
+	expect([inventory, roundReport]).toEqual([modules.schedule, modules.round]);
 });
 
 describe("Zero explica cada módulo (ADR 0040)", () => {

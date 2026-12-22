@@ -14,9 +14,8 @@ const SCREENS: { user: keyof typeof USERS | null; paths: string[] }[] = [
 	{
 		user: "coordinator",
 		paths: [
-			"/tablero",
-			"/tablero/sala",
-			"/tablero/detalle?indicador=overdue",
+			"/dashboard",
+			"/dashboard/detalle?indicador=overdue",
 			"/programacion",
 			"/programacion/inventario",
 			"/programacion/lotes",
@@ -46,7 +45,7 @@ const SCREENS: { user: keyof typeof USERS | null; paths: string[] }[] = [
 		user: "biomedical",
 		paths: ["/seguimiento", "/ronda", "__ronda__", "__firmada__", "__orden__", "/ronda/informe"],
 	},
-	{ user: "management", paths: ["/tablero"] },
+	{ user: "management", paths: ["/dashboard"] },
 ];
 
 /** Rutas que dependen de una orden de la semilla: ronda por llenar, ronda firmada y detalle. */

@@ -276,7 +276,7 @@ test("informe por servicio: las visitas del día van en una hoja y se firman una
 test("filtro de sede: está en todas las pestañas y separa las visitas", async ({ page }) => {
 	await login(page, USERS.admin);
 	for (const path of [
-		"/tablero",
+		"/dashboard",
 		"/programacion",
 		"/programacion/inventario",
 		"/programacion/lotes",

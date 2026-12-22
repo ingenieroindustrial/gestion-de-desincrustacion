@@ -22,10 +22,10 @@ test("flujo 7: exporta la luminometría a Excel", async ({ page }) => {
 
 test("tablero: indicador → órdenes → detalle de la orden", async ({ page }) => {
 	await login(page, USERS.coordinator);
-	await page.goto("/tablero");
+	await page.goto("/dashboard");
 	await expect(page.getByRole("heading", { name: /^Indicadores/ })).toBeVisible();
 	await page.getByRole("link", { name: "Ver órdenes" }).first().click();
-	await expect(page).toHaveURL(/\/tablero\/detalle\?/);
+	await expect(page).toHaveURL(/\/dashboard\/detalle\?/);
 	await expectAccessible(page);
 	const first = page.getByRole("link", { name: /^[A-Z]+-[\w-]+$/ }).first();
 	await expect(first).toBeVisible();

@@ -61,7 +61,7 @@ const isActive = (pathname: string, to: string) => pathname === to || pathname.s
 
 /**
  * Una sola estructura para todos (ADR 0028): menú lateral en escritorio y barra inferior
- * en teléfono y tableta (ADR 0037), con Seguimiento y Ronda primero.
+ * en teléfono y tableta (ADR 0037), en el orden de `mobile` (ADR 0041).
  */
 export function Shell() {
 	const session = useSession();
@@ -222,7 +222,7 @@ function BottomNav({ items }: { items: NavItem[] }) {
 						const Icon = ICONS[item.icon];
 						const on = isActive(pathname, item.to);
 						return (
-							<li key={item.to} className="min-w-0 flex-1">
+							<li key={item.to} className="min-w-0 flex-auto">
 								<Link
 									to={item.to}
 									aria-current={on ? "page" : undefined}
@@ -238,7 +238,7 @@ function BottomNav({ items }: { items: NavItem[] }) {
 						);
 					})}
 					{overflow && (
-						<li className="min-w-0 flex-1">
+						<li className="min-w-0 flex-auto">
 							<button
 								type="button"
 								aria-expanded={open}
