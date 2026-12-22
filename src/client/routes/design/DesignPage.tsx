@@ -474,7 +474,7 @@ export function DesignPage() {
 							<Field
 								label="Lote de hisopos"
 								defaultValue="UXL-24B20"
-								error="El lote no existe en el catálogo. Revise la etiqueta de la caja o pida a Coordinación que lo registre."
+								error="El lote no existe en el catálogo. Revise la etiqueta de la caja o pida al Líder que lo registre."
 							/>
 							<Segmented
 								legend="Tipo de activo"

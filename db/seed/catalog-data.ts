@@ -303,7 +303,7 @@ export const EXAMPLE_KPI_TARGETS: Array<[string, number]> = [
 
 export const ROLE_NAMES: Record<string, string> = {
 	admin: "Administrador",
-	coordinator: "Coordinación de desincrustación",
+	coordinator: "Líder de desincrustación",
 	operator: "Operario de desincrustación",
 	atp_verifier: "Verificador de luminometría",
 	biomedical: "Biomédico",
@@ -324,7 +324,7 @@ export const DEMO_USERS: Array<{
 	{
 		username: "laura.gomez",
 		fullName: "Laura Gómez",
-		jobTitle: "Coordinadora de desincrustación",
+		jobTitle: "Líder de desincrustación",
 		roles: ["coordinator"],
 	},
 	{
