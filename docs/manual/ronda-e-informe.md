@@ -14,7 +14,7 @@ Cuando termines, entra a **Por firmar** y toca **Firmar por habitación**: cada 
 ## Llenar la ronda completa
 1. Entra por **Ronda** y elige la visita, o toca **Registrar ronda y luminometría** al marcarla como realizada en Seguimiento.
 2. **Visita:** la fecha y las horas llegan puestas. La hora final es la hora en que se marcó la visita y la de inicio se calcula con la duración estándar, siempre entre las 7:00 y las 17:00. Cámbialas si fueron distintas. Si caen fuera de la jornada o en fin de semana, la pantalla te avisa.
-3. **Equipos revisados:** aparecen los que el catálogo ubica en la habitación. En **Agregar equipo** elige entre los equipos marcados como realizados ese mismo día; el nombre y el serial no se escriben a mano. Marca estado físico y funcional (OK, Falla o N/A). Con **Falla**, escribe el número de reporte si lo tiene.
+3. **Equipos revisados:** aparecen los que el catálogo ubica en la habitación. En **Agregar equipo** elige entre los equipos marcados como realizados ese mismo día; el nombre y el serial no se escriben a mano. Marca estado físico y funcional (OK, Falla o N/A). Con **Falla**, escribe el número de reporte si lo tienes.
 4. **Medición luminometría:** escribe la superficie y el valor en RLU. Hasta 50 RLU la app propone **Cumple** y por encima **No cumple**; tú lo confirmas. Las superficies que dejes sin valor no se guardan. Si no cumple y limpiaron de nuevo, registra la **segunda medición**.
 5. **Cierre:** equipos con batería conectados y hora final, si hay que corregirla.
 6. **Guardar cambios**, o **Guardar como realizada** si aún no la habías marcado. Puedes guardar por partes y completar después.

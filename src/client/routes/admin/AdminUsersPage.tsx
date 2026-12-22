@@ -339,7 +339,7 @@ export function AdminUsersPage() {
 	return (
 		<>
 			<PageHeader guide="users" title="Usuarios" eyebrow="Administración">
-				Crea cuentas, asigna contraseñas y active o desactiva el acceso. Cada cambio queda en la
+				Crea cuentas, asigna contraseñas y activa o desactiva el acceso. Cada cambio queda en la
 				bitácora de auditoría, sin la contraseña.
 			</PageHeader>
 			<div className="grid items-start gap-8 px-4 py-6 md:px-8 2xl:grid-cols-[1fr_22rem]">

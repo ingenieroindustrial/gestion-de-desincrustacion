@@ -3,7 +3,7 @@
 ## Dashboard
 ![Dashboard](img/zero-tablero-1440.webp)
 
-- **Filtros:** periodo, sede, servicio y tipo de activo. Quedan en la dirección, así que puede compartir el enlace.
+- **Filtros:** periodo, sede, servicio y tipo de activo. Quedan en la dirección, así que puedes compartir el enlace.
 - **Indicadores:** cumplimiento del programa, realizadas a tiempo, luminometría conforme a la primera, superficies conformes, rondas firmadas y cobertura del mes. Cada tarjeta trae la meta (con la marca «ejemplo» si el Comité no la ha validado), la variación y la tendencia.
 - **Situación actual:** vencidas por antigüedad, rondas sin firmar y cobertura del mes.
 - **Ver órdenes** abre la lista que forma cada cifra.

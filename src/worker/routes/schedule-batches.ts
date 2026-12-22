@@ -657,7 +657,7 @@ export const scheduleImportRoutes = new Hono<AppEnv>()
 // ── Festivos ───────────────────────────────────────────────────────────────
 
 const holidayPutSchema = z.object({
-	kind: z.enum(["added", "disabled"], { error: "Indica si agrega o desactiva el festivo." }),
+	kind: z.enum(["added", "disabled"], { error: "Indica si agregas o desactivas el festivo." }),
 	name: z.string().trim().max(80, "Usa máximo 80 caracteres.").default(""),
 });
 
