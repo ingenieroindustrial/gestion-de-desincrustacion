@@ -251,3 +251,41 @@ test("informe por servicio: las visitas del día van en una hoja y se firman una
 	for (const o of pair) await expect.poll(() => statusOf(page, o.id)).toBe("closed");
 	await expect(sheet.getByRole("img", { name: /Persona de Ejemplo/ })).toHaveCount(2);
 });
+
+test("filtro de sede: está en todas las pestañas y separa las visitas", async ({ page }) => {
+	await login(page, USERS.admin);
+	for (const path of [
+		"/tablero",
+		"/programacion",
+		"/programacion/parametros",
+		"/programacion/lotes",
+		"/programacion/exportar",
+		"/seguimiento",
+		"/ronda/informe",
+		"/informes",
+		"/catalogo/estructura",
+		"/catalogo/activos",
+	]) {
+		await page.goto(path);
+		await expect(page.getByRole("combobox", { name: "Sede", exact: true }), path).toBeVisible();
+	}
+	await page.goto("/ordenes");
+	await page.getByRole("button", { name: /^Filtros/ }).click();
+	await expect(page.getByLabel("Sede", { exact: true })).toBeVisible();
+
+	await page.goto("/ronda");
+	const site = page.getByLabel("Sede", { exact: true });
+	const total = async (label: string) => {
+		const answer = page.waitForResponse(
+			(r) => r.url().includes("/work-orders?") && r.url().includes("siteId="),
+		);
+		await site.selectOption({ label });
+		return ((await (await answer).json()) as { total: number }).total;
+	};
+	const all = await page.request.get("/api/v1/work-orders?round=none&statuses=scheduled,done");
+	const everything = ((await all.json()) as { total: number }).total;
+	const kennedy = await total("Sede Kennedy");
+	const santaAna = await total("Sede Santa Ana");
+	expect(kennedy).toBeGreaterThan(0);
+	expect(kennedy + santaAna).toBe(everything);
+});

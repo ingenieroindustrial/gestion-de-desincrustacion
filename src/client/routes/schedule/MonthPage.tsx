@@ -104,7 +104,7 @@ export function MonthPage() {
 			<div className="flex flex-col gap-6 px-4 py-6 md:px-8">
 				<div className="flex flex-wrap items-end justify-between gap-4">
 					<MonthStepper month={month} onChange={setMonth} />
-					{(sites.data?.length ?? 0) > 1 && (
+					{siteId && (
 						<Select
 							label="Sede"
 							options={(sites.data ?? []).map((s) => ({ value: s.id, label: s.name }))}

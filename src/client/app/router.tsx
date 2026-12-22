@@ -318,7 +318,11 @@ const ordersRoute = createRoute({
 const roundsRoute = createRoute({
 	getParentRoute: () => appRoute,
 	path: "/ronda",
-	component: RoundsPage,
+	validateSearch: z.object({ ver: z.enum(["fill", "sign", "signed"]).optional().catch(undefined) }),
+	component: function Rounds() {
+		const { ver } = roundsRoute.useSearch();
+		return <RoundsPage key={ver} initialView={ver ?? "fill"} />;
+	},
 });
 const roundRoute = createRoute({
 	getParentRoute: () => appRoute,

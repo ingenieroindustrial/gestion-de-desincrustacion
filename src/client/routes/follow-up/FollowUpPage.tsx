@@ -215,12 +215,23 @@ export function FollowUpPage() {
 						Icon={HourglassMediumIcon}
 						i={3}
 					/>
-					<Tile
-						label="Rondas por firmar"
-						value={counts?.unsigned ?? 0}
-						Icon={SignatureIcon}
-						i={4}
-					/>
+					<Link
+						to="/ronda"
+						search={{ ver: counts?.unsigned ? "sign" : "fill" }}
+						className="lift rounded-md text-ink no-underline"
+					>
+						<Tile
+							label="Rondas por firmar"
+							value={counts?.unsigned ?? 0}
+							Icon={SignatureIcon}
+							detail={
+								counts?.unfilled
+									? `${formatInteger(counts.unfilled)} ${counts.unfilled === 1 ? "realizada" : "realizadas"} sin llenar`
+									: undefined
+							}
+							i={4}
+						/>
+					</Link>
 				</section>
 
 				<div className="flex flex-wrap items-end gap-3">
@@ -341,10 +352,12 @@ function Tile({
 	value,
 	Icon,
 	tone = "plain",
+	detail,
 	i,
 }: {
 	label: string;
 	value: number;
+	detail?: string | undefined;
 	Icon: typeof WarningIcon;
 	tone?: "plain" | "fail";
 	i: number;
@@ -352,7 +365,7 @@ function Tile({
 	return (
 		<div
 			className={cx(
-				"rise surface flex flex-col justify-between gap-3 p-4",
+				"rise surface flex h-full flex-col justify-between gap-3 p-4",
 				tone === "fail" && "border-fail/40 bg-fail-wash",
 			)}
 			style={step(i)}
@@ -373,6 +386,7 @@ function Tile({
 					tone === "fail" ? "text-fail-strong" : "text-ink",
 				)}
 			/>
+			{detail && <p className="text-xs font-semibold text-pending">{detail}</p>}
 		</div>
 	);
 }

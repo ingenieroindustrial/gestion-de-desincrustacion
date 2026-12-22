@@ -118,6 +118,9 @@ describe("Seguimiento Biomédica: realizada y pendiente (ADR 0028)", () => {
 		const r = await json(await post(bio, "now", "done"));
 		expect(r).toMatchObject({ status: "done" });
 		expect(await orderRow("now")).toMatchObject({ status: "done", doneBy: "user-bio.wo" });
+		// Realizada sin ronda: está por llenar, todavía no por firmar.
+		const summary = await json(await bio.request("GET", "/api/v1/work-orders/summary"));
+		expect(summary).toMatchObject({ counts: { unsigned: 0, unfilled: 1 } });
 		expect(await orderRow("late")).toMatchObject({ status: "cancelled", reason: "carried_over" });
 		expect((await post(bio, "now", "done")).status).toBe(409);
 	});

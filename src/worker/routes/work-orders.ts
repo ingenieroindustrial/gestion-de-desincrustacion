@@ -590,7 +590,7 @@ export const workOrderRoutes = new Hono<AppEnv>()
 		}
 		return c.json(result);
 	})
-	/** Cuentas de Seguimiento Biomédica: vencimientos, realizadas del mes y rondas sin firmar. */
+	/** Cuentas de Seguimiento Biomédica: vencimientos, realizadas del mes y rondas por firmar o por llenar. */
 	.get("/summary", async (c) => {
 		const user = c.get("user");
 		requireAny(user, READ_ORDERS);
@@ -608,9 +608,10 @@ export const workOrderRoutes = new Hono<AppEnv>()
 				SUM(wo.status IN ('done', 'closed') AND date(wo.done_at, '-5 hours') = ?1) AS doneToday,
 				SUM(wo.status IN ('done', 'closed') AND substr(wo.scheduled_date, 1, 7) = substr(?1, 1, 7)) AS doneMonth,
 				SUM(wo.status <> 'cancelled' AND substr(wo.scheduled_date, 1, 7) = substr(?1, 1, 7)) AS month,
-				SUM(wo.status = 'done') AS unsigned
+				SUM(wo.status <> 'cancelled' AND ${ROUND_FILTER.draft}) AS unsigned,
+				SUM(wo.status = 'done' AND ${ROUND_FILTER.none}) AS unfilled
 				FROM work_orders wo JOIN assets a ON a.id = wo.asset_id JOIN units u ON u.id = a.unit_id
-				JOIN floors f ON f.id = u.floor_id
+				JOIN floors f ON f.id = u.floor_id LEFT JOIN rounds rd ON rd.work_order_id = wo.id
 				WHERE wo.staged = 0 AND (?3 IS NULL OR f.site_id IN (SELECT value FROM json_each(?3)))
 				AND (?4 IS NULL OR f.site_id = ?4) AND (?5 IS NULL OR u.floor_id = ?5)
 				AND (?6 IS NULL OR a.unit_id = ?6) AND (?7 IS NULL OR a.class = ?7)`,

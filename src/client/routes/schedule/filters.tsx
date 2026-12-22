@@ -38,7 +38,33 @@ export function ClassPicker({
 	);
 }
 
-/** Sede (si hay más de una), piso y servicio, encadenados. */
+/** Filtro de sede, igual en todas las pestañas. Se ve aunque haya una sola. */
+export function SiteSelect({
+	value,
+	onChange,
+	size = "desk",
+	className,
+}: {
+	value: string | undefined;
+	onChange: (siteId: string | undefined) => void;
+	size?: "field" | "desk";
+	className?: string;
+}) {
+	const sites = useCatalogList<Site>("sites", "/catalog/sites");
+	return (
+		<Select
+			label="Sede"
+			placeholder="Todas"
+			size={size}
+			{...(className ? { className } : {})}
+			options={(sites.data ?? []).map((s) => ({ value: s.id, label: s.name }))}
+			value={value ?? ""}
+			onChange={(e) => onChange(e.target.value || undefined)}
+		/>
+	);
+}
+
+/** Sede, piso y servicio, encadenados. */
 export function PlaceSelects({
 	value,
 	onChange,
@@ -48,10 +74,8 @@ export function PlaceSelects({
 	value: PlaceFilter;
 	onChange: (patch: PlaceFilter) => void;
 }) {
-	const sites = useCatalogList<Site>("sites", "/catalog/sites");
 	const floors = useCatalogList<Floor>("floors", "/catalog/floors");
 	const units = useCatalogList<Unit>("units", "/catalog/units");
-	const sitesList = sites.data ?? [];
 	const floorOptions = (floors.data ?? [])
 		.filter((f) => !value.siteId || f.siteId === value.siteId)
 		.sort((a, b) => a.level - b.level)
@@ -65,21 +89,10 @@ export function PlaceSelects({
 		.map((u) => ({ value: u.id, label: u.name }));
 	return (
 		<>
-			{sitesList.length > 1 && (
-				<Select
-					label="Sede"
-					placeholder="Todas"
-					options={sitesList.map((s) => ({ value: s.id, label: s.name }))}
-					value={value.siteId ?? ""}
-					onChange={(e) =>
-						onChange({
-							siteId: e.target.value || undefined,
-							floorId: undefined,
-							unitId: undefined,
-						})
-					}
-				/>
-			)}
+			<SiteSelect
+				value={value.siteId}
+				onChange={(siteId) => onChange({ siteId, floorId: undefined, unitId: undefined })}
+			/>
 			{!hideFloor && (
 				<Select
 					label="Piso"

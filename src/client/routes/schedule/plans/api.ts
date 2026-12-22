@@ -38,10 +38,13 @@ export interface UndoResult {
 
 export const BATCHES_KEY = ["schedule-batches"] as const;
 
-export function useBatches() {
+export function useBatches(siteId?: string) {
 	return useQuery({
-		queryKey: BATCHES_KEY,
-		queryFn: () => api<{ items: Batch[]; nextBefore: string | null }>("/schedule-batches"),
+		queryKey: [...BATCHES_KEY, siteId ?? ""],
+		queryFn: () =>
+			api<{ items: Batch[]; nextBefore: string | null }>(
+				`/schedule-batches${siteId ? `?siteId=${siteId}` : ""}`,
+			),
 	});
 }
 

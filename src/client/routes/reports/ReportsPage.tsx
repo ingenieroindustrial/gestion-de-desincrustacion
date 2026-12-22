@@ -20,6 +20,7 @@ import { Message } from "../../ui/Message.tsx";
 import { SkeletonList } from "../../ui/motion.tsx";
 import { Select } from "../../ui/Select.tsx";
 import { PageHeader } from "../common/PageHeader.tsx";
+import { SiteSelect } from "../schedule/filters.tsx";
 import { downloadAtpCsv, downloadAtpXlsx, fetchAtpRows } from "./exports.ts";
 
 interface MonthlyReport {
@@ -448,15 +449,7 @@ export function ReportsPage() {
 					onChange={(e) => setMonth(e.target.value)}
 					options={months.map((m) => ({ value: m, label: formatMonth(m) }))}
 				/>
-				{(report.data?.sites.length ?? 0) > 1 && (
-					<Select
-						label="Sede"
-						value={siteId}
-						placeholder="Todas las sedes"
-						onChange={(e) => setSiteId(e.target.value)}
-						options={report.data?.sites.map((s) => ({ value: s.id, label: s.name })) ?? []}
-					/>
-				)}
+				<SiteSelect value={siteId} onChange={(v) => setSiteId(v ?? "")} />
 			</div>
 			<div className="grid grid-cols-1 gap-6 px-4 py-6 md:px-8 xl:grid-cols-[minmax(0,1fr)_22rem]">
 				<div className="surface min-w-0 p-4 md:p-6">

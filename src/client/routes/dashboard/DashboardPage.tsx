@@ -322,7 +322,7 @@ export function DashboardPage({ search }: { search: DashboardSearch }) {
 						onChange={(v) => setSearch({ semanas: v })}
 					/>
 				</div>
-				{(data?.filters.sites.length ?? 0) > 1 && (
+				{data && (
 					<FilterSelect
 						label="Sede"
 						value={search.sede ?? ""}

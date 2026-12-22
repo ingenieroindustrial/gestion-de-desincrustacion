@@ -3,7 +3,7 @@
 ## Programar el mes
 ![Programación mensual](img/prog-1440.webp)
 
-1. Abra **Programación** y elija la sede y el mes.
+1. Abra **Programación** y elija la sede y el mes. El filtro **Sede** está en todas las pestañas con visitas, habitaciones o equipos.
 2. Elija **Ambos**, **Habitaciones** o **Equipos**. La lista y el calendario muestran el servicio, la última visita y la fecha programada.
 3. **Generar programación** propone una visita para cada habitación y cada equipo que toque ese mes. Primero van las vencidas y después lo que lleva más tiempo sin visita. Usa solo días hábiles, sin festivos. Si el mes ya tiene órdenes, el botón dice **Programar lo que falta**.
 4. Ajuste lo que quiera. **Agregar** suma una habitación o un equipo con una fecha automática, aunque no le tocara ese mes. **Quitar** lo saca de la propuesta. Toque la fila para cambiar la fecha.

@@ -9,6 +9,8 @@ interface SelectProps extends Omit<SelectHTMLAttributes<HTMLSelectElement>, "siz
 	placeholder?: string;
 	hint?: string | undefined;
 	error?: string | undefined;
+	/** `field`: 56 px, para las vistas de campo. */
+	size?: "field" | "desk";
 }
 
 /** Lista desplegable nativa con la misma anatomía que `Field` (etiqueta, ayuda y error). */
@@ -19,6 +21,7 @@ export function Select({
 	hint,
 	error,
 	className,
+	size = "desk",
 	id,
 	...rest
 }: SelectProps) {
@@ -31,7 +34,10 @@ export function Select({
 		.join(" ");
 	return (
 		<div className={cx("flex flex-col gap-1.5", className)}>
-			<label htmlFor={selectId} className="text-sm font-semibold">
+			<label
+				htmlFor={selectId}
+				className={cx("font-semibold", size === "field" ? "text-base" : "text-sm")}
+			>
 				{label}
 			</label>
 			<div
@@ -45,7 +51,10 @@ export function Select({
 					id={selectId}
 					aria-invalid={error ? true : undefined}
 					aria-describedby={describedBy || undefined}
-					className="min-h-9 w-full min-w-0 appearance-none bg-transparent pr-8 pl-3 text-sm text-ink focus:outline-none"
+					className={cx(
+						"w-full min-w-0 appearance-none bg-transparent pr-8 pl-3 text-ink focus:outline-none",
+						size === "field" ? "min-h-14 text-base" : "min-h-9 text-sm",
+					)}
 					{...rest}
 				>
 					{placeholder !== undefined && <option value="">{placeholder}</option>}

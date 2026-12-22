@@ -16,6 +16,7 @@ import { Dialog } from "../../../ui/Dialog.tsx";
 import { EmptyState, Message } from "../../../ui/Message.tsx";
 import { PageHeader } from "../../common/PageHeader.tsx";
 import { ORDERS_KEY } from "../api.ts";
+import { SiteSelect } from "../filters.tsx";
 import { type Batch, BATCHES_KEY, type BatchStatus, type UndoResult, useBatches } from "./api.ts";
 
 const STATUS_LABELS: Record<BatchStatus, string> = {
@@ -56,7 +57,8 @@ function statusText(b: Batch): string {
 /** Historial de lotes con su origen, resumen y el botón Deshacer lote (ADR 0020). */
 export function BatchesPage({ roles }: { roles: Role[] }) {
 	const canWrite = roles.some((r) => r === "coordinator" || r === "biomedical" || r === "admin");
-	const batches = useBatches();
+	const [siteId, setSiteId] = useState<string>();
+	const batches = useBatches(siteId);
 	const [target, setTarget] = useState<{ batch: Batch; action: "undo" | "discard" } | null>(null);
 	const [result, setResult] = useState<{ batch: Batch; undo: UndoResult | null } | null>(null);
 	const items = batches.data?.items ?? [];
@@ -78,6 +80,9 @@ export function BatchesPage({ roles }: { roles: Role[] }) {
 			</PageHeader>
 			<div className="flex flex-col gap-5 px-4 py-6 md:px-8">
 				{result && <ResultMessage batch={result.batch} undo={result.undo} />}
+				<div className="self-start">
+					<SiteSelect value={siteId} onChange={setSiteId} />
+				</div>
 				{batches.isPending && <p className="text-sm text-graphite">Cargando lotes…</p>}
 				{batches.isError && (
 					<Message tone="fail" title="No se pudieron cargar los lotes">
