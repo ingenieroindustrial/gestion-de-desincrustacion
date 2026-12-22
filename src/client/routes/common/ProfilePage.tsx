@@ -16,7 +16,7 @@ export function ProfilePage() {
 	return (
 		<>
 			<PageHeader title={session.fullName} eyebrow="Perfil" />
-			<div className="flex max-w-xl flex-col gap-6 px-4 py-6 md:px-8">
+			<div className="flex lg:max-w-xl flex-col gap-6 px-4 py-6 md:px-8">
 				<dl className="grid grid-cols-[8rem_1fr] gap-y-3 text-sm">
 					<dt className="text-graphite">Usuario</dt>
 					<dd className="font-mono">{session.username}</dd>

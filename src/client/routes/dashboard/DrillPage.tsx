@@ -79,7 +79,7 @@ export function DrillPage({ search }: { search: DrillSearch }) {
 						role="region"
 						aria-label="Órdenes (desplazable)"
 					>
-						<table className="w-full min-w-[44rem] text-sm">
+						<table className="stack w-full text-sm lg:min-w-[44rem]">
 							<caption className="sr-only">{data.label}</caption>
 							<thead>
 								<tr className="border-b border-rule text-left text-xs text-graphite">
@@ -116,7 +116,7 @@ export function DrillPage({ search }: { search: DrillSearch }) {
 												item.assetCode
 											)}
 										</td>
-										<td className="py-2 pr-3">
+										<td data-label="Activo" className="py-2 pr-3">
 											<span className="block">{item.assetName}</span>
 											<span className="text-xs text-graphite">
 												{item.id ? `${item.assetCode} · ` : ""}
@@ -125,7 +125,7 @@ export function DrillPage({ search }: { search: DrillSearch }) {
 										</td>
 										{search.indicador !== "coverage" && (
 											<>
-												<td className="py-2 pr-3 whitespace-nowrap">
+												<td data-label="Programada" className="py-2 pr-3 whitespace-nowrap">
 													{item.scheduledDate ? formatIsoDay(item.scheduledDate) : ""}
 													{item.doneAt && (
 														<span className="block text-xs text-graphite">
@@ -133,7 +133,7 @@ export function DrillPage({ search }: { search: DrillSearch }) {
 														</span>
 													)}
 												</td>
-												<td className="py-2 pr-3">
+												<td data-label="Estado" className="py-2 pr-3">
 													{item.status && (
 														<OrderStateBadge
 															status={item.status}
@@ -143,7 +143,7 @@ export function DrillPage({ search }: { search: DrillSearch }) {
 												</td>
 											</>
 										)}
-										<td className="py-2 pr-3">
+										<td data-label="Resultado" className="py-2 pr-3">
 											<span className="inline-flex items-center gap-1.5">
 												{!live &&
 													(item.meets ? (

@@ -424,7 +424,7 @@ function RoundBody({ id, detail, local }: { id: string; detail: RoundDetail; loc
 							</Message>
 						)}
 					</div>
-					<div className="flex flex-col gap-3 sm:flex-row-reverse sm:justify-start">
+					<div className="flex flex-col gap-3 lg:flex-row-reverse lg:justify-start">
 						<Button
 							type="submit"
 							size="field"

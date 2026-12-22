@@ -1,9 +1,10 @@
-import { WarningCircleIcon } from "@phosphor-icons/react";
+import { EyeIcon, EyeSlashIcon, WarningCircleIcon } from "@phosphor-icons/react";
 import {
 	type InputHTMLAttributes,
 	type ReactNode,
 	type TextareaHTMLAttributes,
 	useId,
+	useState,
 } from "react";
 import { cx } from "./cx.ts";
 
@@ -18,7 +19,8 @@ interface FieldProps extends Omit<InputHTMLAttributes<HTMLInputElement>, "size">
 
 /**
  * Campo con etiqueta siempre visible, ayuda y error que dice qué pasó y cómo
- * resolverlo (§5.7). El error se anuncia a lectores de pantalla.
+ * resolverlo (§5.7). El error se anuncia a lectores de pantalla. Las contraseñas llevan un
+ * botón para verlas u ocultarlas; siempre empiezan ocultas.
  */
 export function Field({
 	label,
@@ -28,12 +30,16 @@ export function Field({
 	suffix,
 	className,
 	id,
+	type,
 	...rest
 }: FieldProps) {
 	const autoId = useId();
 	const inputId = id ?? autoId;
 	const hintId = `${inputId}-ayuda`;
 	const errorId = `${inputId}-error`;
+	const [revealed, setRevealed] = useState(false);
+	const isPassword = type === "password";
+	const Eye = revealed ? EyeSlashIcon : EyeIcon;
 	const describedBy = [hint ? hintId : null, error ? errorId : null].filter(Boolean).join(" ");
 
 	return (
@@ -53,11 +59,13 @@ export function Field({
 			>
 				<input
 					id={inputId}
+					type={isPassword && revealed ? "text" : type}
+					{...(isPassword ? { autoCapitalize: "none", spellCheck: false } : {})}
 					aria-invalid={error ? true : undefined}
 					aria-describedby={describedBy || undefined}
 					className={cx(
 						"w-full min-w-0 bg-transparent px-3 text-ink placeholder:text-graphite/70 focus:outline-none focus-visible:shadow-none",
-						size === "field" ? "min-h-14 text-lg" : "min-h-9 text-sm",
+						size === "field" ? "min-h-14 text-lg" : "min-h-12 text-base lg:min-h-9 lg:text-sm",
 					)}
 					{...rest}
 				/>
@@ -65,6 +73,17 @@ export function Field({
 					<span className="pr-3 font-mono text-sm text-graphite" aria-hidden="true">
 						{suffix}
 					</span>
+				)}
+				{isPassword && (
+					<button
+						type="button"
+						onClick={() => setRevealed((v) => !v)}
+						aria-label={`${revealed ? "Ocultar" : "Mostrar"} ${label.toLowerCase()}`}
+						aria-controls={inputId}
+						className="flex min-h-12 w-12 shrink-0 cursor-pointer items-center justify-center rounded-sm text-graphite transition-colors hover:text-ink"
+					>
+						<Eye aria-hidden="true" size={22} />
+					</button>
 				)}
 			</div>
 			{hint && !error && (
@@ -120,7 +139,7 @@ export function TextArea({
 				aria-describedby={hint || error ? noteId : undefined}
 				className={cx(
 					"w-full rounded-sm border bg-paper-raised px-3 py-2 text-ink placeholder:text-graphite/70",
-					size === "field" ? "text-lg" : "text-sm",
+					size === "field" ? "text-lg" : "text-base lg:text-sm",
 					error ? "border-2 border-fail" : "border-control",
 				)}
 				{...rest}

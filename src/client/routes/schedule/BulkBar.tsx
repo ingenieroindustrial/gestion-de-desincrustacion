@@ -63,7 +63,7 @@ export function BulkBar({
 				</Button>
 			</div>
 			<form
-				className="flex flex-wrap items-end gap-3"
+				className="controls flex flex-wrap items-end gap-3"
 				onSubmit={(e) => {
 					e.preventDefault();
 					setResult(null);
@@ -101,7 +101,7 @@ export function BulkBar({
 						value={reason}
 						onChange={(e) => setReason(e.target.value)}
 						error={fieldError("reason")}
-						className="min-w-64 flex-1"
+						className="lg:min-w-64 lg:flex-1"
 					/>
 				)}
 				<Button

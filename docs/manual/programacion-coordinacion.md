@@ -39,8 +39,8 @@ Cada programación, importación o cambio en bloque queda como un lote. **Deshac
 ## Órdenes
 ![Órdenes](img/ordenes-1440.webp)
 
-**Órdenes** lista todo lo programado, con filtros por texto, estado, sede, servicio, fechas y habitaciones o equipos.
-- **Nueva orden** crea una visita puntual fuera de la programación mensual.
+Solo la ve el Administrador (ADR 0038). **Órdenes** lista todo lo programado, con filtros por texto, estado, sede, servicio, fechas y habitaciones o equipos.
+- **Nueva orden**, en Programación, crea una visita puntual fuera de la programación mensual.
 - Seleccione varias pendientes para **reprogramarlas** o **cancelarlas** en bloque.
 - El código abre el detalle: avance, luminometría, visitas anteriores y bitácora.
 

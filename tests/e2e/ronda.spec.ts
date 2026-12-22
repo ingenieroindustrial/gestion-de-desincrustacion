@@ -14,7 +14,7 @@ import {
  * Biomédica, llenar la ronda con luminometría, firmar los tres y ver el informe.
  */
 
-test("programación: propone el mes, lo confirma y las órdenes quedan en la pestaña Órdenes", async ({
+test("programación: propone el mes, lo confirma y las órdenes quedan en Seguimiento", async ({
 	page,
 }) => {
 	await login(page, USERS.coordinator);
@@ -39,8 +39,10 @@ test("programación: propone el mes, lo confirma y las órdenes quedan en la pes
 	const { batchId, orders: count } = (await response.json()) as { batchId: string; orders: number };
 	expect(count).toBeGreaterThan(0);
 
-	await page.goto("/ordenes");
-	await expect(page.getByRole("heading", { level: 1, name: "Órdenes" })).toBeVisible();
+	await page.getByRole("link", { name: "Ver en Seguimiento" }).click();
+	await expect(
+		page.getByRole("heading", { level: 1, name: "Seguimiento Biomédica" }),
+	).toBeVisible();
 	await expect(page.getByText("GRUPO ELITE").first()).toBeVisible();
 
 	// Deshacer cancela lo pendiente sin borrar nada (ADR 0020).

@@ -90,7 +90,7 @@ export function Segmented<T extends string>({
 						className={cx(
 							"relative flex flex-1 cursor-pointer items-center justify-center rounded-sm px-2 text-center font-semibold sm:px-3 whitespace-nowrap transition-colors duration-(--duration-base)",
 							"has-[:focus-visible]:shadow-[0_0_0_2px_var(--color-highlight),0_0_0_3px_var(--color-ink)]",
-							size === "field" ? "min-h-13 text-base" : "min-h-8 text-sm",
+							size === "field" ? "min-h-13 text-base" : "min-h-10 text-sm lg:min-h-8",
 							option.value === value
 								? thumb
 									? "text-paper"

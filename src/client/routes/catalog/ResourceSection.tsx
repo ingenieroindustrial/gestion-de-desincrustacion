@@ -281,7 +281,7 @@ export function ResourceForm<T extends { id: string }>({
 						: problem.problem.detail}
 				</Message>
 			)}
-			<div className="flex flex-wrap gap-2">
+			<div className="controls flex flex-wrap gap-2">
 				<Button type="submit" disabled={save.isPending}>
 					{save.isPending ? "Guardando…" : editing ? "Guardar cambios" : "Crear"}
 				</Button>
@@ -361,7 +361,7 @@ export function ResourceSection<T extends { id: string; active: boolean }>({
 					</h2>
 					{description && <p className="max-w-prose text-sm text-graphite">{description}</p>}
 				</div>
-				<div className="flex flex-wrap items-center gap-3">
+				<div className="controls flex flex-wrap items-center gap-3">
 					{toolbar}
 					<Checkbox label="Mostrar archivados" checked={showArchived} onChange={setShowArchived} />
 					{canWrite && (
@@ -432,7 +432,7 @@ export function ResourceSection<T extends { id: string; active: boolean }>({
 					role="region"
 					aria-label={`${title} (desplazable)`}
 				>
-					<table className="w-full min-w-[44rem] border-collapse text-sm">
+					<table className="stack w-full border-collapse text-sm lg:min-w-[44rem]">
 						<caption className="sr-only">{title}</caption>
 						<thead>
 							<tr className="border-b border-rule text-left">
@@ -458,7 +458,11 @@ export function ResourceSection<T extends { id: string; active: boolean }>({
 									)}
 								>
 									{columns.map((c, i) => (
-										<td key={c.header} className={cx("py-2.5 pr-4", c.className)}>
+										<td
+											key={c.header}
+											data-label={c.header}
+											className={cx("py-2.5 pr-4", c.className)}
+										>
 											{c.cell(row)}
 											{i === 0 && !row.active && (
 												<span className="ml-2 text-xs font-semibold">(archivado)</span>
@@ -467,7 +471,7 @@ export function ResourceSection<T extends { id: string; active: boolean }>({
 									))}
 									{canWrite && (
 										<td className="py-2 text-right">
-											<div className="flex justify-end gap-1">
+											<div className="controls flex justify-end gap-1">
 												{rowActions?.(row)}
 												{row.active && (
 													<Button

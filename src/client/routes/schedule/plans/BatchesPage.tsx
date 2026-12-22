@@ -80,7 +80,7 @@ export function BatchesPage({ roles }: { roles: Role[] }) {
 			</PageHeader>
 			<div className="flex flex-col gap-5 px-4 py-6 md:px-8">
 				{result && <ResultMessage batch={result.batch} undo={result.undo} />}
-				<div className="self-start">
+				<div className="lg:self-start">
 					<SiteSelect value={siteId} onChange={setSiteId} />
 				</div>
 				{batches.isPending && <p className="text-sm text-graphite">Cargando lotes…</p>}

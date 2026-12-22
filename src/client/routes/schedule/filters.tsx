@@ -116,7 +116,7 @@ export function PlaceSelects({
 /** El equipo es siempre el mismo (ADR 0028): se muestra, no se elige. */
 export function TeamTag() {
 	return (
-		<span className="inline-flex items-center gap-1.5 rounded-sm border border-brand/40 bg-highlight px-2 py-0.5 text-xs font-semibold whitespace-nowrap text-ink">
+		<span className="inline-flex items-center gap-1.5 rounded-sm border border-brand/40 bg-highlight px-2 py-0.5 align-middle text-xs font-semibold whitespace-nowrap text-ink">
 			<UsersThreeIcon aria-hidden="true" size={14} />
 			{TEAM_NAME}
 		</span>

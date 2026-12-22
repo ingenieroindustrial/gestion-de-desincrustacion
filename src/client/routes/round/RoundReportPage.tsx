@@ -133,7 +133,7 @@ export function RoundReportPage({
 			</PageHeader>
 			<div className="flex flex-col gap-6 px-4 py-6 md:px-8">
 				{!search.ids && (
-					<section aria-label="Filtros" className="flex flex-wrap items-end gap-3">
+					<section aria-label="Filtros" className="controls flex flex-wrap items-end gap-3">
 						<Field
 							label="Desde"
 							type="date"
@@ -168,7 +168,7 @@ export function RoundReportPage({
 					</EmptyState>
 				) : (
 					<>
-						<div className="flex flex-wrap items-center justify-between gap-3">
+						<div className="controls flex flex-wrap items-center justify-between gap-3">
 							<Segmented<View>
 								legend="Vista del informe"
 								hideLegend
@@ -180,7 +180,7 @@ export function RoundReportPage({
 									{ value: "sheets", label: "Hojas del formato" },
 								]}
 							/>
-							<p className="text-sm text-graphite" aria-live="polite">
+							<p className="wide text-sm text-graphite" aria-live="polite">
 								{plural(visits.length, "visita realizada", "visitas realizadas")} en{" "}
 								{plural(reports.length, "hoja", "hojas")} · {formatInteger(missing)} sin
 								luminometría
@@ -291,7 +291,7 @@ function ServiceCard({
 						unitId: report.unitId,
 						view: "sheets",
 					}}
-					className={cx(buttonClasses("secondary"), "min-h-12 max-sm:w-full")}
+					className={cx(buttonClasses("secondary"), "min-h-12 max-sm:w-full sm:max-lg:w-60")}
 				>
 					<FileTextIcon aria-hidden="true" size={18} />
 					{canWrite && signatures < 3 ? "Ver hoja y firmar" : "Ver hoja"}
@@ -318,12 +318,12 @@ function VisitRow({ visit, canWrite }: { visit: Visit; canWrite: boolean }) {
 	const fill = canWrite && status === "none" && signatures === 0 && o.status !== "closed";
 	return (
 		<li className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-3 p-4 lg:grid-cols-[minmax(0,1fr)_13rem_10rem_15rem]">
-			<div className="flex min-w-0 flex-col">
+			<div className="flex min-w-0 flex-col max-sm:col-span-2">
 				<span className="font-mono text-lg leading-tight font-semibold">{o.assetCode}</span>
-				<span className="truncate text-sm">{o.assetName}</span>
+				<span className="text-sm lg:truncate">{o.assetName}</span>
 				<span className="text-sm text-graphite">{o.floorName}</span>
 			</div>
-			<div className="flex flex-col items-end gap-1 text-sm lg:items-start">
+			<div className="flex flex-col gap-1 text-sm max-sm:order-1 max-sm:items-end sm:max-lg:items-end">
 				{status === "none" ? (
 					<span className="inline-flex items-center gap-1.5 font-semibold text-caution">
 						<FlaskIcon aria-hidden="true" size={16} />
@@ -349,7 +349,7 @@ function VisitRow({ visit, canWrite }: { visit: Visit; canWrite: boolean }) {
 				hash="luminometria"
 				className={cx(
 					buttonClasses(fill ? "primary" : "secondary"),
-					"min-h-12 justify-self-end max-sm:col-span-2 max-sm:w-full lg:w-full",
+					"min-h-12 justify-self-end max-sm:order-2 max-sm:col-span-2 max-sm:w-full sm:max-lg:w-60 lg:w-full",
 				)}
 			>
 				{fill && <NotePencilIcon aria-hidden="true" size={18} />}

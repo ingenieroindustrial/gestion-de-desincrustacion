@@ -91,7 +91,7 @@ export const NAV: ReadonlyArray<NavItem> = [
 		label: "Órdenes",
 		short: "Órdenes",
 		icon: "orders",
-		roles: ["coordinator", "biomedical", "quality", "admin"],
+		roles: ["admin"],
 		mobile: 3,
 	},
 	{
@@ -115,7 +115,7 @@ export const NAV: ReadonlyArray<NavItem> = [
 		label: "Informes",
 		short: "Informes",
 		icon: "reports",
-		roles: ACTIVE_ROLES,
+		roles: ["admin"],
 		mobile: 6,
 	},
 	{
@@ -123,7 +123,7 @@ export const NAV: ReadonlyArray<NavItem> = [
 		label: "Catálogo",
 		short: "Catálogo",
 		icon: "catalog",
-		roles: ["coordinator", "quality", "admin"],
+		roles: ["admin"],
 		mobile: 7,
 	},
 	{
@@ -139,7 +139,7 @@ export const NAV: ReadonlyArray<NavItem> = [
 		label: "Configuración",
 		short: "Configuración",
 		icon: "settings",
-		roles: ["admin", "quality"],
+		roles: ["admin"],
 		mobile: 9,
 	},
 ];
@@ -150,6 +150,17 @@ export function hasAnyRole(userRoles: ReadonlyArray<Role>, allowed: ReadonlyArra
 
 export function navFor(userRoles: ReadonlyArray<Role>): NavItem[] {
 	return NAV.filter((item) => hasAnyRole(userRoles, item.roles));
+}
+
+/**
+ * Órdenes, Informes, Catálogo, Usuarios y Configuración solo las abre el Administrador
+ * (ADR 0038), tampoco con el enlace directo. El detalle de una orden sigue abierto: se llega
+ * a él desde el Tablero y la Programación.
+ */
+export function canOpen(pathname: string, userRoles: ReadonlyArray<Role>): boolean {
+	if (userRoles.includes("admin")) return true;
+	const path = pathname.replace(/\/+$/, "");
+	return path !== "/ordenes" && !/^\/(informes|catalogo|admin)(\/|$)/.test(path);
 }
 
 /** Pantalla de inicio: Biomédica empieza en su seguimiento; los demás, en la primera sección. */

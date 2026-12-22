@@ -52,14 +52,14 @@ export function NotificationsPage() {
 					</EmptyState>
 				)}
 				{data && data.items.length > 0 && (
-					<ul className="flex max-w-3xl flex-col">
+					<ul className="surface flex flex-col overflow-hidden lg:max-w-3xl [&>li:last-child]:border-b-0">
 						{data.items.map((n) => (
 							<li key={n.id} className="border-b border-rule">
 								<button
 									type="button"
 									onClick={() => void open(n)}
 									className={cx(
-										"flex min-h-14 w-full flex-col items-start gap-0.5 px-2 py-2 text-left hover:bg-paper-sunk",
+										"flex min-h-14 w-full flex-col items-start gap-0.5 px-4 py-3 text-left hover:bg-paper-sunk",
 										!n.readAt && "border-l-4 border-brand bg-paper-raised",
 									)}
 								>

@@ -71,7 +71,7 @@ export function StructureSection({ roles }: { roles: Role[] }) {
 					{ name: "address", label: "Dirección (opcional)", kind: "text", optional: true },
 				]}
 			/>
-			<div className="self-start">
+			<div className="lg:self-start">
 				<SiteSelect value={siteId} onChange={setSiteId} />
 			</div>
 			<ResourceSection<Floor>
@@ -170,7 +170,7 @@ export function AssetsSection({ roles }: { roles: Role[] }) {
 			defaults={{ unitId, status: "active" }}
 			fixedOnCreate={{ class: assetClass }}
 			toolbar={
-				<div className="flex flex-wrap items-end gap-3">
+				<div className="controls flex flex-wrap items-end gap-3">
 					<Segmented
 						legend="Clase"
 						value={assetClass}

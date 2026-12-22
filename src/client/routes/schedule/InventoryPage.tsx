@@ -102,7 +102,7 @@ export function InventoryPage({
 				{siteId && (
 					<Select
 						label="Sede"
-						className="self-start"
+						className="lg:self-start"
 						options={(sites.data ?? []).map((s) => ({ value: s.id, label: s.name }))}
 						value={siteId}
 						onChange={(e) => setChosenSite(e.target.value)}
@@ -212,8 +212,8 @@ function InventoryBoard({
 
 	return (
 		<>
-			<div className="flex flex-wrap items-end justify-between gap-3">
-				<div className="min-w-0 flex-1 basis-80">
+			<div className="controls flex flex-wrap items-end justify-between gap-3">
+				<div className="wide min-w-0 lg:flex-1">
 					<Segmented
 						legend="Inventario"
 						hideLegend
@@ -238,7 +238,7 @@ function InventoryBoard({
 					{names.add}
 				</Button>
 			</div>
-			<div className="flex flex-wrap items-end gap-3">
+			<div className="controls flex flex-wrap items-end gap-3">
 				<Segmented<View>
 					legend="Parámetros"
 					value={view}
@@ -252,7 +252,7 @@ function InventoryBoard({
 				<Select
 					label="Servicio"
 					placeholder="Todos"
-					className="min-w-52 max-sm:flex-1"
+					className="lg:min-w-52"
 					options={units.map(([value, label]) => ({ value, label }))}
 					value={unitId}
 					onChange={(e) => setUnitId(e.target.value)}
@@ -260,8 +260,8 @@ function InventoryBoard({
 				<Field
 					label="Buscar"
 					type="search"
-					placeholder="Código, nombre o grupo"
-					className="min-w-52 max-sm:flex-1"
+					placeholder="Código o nombre"
+					className="lg:min-w-52"
 					value={search}
 					onChange={(e) => setSearch(e.target.value)}
 				/>
@@ -332,7 +332,7 @@ function InventoryBoard({
 							<li key={a.id} className="flex items-center justify-between gap-3 px-4 py-2.5">
 								<span className="flex min-w-0 flex-col">
 									<span className="font-mono text-sm font-semibold">{a.code}</span>
-									<span className="truncate text-sm">{a.name}</span>
+									<span className="text-sm lg:truncate">{a.name}</span>
 									<span className="text-xs text-graphite">
 										{a.status === "active"
 											? `Se revisa con ${a.roomCode ?? "su habitación"}`
@@ -347,13 +347,13 @@ function InventoryBoard({
 			)}
 
 			{selected.size > 0 && (
-				<div className="rise glass sticky bottom-24 z-10 flex flex-wrap items-center justify-between gap-3 p-4 md:bottom-4">
+				<div className="rise glass sticky bottom-24 z-10 flex flex-wrap items-center justify-between gap-3 p-4 lg:bottom-4">
 					<p role="status" className="font-semibold">
 						{selected.size === 1
 							? "1 seleccionado"
 							: `${formatInteger(selected.size)} seleccionados`}
 					</p>
-					<div className="flex flex-wrap gap-2">
+					<div className="controls flex flex-wrap gap-2">
 						<Button variant="quiet" onClick={() => setSelected(new Set())}>
 							Quitar selección
 						</Button>
@@ -538,7 +538,7 @@ function RuleRow({
 			</label>
 			<span className="flex min-w-0 flex-col">
 				<span className="font-mono text-sm font-semibold">{asset.code}</span>
-				<span className="truncate text-sm">{asset.name}</span>
+				<span className="text-sm lg:truncate">{asset.name}</span>
 			</span>
 			<Cell>
 				<span className="truncate font-semibold max-lg:font-normal max-lg:text-graphite">
@@ -767,7 +767,7 @@ function RuleForm({
 						: "Revise la conexión e intente de nuevo."}
 				</Message>
 			)}
-			<div className="flex flex-wrap gap-2">
+			<div className="controls flex flex-wrap gap-2">
 				<Button type="submit" size="field" disabled={save.isPending}>
 					{save.isPending ? "Guardando…" : "Guardar parámetros"}
 				</Button>

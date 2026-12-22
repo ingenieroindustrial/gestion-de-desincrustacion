@@ -258,7 +258,7 @@ export function ScheduleImportPage({ roles }: { roles: Role[] }) {
 							<p className="text-sm text-graphite">
 								Trae las listas de tipo y prioridad, y una hoja de instrucciones.
 							</p>
-							<div>
+							<div className="controls">
 								<Button variant="secondary" onClick={() => void getTemplate()} disabled={!siteId}>
 									<DownloadSimpleIcon aria-hidden="true" size={18} />
 									Descargar plantilla
@@ -272,7 +272,7 @@ export function ScheduleImportPage({ roles }: { roles: Role[] }) {
 								Excel (.xlsx) o CSV, máximo {formatInteger(SCHEDULE_IMPORT_MAX_ROWS)} filas. Si no
 								hay horas, cada orden usa la jornada de 7:00 a 17:00.
 							</p>
-							<div>
+							<div className="controls">
 								<label
 									htmlFor={inputId}
 									className={cx(
@@ -312,7 +312,7 @@ export function ScheduleImportPage({ roles }: { roles: Role[] }) {
 							tone="ok"
 							title={`Se crearon ${formatInteger(stage.batch.workOrderCount)} órdenes`}
 							action={
-								<div className="flex flex-wrap gap-2">
+								<div className="controls flex flex-wrap gap-2">
 									<Link to="/programacion" className={buttonClasses("primary")}>
 										Ver programación
 									</Link>
@@ -421,7 +421,7 @@ function Preview({
 					tone="fail"
 					title="El lote no se activó"
 					action={
-						<div className="flex flex-wrap gap-2">
+						<div className="controls flex flex-wrap gap-2">
 							<Button onClick={onCommit}>Reintentar</Button>
 							{progress.batchId && (
 								<Button variant="secondary" onClick={onDiscard}>
@@ -434,7 +434,7 @@ function Preview({
 					{commitError} Nada aparece en la programación hasta que lleguen todos los tramos.
 				</Message>
 			) : (
-				<div className="flex flex-wrap items-center gap-3">
+				<div className="controls flex flex-wrap items-center gap-3">
 					<Button onClick={onCommit}>
 						Crear {formatInteger(ready)} {ready === 1 ? "orden" : "órdenes"}
 					</Button>

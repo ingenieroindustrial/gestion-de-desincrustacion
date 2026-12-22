@@ -47,7 +47,7 @@ beforeAll(async () => {
 describe("configuración (§4.11)", () => {
 	it("lista los parámetros con su versión y solo el Administrador los cambia", async () => {
 		const list = await json<Array<{ key: string; value: unknown; version: number }>>(
-			await quality.request("GET", "/api/v1/admin/config/settings"),
+			await admin.request("GET", "/api/v1/admin/config/settings"),
 		);
 		const due = list.find((s) => s.key === "alerts.signature_pending_hours");
 		expect(due).toMatchObject({ value: 24 });
@@ -210,41 +210,36 @@ describe("notificaciones (§4.8)", () => {
 
 describe("informes (§4.7)", () => {
 	it("arma el informe mensual, guarda acciones de mejora y pagina las lecturas", async () => {
-		const report = await coordinator.request("GET", "/api/v1/reports/monthly?month=2026-11");
+		const report = await admin.request("GET", "/api/v1/reports/monthly?month=2026-11");
 		expect(report.status).toBe(200);
 		const body = await json<{ indicators: unknown[]; notes: unknown[]; sites: unknown[] }>(report);
 		expect(body.indicators).toHaveLength(5);
 		expect(
 			(
-				await coordinator.request("POST", "/api/v1/reports/monthly/notes", {
+				await admin.request("POST", "/api/v1/reports/monthly/notes", {
 					month: "2026-11",
 					body: "Reforzar grifería.",
 				})
 			).status,
 		).toBe(201);
 		const again = await json<{ notes: Array<{ body: string }> }>(
-			await coordinator.request("GET", "/api/v1/reports/monthly?month=2026-11"),
+			await admin.request("GET", "/api/v1/reports/monthly?month=2026-11"),
 		);
 		expect(again.notes.map((n) => n.body)).toEqual(["Reforzar grifería."]);
-		expect((await bio.request("GET", "/api/v1/reports/monthly?month=2026-11")).status).toBe(200);
-		expect((await coordinator.request("GET", "/api/v1/reports/monthly?month=2026-13")).status).toBe(
-			422,
-		);
+		// Informes es solo del Administrador (ADR 0038).
+		for (const other of [coordinator, bio, quality])
+			expect((await other.request("GET", "/api/v1/reports/monthly?month=2026-11")).status).toBe(
+				403,
+			);
+		expect((await admin.request("GET", "/api/v1/reports/monthly?month=2026-13")).status).toBe(422);
 
 		const page = await json<{ items: unknown[]; next: string | null }>(
-			await coordinator.request(
-				"GET",
-				"/api/v1/reports/atp-readings?from=2026-11-01&to=2026-11-30",
-			),
+			await admin.request("GET", "/api/v1/reports/atp-readings?from=2026-11-01&to=2026-11-30"),
 		);
 		expect(page).toEqual({ items: [], next: null });
 		expect(
-			(
-				await coordinator.request(
-					"GET",
-					"/api/v1/reports/atp-readings?from=2026-11-30&to=2026-11-01",
-				)
-			).status,
+			(await admin.request("GET", "/api/v1/reports/atp-readings?from=2026-11-30&to=2026-11-01"))
+				.status,
 		).toBe(422);
 	});
 });

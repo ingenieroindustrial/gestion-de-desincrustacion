@@ -61,7 +61,7 @@ const isActive = (pathname: string, to: string) => pathname === to || pathname.s
 
 /**
  * Una sola estructura para todos (ADR 0028): menú lateral en escritorio y barra inferior
- * en el teléfono, con Seguimiento y Ronda primero.
+ * en teléfono y tableta (ADR 0037), con Seguimiento y Ronda primero.
  */
 export function Shell() {
 	const session = useSession();
@@ -130,7 +130,7 @@ function SideNav({ items }: { items: NavItem[] }) {
 	return (
 		<nav
 			aria-label="Principal"
-			className="glass sticky top-22 ml-4 mt-4 hidden w-60 shrink-0 self-start md:block print:hidden"
+			className="glass sticky top-22 ml-4 mt-4 hidden w-60 shrink-0 self-start lg:block print:hidden"
 		>
 			<ul ref={list} className="relative flex flex-col gap-1 p-2">
 				{mark && (
@@ -188,73 +188,75 @@ function BottomNav({ items }: { items: NavItem[] }) {
 	return (
 		<nav
 			aria-label="Principal"
-			className="glass sticky bottom-[calc(0.625rem+env(safe-area-inset-bottom))] z-20 mx-2.5 mb-2.5 p-1 md:hidden print:hidden"
+			className="dock dock-bottom sticky bottom-0 z-20 px-2 pt-3 pb-[calc(0.625rem+env(safe-area-inset-bottom))] md:px-4 lg:hidden print:hidden"
 		>
-			{open && (
-				<ul
-					id={panelId}
-					className="rise mb-1 grid grid-cols-2 gap-1 border-b border-rule pb-1 [&>li:last-child:nth-child(odd)]:col-span-2"
-				>
-					{rest.map((item) => {
+			<div className="glass p-1">
+				{open && (
+					<ul
+						id={panelId}
+						className="rise mb-1 grid grid-cols-2 gap-1 border-b border-rule pb-1 [&>li:last-child:nth-child(odd)]:col-span-2"
+					>
+						{rest.map((item) => {
+							const Icon = ICONS[item.icon];
+							const on = isActive(pathname, item.to);
+							return (
+								<li key={item.to}>
+									<Link
+										to={item.to}
+										aria-current={on ? "page" : undefined}
+										className={cx(
+											"flex min-h-14 items-center gap-3 rounded-md px-4 text-sm font-semibold no-underline",
+											on ? "drop text-ink" : "border border-transparent text-ink/85",
+										)}
+									>
+										<Icon aria-hidden size={22} />
+										{item.short}
+									</Link>
+								</li>
+							);
+						})}
+					</ul>
+				)}
+				<ul className="flex">
+					{visible.map((item) => {
 						const Icon = ICONS[item.icon];
 						const on = isActive(pathname, item.to);
 						return (
-							<li key={item.to}>
+							<li key={item.to} className="min-w-0 flex-1">
 								<Link
 									to={item.to}
 									aria-current={on ? "page" : undefined}
 									className={cx(
-										"flex min-h-14 items-center gap-3 rounded-md px-4 text-sm font-semibold no-underline",
+										tabClasses,
 										on ? "drop text-ink" : "border border-transparent text-ink/85",
 									)}
 								>
-									<Icon aria-hidden size={22} />
+									<Icon aria-hidden size={26} weight={on ? "fill" : "regular"} />
 									{item.short}
 								</Link>
 							</li>
 						);
 					})}
-				</ul>
-			)}
-			<ul className="flex">
-				{visible.map((item) => {
-					const Icon = ICONS[item.icon];
-					const on = isActive(pathname, item.to);
-					return (
-						<li key={item.to} className="min-w-0 flex-1">
-							<Link
-								to={item.to}
-								aria-current={on ? "page" : undefined}
+					{overflow && (
+						<li className="min-w-0 flex-1">
+							<button
+								type="button"
+								aria-expanded={open}
+								aria-controls={panelId}
+								onClick={() => setOpen((v) => !v)}
 								className={cx(
 									tabClasses,
-									on ? "drop text-ink" : "border border-transparent text-ink/85",
+									"cursor-pointer",
+									open || restActive ? "drop text-ink" : "border border-transparent text-ink/85",
 								)}
 							>
-								<Icon aria-hidden size={26} weight={on ? "fill" : "regular"} />
-								{item.short}
-							</Link>
+								<DotsThreeOutlineIcon aria-hidden size={26} />
+								Más
+							</button>
 						</li>
-					);
-				})}
-				{overflow && (
-					<li className="min-w-0 flex-1">
-						<button
-							type="button"
-							aria-expanded={open}
-							aria-controls={panelId}
-							onClick={() => setOpen((v) => !v)}
-							className={cx(
-								tabClasses,
-								"cursor-pointer",
-								open || restActive ? "drop text-ink" : "border border-transparent text-ink/85",
-							)}
-						>
-							<DotsThreeOutlineIcon aria-hidden size={26} />
-							Más
-						</button>
-					</li>
-				)}
-			</ul>
+					)}
+				</ul>
+			</div>
 		</nav>
 	);
 }

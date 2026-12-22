@@ -2,7 +2,7 @@ import type { ButtonHTMLAttributes, ReactNode } from "react";
 import { cx } from "./cx.ts";
 
 export type ButtonVariant = "primary" | "secondary" | "quiet" | "danger";
-/** `field`: 56 px para uso con guantes (§5.7). `desk`: 36 px para escritorio. */
+/** `field`: 56 px para uso con guantes (§5.7). `desk`: 36 px en escritorio y 48 px en teléfono y tableta. */
 export type ButtonSize = "field" | "desk";
 
 const VARIANTS: Record<ButtonVariant, string> = {
@@ -17,7 +17,7 @@ const VARIANTS: Record<ButtonVariant, string> = {
 
 const SIZES: Record<ButtonSize, string> = {
 	field: "min-h-14 px-5 text-lg gap-3",
-	desk: "min-h-9 px-3 text-sm gap-2",
+	desk: "min-h-12 lg:min-h-9 px-3 text-sm gap-2",
 };
 
 export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {

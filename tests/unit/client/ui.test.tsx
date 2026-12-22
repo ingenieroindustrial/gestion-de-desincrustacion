@@ -52,6 +52,16 @@ describe("Indicador", () => {
 });
 
 describe("Campo", () => {
+	it("la contraseña empieza oculta y se puede ver u ocultar", () => {
+		render(<Field label="Contraseña" type="password" />);
+		const input = screen.getByLabelText("Contraseña", { exact: true });
+		expect(input).toHaveAttribute("type", "password");
+		fireEvent.click(screen.getByRole("button", { name: "Mostrar contraseña" }));
+		expect(input).toHaveAttribute("type", "text");
+		fireEvent.click(screen.getByRole("button", { name: "Ocultar contraseña" }));
+		expect(input).toHaveAttribute("type", "password");
+	});
+
 	it("asocia la ayuda y el error al control y anuncia el error", () => {
 		const { rerender } = render(<Field label="Lote de hisopos" hint="Está en la caja." />);
 		const input = screen.getByLabelText("Lote de hisopos");

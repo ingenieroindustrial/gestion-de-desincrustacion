@@ -151,11 +151,11 @@ function AddEquipment({
 			</p>
 		);
 	return (
-		<div className="flex flex-wrap items-end gap-3">
+		<div className="controls flex flex-wrap items-end gap-3">
 			<Select
 				label="Equipo realizado el mismo día"
 				size="field"
-				className="min-w-0 flex-1 basis-64"
+				className="wide min-w-0 lg:flex-1"
 				placeholder={day.isLoading ? "Cargando…" : "Elija el equipo"}
 				options={[...choices].map(([value, { label }]) => ({ value, label }))}
 				value={pick ? chosen : ""}

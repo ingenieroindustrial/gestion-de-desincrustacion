@@ -379,7 +379,7 @@ export function AdminUsersPage() {
 							role="region"
 							aria-label="Usuarios (desplazable)"
 						>
-							<table className="w-full min-w-[52rem] border-collapse text-sm">
+							<table className="stack w-full border-collapse text-sm lg:min-w-[52rem]">
 								<caption className="sr-only">Usuarios de la aplicación</caption>
 								<thead>
 									<tr className="border-b border-rule text-left">
@@ -412,11 +412,13 @@ export function AdminUsersPage() {
 													<p className="font-semibold">{u.fullName}</p>
 													{u.jobTitle && <p className="text-xs text-graphite">{u.jobTitle}</p>}
 												</td>
-												<td className="pr-4 font-mono">{u.username}</td>
-												<td className="pr-4 text-xs">
+												<td data-label="Usuario" className="pr-4 font-mono">
+													{u.username}
+												</td>
+												<td data-label="Roles" className="pr-4 text-xs">
 													{u.roles.map((g) => ROLE_LABELS[g.role]).join(", ")}
 												</td>
-												<td className="pr-4 text-xs">
+												<td data-label="Estado" className="pr-4 text-xs">
 													{!u.active ? (
 														<span className="font-semibold text-graphite">Inactivo</span>
 													) : locked ? (
@@ -427,11 +429,14 @@ export function AdminUsersPage() {
 														<span className="text-ok">Activo</span>
 													)}
 												</td>
-												<td className="pr-4 font-mono text-xs text-graphite">
+												<td
+													data-label="Último ingreso"
+													className="pr-4 font-mono text-xs text-graphite"
+												>
 													{u.lastLoginAt ? formatDateTime(u.lastLoginAt) : "—"}
 												</td>
 												<td className="py-2 text-right">
-													<div className="flex justify-end gap-1">
+													<div className="controls flex justify-end gap-1">
 														{locked && (
 															<Button
 																variant="quiet"

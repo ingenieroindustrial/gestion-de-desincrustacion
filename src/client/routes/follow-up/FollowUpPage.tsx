@@ -169,7 +169,7 @@ export function FollowUpPage() {
 	return (
 		<>
 			<PageHeader title="Seguimiento Biomédica" eyebrow="Realizadas, pendientes y vencimientos">
-				<span className="flex flex-wrap items-center gap-2">
+				<span className="leading-7">
 					Marque cada visita de <TeamTag /> cuando se realice.
 				</span>
 			</PageHeader>
@@ -234,7 +234,7 @@ export function FollowUpPage() {
 					</Link>
 				</section>
 
-				<div className="flex flex-wrap items-end gap-3">
+				<div className="controls flex flex-wrap items-end gap-3">
 					<Segmented
 						legend="Estado"
 						size="field"
@@ -254,7 +254,7 @@ export function FollowUpPage() {
 						value={place.assetClass}
 						onChange={(assetClass) => setPlace((p) => ({ ...p, assetClass }))}
 					/>
-					<div className="grid w-full grid-cols-2 gap-3 sm:grid-cols-3 2xl:w-auto 2xl:flex-1">
+					<div className="controls grid w-full grid-cols-3 gap-3 2xl:w-auto 2xl:flex-1">
 						<PlaceSelects
 							value={place}
 							onChange={(patch) => setPlace((p) => ({ ...p, ...patch }))}
@@ -322,7 +322,7 @@ export function FollowUpPage() {
 					<ul className="flex flex-col gap-2">{items.map(row)}</ul>
 				)}
 				{orders.hasNextPage && (
-					<div>
+					<div className="controls">
 						<Button
 							size="field"
 							variant="secondary"
@@ -436,7 +436,7 @@ function FollowRow({
 			)}
 			style={step(index)}
 		>
-			<div className="flex flex-col max-lg:col-start-2 max-lg:row-start-1 max-lg:items-end">
+			<div className="flex flex-col max-sm:col-span-2 max-sm:row-start-2 max-sm:flex-row max-sm:items-baseline max-sm:justify-between sm:max-lg:col-start-2 sm:max-lg:row-start-1 sm:max-lg:items-end">
 				<span className={cx("inline-flex items-center gap-1.5 text-sm font-semibold", text)}>
 					<Icon aria-hidden="true" size={16} weight="fill" className="shrink-0" />
 					{o.status === "scheduled"
@@ -447,9 +447,9 @@ function FollowRow({
 					{formatIsoDay(o.scheduledDate)}
 				</time>
 			</div>
-			<div className="flex min-w-0 flex-col max-lg:col-start-1 max-lg:row-start-1">
+			<div className="flex min-w-0 flex-col max-lg:col-start-1 max-lg:row-start-1 max-sm:col-span-2">
 				<span className="font-mono text-lg leading-tight font-semibold">{o.assetCode}</span>
-				<span className="truncate text-sm">{o.assetName}</span>
+				<span className="text-sm lg:truncate">{o.assetName}</span>
 				<span className="text-sm text-graphite">
 					{o.unitName} · {o.floorName}
 				</span>
@@ -457,7 +457,10 @@ function FollowRow({
 			<Link
 				to="/ronda/$id"
 				params={{ id: o.id }}
-				className={cx(buttonClasses("quiet"), "min-h-12 max-lg:justify-self-start max-lg:px-0")}
+				className={cx(
+					buttonClasses("quiet"),
+					"min-h-12 max-lg:justify-self-start max-lg:justify-start max-lg:px-0",
+				)}
 				aria-label={`Ronda de ${o.assetCode}`}
 			>
 				<RoundBadge round={o.round} signatures={o.signatures} />
@@ -465,7 +468,7 @@ function FollowRow({
 			{locked ? (
 				<OrderStateBadge status={o.status} />
 			) : (
-				<div className="max-sm:col-span-2">
+				<div className="max-sm:col-span-2 sm:max-lg:w-72">
 					{waiting && <p className="mb-1 text-xs font-semibold text-caution">Por enviar</p>}
 					<fieldset disabled={busy || leaving || waiting} className="disabled:opacity-80">
 						<Segmented
@@ -524,7 +527,7 @@ function LastAction({
 							: "Salió del informe de rondas."}
 				</span>
 			</p>
-			<div className="flex flex-wrap gap-2">
+			<div className="controls flex flex-wrap gap-2">
 				{to === "done" && (
 					<>
 						<Link

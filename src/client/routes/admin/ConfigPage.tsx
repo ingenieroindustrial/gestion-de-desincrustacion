@@ -259,14 +259,14 @@ function ParametersTab({ canWrite }: { canWrite: boolean }) {
 	return (
 		<div className="grid grid-cols-1 gap-6 lg:grid-cols-[14rem_1fr]">
 			<nav aria-label="Grupos de parámetros">
-				<ul className="flex flex-row flex-wrap gap-1 lg:flex-col">
+				<ul className="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:flex lg:flex-col lg:gap-1">
 					{SETTING_GROUPS.map((g) => (
 						<li key={g.key}>
 							<button
 								type="button"
 								aria-current={group === g.key ? "true" : undefined}
 								onClick={() => setGroup(g.key)}
-								className={`min-h-10 w-full rounded-sm px-3 text-left text-sm ${group === g.key ? "bg-highlight font-semibold text-ink" : "text-graphite hover:bg-highlight/50"}`}
+								className={`h-full min-h-12 w-full rounded-sm px-3 text-sm max-lg:border max-lg:border-control/80 lg:min-h-10 lg:text-left ${group === g.key ? "bg-highlight font-semibold text-ink" : "text-graphite hover:bg-highlight/50"}`}
 							>
 								{g.label}
 							</button>
@@ -333,7 +333,7 @@ function TargetsTab({ canWrite }: { canWrite: boolean }) {
 				</Message>
 			)}
 			<div className="surface table-panel max-w-4xl overflow-x-auto">
-				<table className="w-full text-sm">
+				<table className="stack w-full text-sm">
 					<thead>
 						<tr className="border-b border-rule text-left text-xs text-graphite">
 							<th scope="col" className="py-2 font-semibold">
@@ -356,7 +356,7 @@ function TargetsTab({ canWrite }: { canWrite: boolean }) {
 										{t.higherIsBetter ? "Mayor es mejor" : "Menor es mejor"}
 									</span>
 								</th>
-								<td className="py-2 pr-3">
+								<td data-label="Meta vigente" className="py-2 pr-3">
 									<span className="font-mono font-semibold tabular">
 										{t.target === null ? "Sin meta" : formatPercent(t.target, 1)}
 									</span>
@@ -381,7 +381,7 @@ function TargetsTab({ canWrite }: { canWrite: boolean }) {
 										>
 											<Field
 												label={`Nueva meta de ${t.label}`}
-												className="w-28"
+												className="max-lg:flex-1 lg:w-28"
 												type="number"
 												min={0}
 												max={100}
@@ -421,7 +421,7 @@ export function ConfigPage() {
 				{!canWrite && " Su rol puede consultar, no cambiar."}
 			</PageHeader>
 			<div className="flex flex-col gap-6 px-4 py-6 md:px-8">
-				<div className="max-w-md">
+				<div className="lg:max-w-md">
 					<Segmented legend="Sección" options={TABS} value={tab} onChange={setTab} />
 				</div>
 				{tab === "parametros" && <ParametersTab canWrite={canWrite} />}

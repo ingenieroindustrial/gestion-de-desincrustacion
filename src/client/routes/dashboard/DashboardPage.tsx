@@ -17,6 +17,8 @@ import { Indicator } from "../../ui/Indicator.tsx";
 import { EmptyState, Message } from "../../ui/Message.tsx";
 import { CountUp, ProgressRing, SkeletonList } from "../../ui/motion.tsx";
 import { Segmented } from "../../ui/Segmented.tsx";
+import { rolesOf, useSession } from "../../auth/session.ts";
+import { Select } from "../../ui/Select.tsx";
 import { PageHeader } from "../common/PageHeader.tsx";
 import {
 	type DashboardData,
@@ -35,36 +37,8 @@ const PERIODS: ReadonlyArray<{ value: Weeks; label: string }> = [
 	{ value: "26", label: "26 sem" },
 ];
 
-const selectClass =
-	"min-h-9 max-w-56 rounded-sm border border-control bg-paper-raised px-2 text-sm text-ink focus-visible:outline-none";
-
-function FilterSelect({
-	label,
-	value,
-	onChange,
-	options,
-	all,
-}: {
-	label: string;
-	value: string;
-	onChange: (value: string) => void;
-	options: { id: string; name: string }[];
-	all: string;
-}) {
-	return (
-		<label className="flex flex-col gap-1.5">
-			<span className="text-sm font-semibold">{label}</span>
-			<select className={selectClass} value={value} onChange={(e) => onChange(e.target.value)}>
-				<option value="">{all}</option>
-				{options.map((o) => (
-					<option key={o.id} value={o.id}>
-						{o.name}
-					</option>
-				))}
-			</select>
-		</label>
-	);
-}
+const named = (list: readonly { id: string; name: string }[]) =>
+	list.map((o) => ({ value: o.id, label: o.name }));
 
 export function Panel({
 	title,
@@ -268,6 +242,7 @@ function FloorPlanPanel({ siteId }: { siteId: string | undefined }) {
 /** Tablero de control (§4.7): indicadores con meta, variación y tendencia; cada cifra abre sus órdenes. */
 export function DashboardPage({ search }: { search: DashboardSearch }) {
 	const navigate = useNavigate();
+	const isAdmin = rolesOf(useSession()).includes("admin");
 	const setSearch = (patch: Partial<DashboardSearch>) =>
 		navigate({
 			to: "/tablero",
@@ -290,10 +265,12 @@ export function DashboardPage({ search }: { search: DashboardSearch }) {
 				eyebrow="Control de desincrustación"
 				actions={
 					<>
-						<Link to="/informes" className={buttonClasses("secondary", "desk")}>
-							<FileTextIcon aria-hidden size={18} />
-							Informe mensual
-						</Link>
+						{isAdmin && (
+							<Link to="/informes" className={buttonClasses("secondary", "desk")}>
+								<FileTextIcon aria-hidden size={18} />
+								Informe mensual
+							</Link>
+						)}
 						<Link to="/tablero/sala" search={search} className={buttonClasses("primary", "desk")}>
 							<MonitorIcon aria-hidden size={18} />
 							Abrir sala de situación
@@ -313,41 +290,48 @@ export function DashboardPage({ search }: { search: DashboardSearch }) {
 				)}
 			</PageHeader>
 
-			<div className="flex flex-wrap items-end gap-4 px-4 py-3 md:px-8">
-				<div className="w-full max-w-xs">
-					<Segmented
-						legend="Periodo"
-						options={PERIODS}
-						value={(search.semanas ?? "13") as Weeks}
-						onChange={(v) => setSearch({ semanas: v })}
+			<div className="px-4 py-3 md:px-8">
+				<div className="controls flex flex-wrap items-end gap-4">
+					<div className="wide lg:w-80">
+						<Segmented
+							legend="Periodo"
+							options={PERIODS}
+							value={(search.semanas ?? "13") as Weeks}
+							onChange={(v) => setSearch({ semanas: v })}
+						/>
+					</div>
+					{data && (
+						<Select
+							className="lg:w-56"
+							label="Sede"
+							value={search.sede ?? ""}
+							placeholder="Todas"
+							options={named(data.filters.sites)}
+							onChange={(e) =>
+								setSearch({ sede: e.target.value || undefined, servicio: undefined })
+							}
+						/>
+					)}
+					<Select
+						className="lg:w-56"
+						label="Servicio"
+						value={search.servicio ?? ""}
+						placeholder="Todos"
+						options={units.map((u) => ({
+							value: u.id,
+							label: u.name === u.floor ? u.name : `${u.name} · ${u.floor}`,
+						}))}
+						onChange={(e) => setSearch({ servicio: e.target.value || undefined })}
+					/>
+					<Select
+						className="lg:w-56"
+						label="Tipo de activo"
+						value={search.tipo ?? ""}
+						placeholder="Todos"
+						options={named(data?.filters.assetTypes ?? [])}
+						onChange={(e) => setSearch({ tipo: e.target.value || undefined })}
 					/>
 				</div>
-				{data && (
-					<FilterSelect
-						label="Sede"
-						value={search.sede ?? ""}
-						all="Todas las sedes"
-						options={data?.filters.sites ?? []}
-						onChange={(v) => setSearch({ sede: v || undefined, servicio: undefined })}
-					/>
-				)}
-				<FilterSelect
-					label="Servicio"
-					value={search.servicio ?? ""}
-					all="Todos los servicios"
-					options={units.map((u) => ({
-						id: u.id,
-						name: u.name === u.floor ? u.name : `${u.name} · ${u.floor}`,
-					}))}
-					onChange={(v) => setSearch({ servicio: v || undefined })}
-				/>
-				<FilterSelect
-					label="Tipo de activo"
-					value={search.tipo ?? ""}
-					all="Todos los tipos"
-					options={data?.filters.assetTypes ?? []}
-					onChange={(v) => setSearch({ tipo: v || undefined })}
-				/>
 			</div>
 
 			{isPending && (
@@ -463,20 +447,13 @@ export function DashboardPage({ search }: { search: DashboardSearch }) {
 					<Panel
 						title="Servicio por semana"
 						actions={
-							<label className="flex items-center gap-2 text-sm">
-								<span className="font-semibold">Indicador</span>
-								<select
-									className={selectClass}
-									value={data.filters.heat}
-									onChange={(e) => setSearch({ calor: e.target.value })}
-								>
-									{data.filters.heatOptions.map((o) => (
-										<option key={o.key} value={o.key}>
-											{o.label}
-										</option>
-									))}
-								</select>
-							</label>
+							<Select
+								label="Indicador"
+								className="w-full lg:w-64"
+								value={data.filters.heat}
+								options={data.filters.heatOptions.map((o) => ({ value: o.key, label: o.label }))}
+								onChange={(e) => setSearch({ calor: e.target.value })}
+							/>
 						}
 					>
 						{data.heatmap.length === 0 ? (

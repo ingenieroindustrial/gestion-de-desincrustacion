@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vite-plus/test";
-import { ACTIVE_ROLES, homePathFor, NAV, navFor } from "../../../src/shared/auth/roles.ts";
+import { ACTIVE_ROLES, canOpen, homePathFor, NAV, navFor } from "../../../src/shared/auth/roles.ts";
 
 describe("navegación por rol", () => {
 	it("lleva a cada rol a su pantalla de inicio", () => {
@@ -24,16 +24,34 @@ describe("navegación por rol", () => {
 			"Usuarios",
 			"Configuración",
 		]);
-		expect(navFor(["management"]).map((i) => i.label)).toEqual(["Tablero", "Informes"]);
+		expect(navFor(["management"]).map((i) => i.label)).toEqual(["Tablero"]);
 		expect(navFor(["biomedical"]).map((i) => i.to)).toEqual([
 			"/tablero",
 			"/programacion",
-			"/ordenes",
 			"/seguimiento",
 			"/ronda",
-			"/informes",
 		]);
 		expect(navFor(["operator", "receiver", "requester"])).toEqual([]);
+	});
+
+	it("Órdenes, Informes, Catálogo, Usuarios y Configuración son solo del Administrador (ADR 0038)", () => {
+		const reserved = [
+			"/ordenes",
+			"/ordenes/",
+			"/informes",
+			"/catalogo/activos",
+			"/admin/usuarios",
+			"/admin/configuracion",
+			"/admin/firma",
+		];
+		for (const path of reserved) {
+			expect(canOpen(path, ["admin"]), path).toBe(true);
+			for (const role of ACTIVE_ROLES.filter((r) => r !== "admin"))
+				expect(canOpen(path, [role]), `${role} ${path}`).toBe(false);
+		}
+		for (const role of ACTIVE_ROLES)
+			for (const path of ["/tablero", "/ordenes/0190", "/ronda/informe", "/perfil", "/"])
+				expect(canOpen(path, [role]), `${role} ${path}`).toBe(true);
 	});
 
 	it("cada sección tiene un lugar propio en la barra del teléfono y solo roles vigentes", () => {

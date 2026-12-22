@@ -112,7 +112,7 @@ function VersionCard({
 					<h3 className="text-base font-semibold">{title}</h3>
 					<p className="text-xs text-graphite">{meta}</p>
 				</div>
-				{actions && <div className="flex flex-wrap gap-1">{actions}</div>}
+				{actions && <div className="controls flex flex-wrap gap-1">{actions}</div>}
 			</header>
 			{children}
 		</article>
@@ -321,7 +321,7 @@ function TemplateEditor({ template, onDone }: { template: Template | null; onDon
 				</Button>
 			</div>
 			<ErrorMessage error={save.error} />
-			<div className="flex flex-wrap gap-2">
+			<div className="controls flex flex-wrap gap-2">
 				<Button type="submit" disabled={save.isPending}>
 					{save.isPending ? "Publicando…" : "Publicar versión"}
 				</Button>
@@ -356,7 +356,7 @@ export function TemplatesSection({ roles }: { roles: Role[] }) {
 						el hisopo.
 					</p>
 				</div>
-				<div className="flex flex-wrap items-center gap-3">
+				<div className="controls flex flex-wrap items-center gap-3">
 					<Checkbox label="Mostrar archivadas" checked={showArchived} onChange={setShowArchived} />
 					{canWrite && (
 						<Button
@@ -600,7 +600,7 @@ function ProtocolEditor({ protocol, onDone }: { protocol: Protocol | null; onDon
 				</Button>
 			</div>
 			<ErrorMessage error={save.error} />
-			<div className="flex flex-wrap gap-2">
+			<div className="controls flex flex-wrap gap-2">
 				<Button type="submit" disabled={save.isPending}>
 					{save.isPending ? "Publicando…" : "Publicar versión"}
 				</Button>
@@ -634,7 +634,7 @@ export function ProtocolsSection({ roles }: { roles: Role[] }) {
 						Los pasos del checklist que el operario completa en campo. Los define Calidad.
 					</p>
 				</div>
-				<div className="flex flex-wrap items-center gap-3">
+				<div className="controls flex flex-wrap items-center gap-3">
 					<Checkbox label="Mostrar archivados" checked={showArchived} onChange={setShowArchived} />
 					{canWrite && (
 						<Button
