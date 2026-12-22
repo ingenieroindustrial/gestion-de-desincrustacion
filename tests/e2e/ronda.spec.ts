@@ -219,13 +219,14 @@ test("informe por habitación: la habitación y sus equipos del día van en una 
 	page,
 }) => {
 	await login(page, USERS.biomedical);
-	const room = await pickPending(page, "room");
-	const equipment = await orders(
-		page,
-		`statuses=scheduled&round=none&assetClass=equipment&siteId=${room.siteId}&sort=date`,
-	);
-	const [inside, other] = equipment;
-	if (!inside || !other) throw new Error("Faltan equipos pendientes en la sede.");
+	// Una sede con dos equipos y una habitación pendientes; no toda sede los tiene en la semilla.
+	const pending = "statuses=scheduled&round=none&sort=date";
+	const equipment = await orders(page, `${pending}&assetClass=equipment`);
+	const inside = equipment.find((e) => equipment.filter((o) => o.siteId === e.siteId).length > 1);
+	const other = equipment.find((e) => e.siteId === inside?.siteId && e.id !== inside.id);
+	if (!inside || !other) throw new Error("Faltan equipos pendientes en una misma sede.");
+	const [room] = await orders(page, `${pending}&assetClass=room&siteId=${inside.siteId}`);
+	if (!room) throw new Error("Falta una habitación pendiente en la sede.");
 	// Uno de los equipos está en la habitación; el otro se realiza el mismo día en otra parte.
 	const moved = await page.request.patch(`/api/v1/catalog/assets/${inside.assetId}`, {
 		data: { roomId: room.assetId },

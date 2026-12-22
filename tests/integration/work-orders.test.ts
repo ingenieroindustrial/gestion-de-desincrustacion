@@ -207,6 +207,15 @@ describe("tabla y acciones masivas", () => {
 		expect((await coord.request("GET", "/api/v1/work-orders?statuses=nope")).status).toBe(400);
 	});
 
+	it("busca tal cual los códigos con guion bajo", async () => {
+		await run("UPDATE assets SET code = 'HAB-412_A' WHERE id = 'a1'");
+		expect((await list(coord, "q=HAB-412_A")).total).toBeGreaterThan(0);
+		// «_» y «%» no son comodines.
+		expect((await list(coord, "q=HAB_412")).total).toBe(0);
+		expect((await list(coord, "q=%25")).total).toBe(0);
+		await run("UPDATE assets SET code = 'HAB-412' WHERE id = 'a1'");
+	});
+
 	it("mueve en bloque, deshace y cancela, y salta lo que ya no está pendiente", async () => {
 		const bulk = async (body: Json) =>
 			json(await coord.request("POST", "/api/v1/work-orders/bulk", body));
