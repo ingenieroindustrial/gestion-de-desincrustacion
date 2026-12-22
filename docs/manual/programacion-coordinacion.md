@@ -7,6 +7,7 @@
 2. Elige **Ambos**, **Habitaciones** o **Equipos**. La lista y el calendario muestran el servicio, la última visita y la fecha programada.
 3. **Generar programación** propone una visita para cada habitación y cada equipo que toque ese mes, **solo de lo que está filtrado** (habitaciones o equipos, servicio y búsqueda). Si algo queda por fuera, un aviso dice cuántas habitaciones o equipos faltan. Primero van las vencidas y después lo que lleva más tiempo sin visita. Usa solo días hábiles, sin festivos. Si el mes ya tiene órdenes, el botón dice **Programar lo que falta**.
    Cada día suma **máximo 10 horas** de actividades. Si algo no cabe en el mes, un aviso dice qué quedó por fuera.
+   La carga queda **pareja entre los días**. Si programas por partes (por ejemplo, primero habitaciones y después equipos), lo que aún no has guardado se vuelve a acomodar. No se mueve lo que tú ubicaste a mano ni lo ya confirmado.
 4. Ajusta lo que quieras. **Agregar** suma una habitación o un equipo con una fecha automática, aunque no le tocara ese mes. **Quitar** lo saca de la propuesta. Toca la fila para cambiar la fecha.
 5. **Confirmar programación.** Hasta ese momento no se guarda nada.
 

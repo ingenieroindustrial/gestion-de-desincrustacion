@@ -6,6 +6,7 @@ import {
 	classCount,
 	groupByDate,
 	loadByDay,
+	movableEntries,
 	pendingToSchedule,
 	ruleSummary,
 	SKIPPED,
@@ -130,5 +131,32 @@ describe("mes de programación", () => {
 			}),
 		).toBe("cada 2 meses, primera semana, martes, en el grupo UCI");
 		expect(ruleSummary({ ...DEFAULT_RULE, included: false })).toMatch(/a mano/);
+	});
+});
+
+describe("lo propuesto que se puede mover para nivelar", () => {
+	it("respeta lo ubicado a mano, lo que tiene parámetros y las órdenes", () => {
+		const proposal = [
+			{ assetId: "auto", date: "2027-01-20" },
+			{ assetId: "mano", date: "2027-01-20", byHand: true },
+			{ assetId: "martes", date: "2027-01-19" },
+			{ assetId: "grupo", date: "2027-01-19" },
+		];
+		const entries = buildEntries(
+			{
+				today: "2027-01-15",
+				month: "2027-01",
+				assets: [
+					asset("auto"),
+					asset("mano"),
+					{ ...asset("martes"), preferredWeekday: 2 },
+					{ ...asset("grupo"), groupName: "UCI" },
+					asset("orden"),
+				],
+				orders: [order("orden", "scheduled", "2027-01-21")],
+			},
+			proposal,
+		);
+		expect(movableEntries(entries, proposal).map((m) => m.asset.id)).toEqual(["auto"]);
 	});
 });

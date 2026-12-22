@@ -10,5 +10,11 @@
 4. **Lo urgente no espera:** las órdenes que no son programadas (alta, aislamiento, brote, solicitud) se crean aunque el día esté lleno, y suman a su carga.
 5. Si un día queda por encima, por una urgencia o por un cambio de duración, Programación lo avisa.
 
+6. **Los días quedan parejos.** Después de repartir, la propuesta pasa o intercambia visitas entre los días más y menos cargados hasta que se lleven 30 minutos o menos, o hasta donde lo permita la duración de las visitas. No aplaza lo vencido ni mueve lo que tiene semana, día o grupo, lo que la persona ubicó a mano ni las órdenes ya guardadas.
+7. **Programar por partes también nivela:** al programar lo que falta, lo propuesto y sin guardar se vuelve a acomodar junto con lo nuevo.
+
+## Corrección (v1.0.1)
+La primera visita de cada día se ubicaba sin revisar el tope. Con el mes casi lleno, cada uso de «Programar lo que falta» sumaba una visita más por día y se podía pasar de 10 horas. Las propuestas sin guardar de versiones anteriores se descartan.
+
 ## Capacidad
 Las 227 habitaciones y equipos de Kennedy suman unas 159 horas al mes. Enero de 2027 tiene 19 días hábiles, es decir 190 horas.

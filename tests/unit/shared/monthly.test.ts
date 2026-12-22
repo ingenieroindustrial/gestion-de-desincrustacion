@@ -203,6 +203,90 @@ describe("máximo de 10 horas por día (ADR 0044)", () => {
 	});
 });
 
+describe("carga nivelada entre días (ADR 0044)", () => {
+	const january = workingDays("2027-01", "2027-01-01", holidayDates("2027-01-01", "2027-01-31"));
+	const many = (prefix: string, n: number, minutes: number, patch: Partial<MonthlyAsset> = {}) =>
+		Array.from({ length: n }, (_, i) =>
+			asset(`${prefix}${i}`, { minutes, floorLevel: 1 + (i % 6), ...patch }),
+		);
+	const rooms = [
+		...many("H", 130, 30),
+		...many("U", 29, 85),
+		...many("A", 31, 20),
+		...many("Q", 7, 105, { lastVisit: "2026-09-20" }),
+	];
+	const equipment = [
+		...many("AU", 4, 180, { lastVisit: null }),
+		...many("E", 7, 110),
+		...many("C", 17, 15),
+	];
+	const byId = new Map([...rooms, ...equipment].map((a) => [a.id, a]));
+
+	/** Genera por partes, como al programar con un filtro y después con otro. */
+	const inSteps = (days: string[], steps: MonthlyAsset[][]) => {
+		const dates = new Map<string, string>();
+		const load = () => {
+			const out: Record<string, number> = {};
+			for (const [id, d] of dates) out[d] = (out[d] ?? 0) + (byId.get(id)?.minutes ?? 0);
+			return out;
+		};
+		for (const step of steps) {
+			const movable = [...dates].map(([id, date]) => ({
+				asset: byId.get(id) as MonthlyAsset,
+				date,
+			}));
+			for (const i of proposeMonth({
+				assets: step.filter((a) => !dates.has(a.id)),
+				days,
+				load: load(),
+				movable,
+			}))
+				dates.set(i.assetId, i.date);
+		}
+		const totals = load();
+		return { dates, minutes: days.map((d) => totals[d] ?? 0) };
+	};
+
+	it.each([
+		["todo junto", [[...rooms, ...equipment]]],
+		["habitaciones y luego equipos", [rooms, equipment]],
+		["equipos y luego habitaciones", [equipment, rooms]],
+	])("deja los días parejos: %s", (_, steps) => {
+		const { dates, minutes } = inSteps(january, steps);
+		expect(dates.size).toBe(rooms.length + equipment.length);
+		expect(Math.max(...minutes)).toBeLessThanOrEqual(DAY_MAX_MINUTES);
+		expect(Math.max(...minutes) - Math.min(...minutes)).toBeLessThanOrEqual(60);
+	});
+
+	it("con pocos días, repetir «Programar lo que falta» no pasa de 10 horas", () => {
+		const all = [...rooms, ...equipment];
+		const { dates, minutes } = inSteps(january.slice(0, 7), [rooms, all, all, all]);
+		expect(dates.size).toBeLessThan(all.length);
+		expect(Math.max(...minutes)).toBeLessThanOrEqual(DAY_MAX_MINUTES);
+	});
+
+	it("no agrega nada a un día lleno, ni siquiera como primera visita", () => {
+		expect(
+			proposeMonth({ assets: [asset("a")], days: ["2027-01-04"], load: { "2027-01-04": 600 } }),
+		).toEqual([]);
+	});
+
+	it("nivelar no aplaza lo vencido", () => {
+		const level = (overdue: boolean) =>
+			proposeMonth({
+				assets: [],
+				days: ["2027-01-04", "2027-01-05"],
+				load: { "2027-01-04": 200 },
+				movable: ["a", "b"].map((id) => ({
+					asset: asset(id, { minutes: 100, overdue }),
+					date: "2027-01-04",
+				})),
+			}).map((i) => i.date);
+		expect(level(false)).toEqual(["2027-01-04", "2027-01-05"]);
+		expect(level(true)).toEqual(["2027-01-04", "2027-01-04"]);
+	});
+});
+
 describe("confirmación del mes", () => {
 	const ok = { siteId: "s", month: "2027-01", items: [{ assetId: "a", date: "2027-01-04" }] };
 

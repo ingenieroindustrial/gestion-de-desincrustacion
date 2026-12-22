@@ -33,6 +33,8 @@ export interface MonthlyAsset {
 export interface MonthlyItem {
 	assetId: string;
 	date: string;
+	/** La persona eligió esta fecha: nivelar la carga no la cambia. */
+	byHand?: boolean;
 }
 
 export interface MonthlyInput {
@@ -43,6 +45,11 @@ export interface MonthlyInput {
 	load?: Readonly<Record<string, number>>;
 	/** Día que ya tiene cada grupo este mes, por `groupKey`. */
 	groupDays?: Readonly<Record<string, string>>;
+	/**
+	 * Visitas de la propuesta sin guardar que pueden cambiar de día para nivelar. Sus minutos ya
+	 * vienen en `load` y salen en el resultado con su fecha definitiva.
+	 */
+	movable?: readonly { asset: MonthlyAsset; date: string }[];
 }
 
 /** Lo que se programa junto: un activo suelto o un grupo completo. */
@@ -55,6 +62,9 @@ interface Block {
 
 /** Cuántas prioridades siguientes se miran para agrupar el día por piso. */
 const FLOOR_LOOKAHEAD = 30;
+
+/** Diferencia entre dos días que ya se considera nivelada (ADR 0044). */
+export const LEVEL_TOLERANCE_MINUTES = 30;
 
 /** Días hábiles del mes (lunes a viernes, sin festivos) desde hoy en adelante. */
 export function workingDays(
@@ -105,9 +115,56 @@ function toBlocks(
 	return blocks;
 }
 
+/** Un bloque ubicado que todavía puede cambiar de día. */
+interface Placed {
+	block: Block;
+	date: string;
+}
+
+/**
+ * Nivela la carga: pasa o intercambia bloques entre dos días mientras se lleven más de la
+ * tolerancia. Cada paso acerca los dos días, así que siempre termina; prefiere el mismo piso y
+ * no aplaza lo vencido.
+ */
+function levelDays(placed: Placed[], days: readonly string[], used: Record<string, number>): void {
+	const of = (date: string) => used[date] ?? 0;
+	for (;;) {
+		const byDay = new Map<string, Placed[]>(days.map((d) => [d, []]));
+		for (const p of placed) byDay.get(p.date)?.push(p);
+		let best: { score: number; out: Placed; back: Placed | null; to: string } | null = null;
+		for (const from of days)
+			for (const to of days) {
+				const gap = of(from) - of(to);
+				if (gap <= LEVEL_TOLERANCE_MINUTES) continue;
+				const there = byDay.get(to) ?? [];
+				const floors = new Set(there.map((p) => p.block.lead.floorLevel));
+				for (const out of byDay.get(from) ?? []) {
+					if (out.block.lead.overdue && to > from) continue;
+					const nearby = floors.has(out.block.lead.floorLevel) ? 1 : 0.5;
+					for (const back of [null, ...there]) {
+						const shift = out.block.minutes - (back?.block.minutes ?? 0);
+						if (shift <= 0 || shift >= gap || of(to) + shift > DAY_MAX_MINUTES) continue;
+						if (back?.block.lead.overdue && from > to) continue;
+						const score = shift * (gap - shift) * nearby;
+						if (!best || score > best.score) best = { score, out, back, to };
+					}
+				}
+			}
+		if (!best) return;
+		const { out, back, to } = best;
+		const from = out.date;
+		const shift = out.block.minutes - (back?.block.minutes ?? 0);
+		out.date = to;
+		if (back) back.date = from;
+		used[from] = of(from) - shift;
+		used[to] = of(to) + shift;
+	}
+}
+
 /**
  * Reparte los activos entre los días hábiles. Primero ubica lo que tiene día, semana o grupo
- * ya definido, en el día menos cargado que cumpla; con el resto completa la carga del mes.
+ * ya definido, en el día menos cargado que cumpla; con el resto completa la carga del mes y
+ * al final nivela los días.
  * Ningún día pasa de 10 horas (ADR 0044): lo que no cabe queda por fuera de la propuesta.
  * Sin días disponibles no propone nada.
  */
@@ -116,12 +173,17 @@ export function proposeMonth({
 	days,
 	load = {},
 	groupDays = {},
+	movable = [],
 }: MonthlyInput): MonthlyItem[] {
 	if (days.length === 0) return [];
-	const out: MonthlyItem[] = [];
+	const fixed: Placed[] = [];
+	const free: Placed[] = movable.map(({ asset, date }) => ({
+		block: { lead: asset, assets: [asset], minutes: asset.minutes, groupDay: undefined },
+		date,
+	}));
 	const used: Record<string, number> = Object.fromEntries(days.map((d) => [d, load[d] ?? 0]));
-	const place = (block: Block, date: string) => {
-		for (const a of block.assets) out.push({ assetId: a.id, date });
+	const place = (block: Block, date: string, list = free) => {
+		list.push({ block, date });
 		used[date] = (used[date] ?? 0) + block.minutes;
 	};
 	const fits = (block: Block, date: string) => (used[date] ?? 0) + block.minutes <= DAY_MAX_MINUTES;
@@ -131,7 +193,7 @@ export function proposeMonth({
 	for (const block of toBlocks(assets, groupDays)) {
 		if (block.groupDay && days.includes(block.groupDay)) {
 			// El grupo va el mismo día: si allí no cabe, queda por fuera en vez de separarse.
-			if (fits(block, block.groupDay)) place(block, block.groupDay);
+			if (fits(block, block.groupDay)) place(block, block.groupDay, fixed);
 			continue;
 		}
 		const wants = block.assets.find((a) => a.preferredWeek || a.preferredWeekday);
@@ -141,7 +203,7 @@ export function proposeMonth({
 		}
 		const options = preferredDays(wants, days, isoWeekday).filter((d) => fits(block, d));
 		// Con sus días preferidos llenos, va cualquier otro día con espacio.
-		if (options.length > 0) place(block, lightest(options));
+		if (options.length > 0) place(block, lightest(options), fixed);
 		else queue.push(block);
 	}
 	let pending =
@@ -153,7 +215,7 @@ export function proposeMonth({
 		while (queue.length > 0) {
 			const same: number =
 				floor === null
-					? 0
+					? -1
 					: queue
 							.slice(0, FLOOR_LOOKAHEAD)
 							.findIndex((b) => b.lead.floorLevel === floor && fits(b, date));
@@ -172,7 +234,10 @@ export function proposeMonth({
 		const options = days.filter((d) => fits(block, d));
 		if (options.length > 0) place(block, lightest(options));
 	}
-	return out;
+	levelDays(free, days, used);
+	return [...fixed, ...free]
+		.sort((a, b) => a.date.localeCompare(b.date))
+		.flatMap(({ block, date }) => block.assets.map((a) => ({ assetId: a.id, date })));
 }
 
 export const monthSchema = z
