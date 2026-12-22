@@ -1,6 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import { useMutation } from "@tanstack/react-query";
 import { type FormEvent, useState } from "react";
+import { WORK_END, WORK_START } from "../../../shared/round/hours.ts";
 import { formatDate, formatTime } from "../../../shared/format.ts";
 import {
 	WORK_ORDER_KIND_LABELS,
@@ -283,7 +284,6 @@ function NewOrderForm({ onClose }: { onClose: () => void }) {
 	const [end, setEnd] = useState("");
 	const [notes, setNotes] = useState("");
 	const assets = useCatalogList<Asset>(`assets:${unitId}`, `/catalog/assets?unitId=${unitId}`);
-	const unit = units.data?.find((u) => u.id === unitId);
 	// Los equipos ubicados en una habitación se revisan en la OD de la habitación (ADR 0018).
 	const options = unitId
 		? (assets.data ?? [])
@@ -374,14 +374,14 @@ function NewOrderForm({ onClose }: { onClose: () => void }) {
 			<div className="grid gap-4 sm:grid-cols-3">
 				<Field
 					label="Desde"
-					placeholder={unit?.windowStart ?? "HH:MM"}
+					placeholder={WORK_START}
 					value={start}
 					onChange={(e) => setStart(e.target.value)}
 					error={err?.fieldError("windowStart")}
 				/>
 				<Field
 					label="Hasta"
-					placeholder={unit?.windowEnd ?? "HH:MM"}
+					placeholder={WORK_END}
 					value={end}
 					onChange={(e) => setEnd(e.target.value)}
 					error={err?.fieldError("windowEnd")}
@@ -393,7 +393,7 @@ function NewOrderForm({ onClose }: { onClose: () => void }) {
 					onChange={(e) => setPriority(e.target.value)}
 				/>
 			</div>
-			<p className="-mt-2 text-sm text-graphite">Sin horas, se usa la ventana del servicio.</p>
+			<p className="-mt-2 text-sm text-graphite">Sin horas, se usa la jornada de 7:00 a 17:00.</p>
 			<Field
 				label="Notas"
 				value={notes}

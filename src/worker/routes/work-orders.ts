@@ -1,4 +1,5 @@
 import { type Context, Hono } from "hono";
+import { WORK_END, WORK_START } from "../../shared/round/hours.ts";
 import { uuidv7, workOrderCode } from "../../shared/ids.ts";
 import {
 	addDays,
@@ -266,7 +267,7 @@ async function createWorkOrder(
 	const asset = await db
 		.prepare(
 			`SELECT a.id, a.code, a.class, a.status, a.active, a.room_id AS roomId, r.code AS roomCode,
-			u.window_start AS unitStart, u.window_end AS unitEnd, f.site_id AS siteId,
+			f.site_id AS siteId,
 			t.checkpoint_template_id AS templateId, t.protocol_id AS protocolId
 			FROM assets a JOIN units u ON u.id = a.unit_id JOIN floors f ON f.id = u.floor_id
 			JOIN asset_types t ON t.id = a.asset_type_id LEFT JOIN assets r ON r.id = a.room_id WHERE a.id = ?`,
@@ -280,8 +281,6 @@ async function createWorkOrder(
 			active: number;
 			roomId: string | null;
 			roomCode: string | null;
-			unitStart: string;
-			unitEnd: string;
 			siteId: string;
 			templateId: string | null;
 			protocolId: string | null;
@@ -329,8 +328,8 @@ async function createWorkOrder(
 		checkpointTemplateVersionId: template?.id ?? null,
 		protocolVersionId: protocol?.id ?? null,
 	};
-	const windowStart = body.windowStart ?? asset.unitStart;
-	const windowEnd = body.windowEnd ?? asset.unitEnd;
+	const windowStart = body.windowStart ?? WORK_START;
+	const windowEnd = body.windowEnd ?? WORK_END;
 	const id = uuidv7();
 	const [code] = await nextCodes(db, Number(body.scheduledDate.slice(0, 4)), 1);
 	await db

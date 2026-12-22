@@ -43,7 +43,7 @@ export const units = sqliteTable(
 			.references(() => floors.id),
 		name: text("name").notNull(),
 		riskLevel: text("risk_level", { enum: ["critical", "semicritical", "noncritical"] }).notNull(),
-		/** Ventana horaria del servicio (hora local de Bogotá, HH:MM) que respeta el plan masivo. */
+		/** Sin uso desde el ADR 0034: la jornada es la de `round/hours.ts` y el servicio opera 24 horas. */
 		windowStart: text("window_start").notNull().default("07:00"),
 		windowEnd: text("window_end").notNull().default("19:00"),
 		/** Días que el plan masivo evita en este servicio (configurable, §4.2). */

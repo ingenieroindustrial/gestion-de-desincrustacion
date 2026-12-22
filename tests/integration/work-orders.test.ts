@@ -45,18 +45,19 @@ describe("orden manual", () => {
 	let id: string;
 	const base = { assetId: "a1", scheduledDate: "2027-01-12", kind: "scheduled" };
 
-	it("crea con la ventana del servicio y el consecutivo del año", async () => {
+	it("crea con la jornada de 7:00 a 17:00 y el consecutivo del año", async () => {
 		const r = await create(coord, base);
 		expect(r.status).toBe(201);
 		const body = await json(r);
 		expect(body).toMatchObject({ code: "DES-2027-000042", status: "scheduled" });
 		id = body.id as string;
 		const row = await env.DB.prepare(
-			"SELECT window_start AS s, versions_snapshot_json AS v FROM work_orders WHERE id = ?",
+			"SELECT window_start AS s, window_end AS e, versions_snapshot_json AS v FROM work_orders WHERE id = ?",
 		)
 			.bind(id)
-			.first<{ s: string; v: string }>();
-		expect(row?.s.startsWith("2027-01-12T")).toBe(true);
+			.first<{ s: string; e: string; v: string }>();
+		// 7:00 y 17:00 de Bogotá, sin importar el horario del servicio (ADR 0034).
+		expect([row?.s, row?.e]).toEqual(["2027-01-12T12:00:00.000Z", "2027-01-12T22:00:00.000Z"]);
 		expect(JSON.parse(row?.v ?? "{}")).toMatchObject({ checkpointTemplateVersionId: "tv1" });
 	});
 

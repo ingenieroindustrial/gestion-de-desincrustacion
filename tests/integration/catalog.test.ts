@@ -54,7 +54,7 @@ describe("estructura y activos", () => {
 	let pumpTypeId: string;
 	let roomId: string;
 
-	it("crea piso y servicio con su ventana de trabajo", async () => {
+	it("crea piso y servicio", async () => {
 		const floor = await json(
 			await admin.request("POST", "/api/v1/catalog/floors", {
 				siteId: "sk",
@@ -67,29 +67,21 @@ describe("estructura y activos", () => {
 		const bad = await admin.request("POST", "/api/v1/catalog/units", {
 			floorId,
 			name: "Hospitalización",
-			riskLevel: "semicritical",
-			windowStart: "19:00",
-			windowEnd: "07:00",
-			skipSundays: true,
-			skipHolidays: true,
+			riskLevel: "ninguno",
 		});
 		expect(bad.status).toBe(422);
 		expect((await json(bad)).errors).toMatchObject({
-			windowEnd: ["La hora de fin debe ser posterior a la de inicio."],
+			riskLevel: ["Elija el nivel de riesgo."],
 		});
 		const unit = await admin.request("POST", "/api/v1/catalog/units", {
 			floorId,
 			name: "Hospitalización",
 			riskLevel: "semicritical",
-			windowStart: "07:00",
-			windowEnd: "19:00",
-			skipSundays: true,
-			skipHolidays: false,
 		});
 		expect(unit.status).toBe(201);
 		const body = await json(unit);
 		unitId = body.id as string;
-		expect(body).toMatchObject({ siteId: "sk", skipSundays: true, skipHolidays: false });
+		expect(body).toMatchObject({ siteId: "sk", riskLevel: "semicritical" });
 		expect(await auditActions(unitId)).toEqual(["unit.created"]);
 	});
 

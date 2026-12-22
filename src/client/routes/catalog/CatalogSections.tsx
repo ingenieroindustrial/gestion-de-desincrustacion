@@ -94,17 +94,11 @@ export function StructureSection({ roles }: { roles: Role[] }) {
 			<ResourceSection<Unit>
 				title="Servicios"
 				noun="servicio"
-				description="La ventana horaria y los días que se evitan los usa el plan masivo al repartir la programación."
+				description="Los servicios operan 24 horas. La desincrustación se hace de lunes a viernes, de 7:00 a 17:00."
 				path="/catalog/units"
 				queryKey="units"
 				canWrite={canWrite}
 				rowName={(r) => r.name}
-				defaults={{
-					windowStart: "07:00",
-					windowEnd: "19:00",
-					skipSundays: true,
-					skipHolidays: true,
-				}}
 				columns={[
 					{ header: "Servicio", cell: (r) => <span className="font-semibold">{r.name}</span> },
 					{
@@ -113,18 +107,6 @@ export function StructureSection({ roles }: { roles: Role[] }) {
 							`${siteName.get(r.siteId)?.name ?? ""} · ${floorById.get(r.floorId)?.name ?? ""}`,
 					},
 					{ header: "Riesgo", cell: (r) => RISK_LEVEL_LABELS[r.riskLevel] },
-					{
-						header: "Ventana",
-						cell: (r) => `${r.windowStart}–${r.windowEnd}`,
-						className: "font-mono tabular-nums whitespace-nowrap",
-					},
-					{
-						header: "Programa",
-						cell: (r) =>
-							[!r.skipSundays && "domingos", !r.skipHolidays && "festivos"].filter(Boolean).length
-								? `También ${[!r.skipSundays && "domingos", !r.skipHolidays && "festivos"].filter(Boolean).join(" y ")}`
-								: "Lunes a sábado hábiles",
-					},
 				]}
 				fields={[
 					{ name: "name", label: "Nombre", kind: "text" },
@@ -139,14 +121,6 @@ export function StructureSection({ roles }: { roles: Role[] }) {
 						label: "Nivel de riesgo",
 						kind: "select",
 						options: RISK_LEVELS.map((v) => ({ value: v, label: RISK_LEVEL_LABELS[v] })),
-					},
-					{ name: "windowStart", label: "Ventana desde", kind: "time", hint: "Hora de 24 h." },
-					{ name: "windowEnd", label: "Ventana hasta", kind: "time", hint: "Hora de 24 h." },
-					{ name: "skipSundays", label: "No programar los domingos", kind: "checkbox" },
-					{
-						name: "skipHolidays",
-						label: "No programar los festivos de Colombia",
-						kind: "checkbox",
 					},
 				]}
 			/>

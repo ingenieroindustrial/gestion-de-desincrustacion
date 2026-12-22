@@ -59,7 +59,7 @@ const priority = z.union([z.literal(1), z.literal(2), z.literal(3)], {
 	error: "Elija la prioridad.",
 });
 
-/** OD manual. Sin ventana, se usa la del servicio del activo. */
+/** OD manual. Sin horas, se usa la jornada de 7:00 a 17:00. */
 export const workOrderCreateSchema = z
 	.object({
 		assetId: z

@@ -58,7 +58,7 @@ export const SCHEDULE_IMPORT_COLUMNS: ScheduleImportColumn[] = [
 		key: "windowStart",
 		header: "Hora de inicio",
 		required: false,
-		hint: "HH:MM en 24 horas. Vacía: la ventana del servicio.",
+		hint: "HH:MM en 24 horas. Vacía: la jornada de 7:00 a 17:00.",
 		aliases: ["Inicio"],
 	},
 	{

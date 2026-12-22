@@ -1,5 +1,6 @@
 import { Hono } from "hono";
 import { uuidv7 } from "../../shared/ids.ts";
+import { WORK_END, WORK_START } from "../../shared/round/hours.ts";
 import { bogotaInstant } from "../../shared/schemas/work-orders.ts";
 import { writeBudget } from "../../shared/scheduling/budget.ts";
 import { monthRange } from "../../shared/scheduling/days.ts";
@@ -186,7 +187,7 @@ export const monthlyRoutes = new Hono<AppEnv>()
 		const [valid, carried, snaps] = await Promise.all([
 			db
 				.prepare(
-					`SELECT a.id, a.asset_type_id AS typeId, u.window_start AS windowStart, u.window_end AS windowEnd,
+					`SELECT a.id, a.asset_type_id AS typeId,
 					EXISTS (SELECT 1 FROM work_orders w WHERE w.asset_id = a.id AND w.staged = 0 AND w.status <> 'cancelled'
 						AND w.kind = 'scheduled' AND w.scheduled_date BETWEEN ?3 AND ?4) AS taken
 					FROM assets a JOIN units u ON u.id = a.unit_id JOIN floors f ON f.id = u.floor_id
@@ -197,8 +198,6 @@ export const monthlyRoutes = new Hono<AppEnv>()
 				.all<{
 					id: string;
 					typeId: string;
-					windowStart: string;
-					windowEnd: string;
 					taken: number;
 				}>(),
 			// Lo vencido de meses anteriores pasa a este mes: la orden vieja cuenta como no realizada.
@@ -230,8 +229,8 @@ export const monthlyRoutes = new Hono<AppEnv>()
 					code: codes[i],
 					assetId: item.assetId,
 					date: item.date,
-					ws: bogotaInstant(item.date, asset.windowStart),
-					we: bogotaInstant(item.date, asset.windowEnd),
+					ws: bogotaInstant(item.date, WORK_START),
+					we: bogotaInstant(item.date, WORK_END),
 					snapshot: snaps.get(asset.typeId) ?? "{}",
 				};
 			});

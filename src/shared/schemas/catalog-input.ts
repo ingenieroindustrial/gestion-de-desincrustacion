@@ -1,6 +1,5 @@
 import { z } from "zod";
 import { protocolStepsSchema } from "./catalog.ts";
-import { hhmmSchema, minutesOfDay } from "./common.ts";
 
 /**
  * Entradas del catálogo maestro (§4.1), compartidas por los formularios y la API.
@@ -54,25 +53,13 @@ export const floorInput = z.object({
 		.max(200),
 });
 
-const unitBase = z.object({
+/** Los servicios operan 24 horas; la desincrustación tiene su propia jornada (ADR 0034). */
+export const unitInput = z.object({
 	floorId: ref("Elija el piso."),
 	name: name("el nombre del servicio"),
 	riskLevel: z.enum(RISK_LEVELS, { error: "Elija el nivel de riesgo." }),
-	windowStart: hhmmSchema,
-	windowEnd: hhmmSchema,
-	skipSundays: z.boolean(),
-	skipHolidays: z.boolean(),
 });
-const windowOk = (v: { windowStart?: string | undefined; windowEnd?: string | undefined }) =>
-	v.windowStart === undefined ||
-	v.windowEnd === undefined ||
-	minutesOfDay(v.windowEnd) > minutesOfDay(v.windowStart);
-const windowIssue = {
-	message: "La hora de fin debe ser posterior a la de inicio.",
-	path: ["windowEnd"],
-};
-export const unitInput = unitBase.refine(windowOk, windowIssue);
-export const unitUpdate = unitBase.partial().refine(windowOk, windowIssue);
+export const unitUpdate = unitInput.partial();
 
 export const assetTypeInput = z.object({
 	class: z.enum(["room", "equipment"], { error: "Elija si es habitación o equipo." }),
