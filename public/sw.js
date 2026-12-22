@@ -1,8 +1,15 @@
 // Service worker de Gestión de Desincrustación (§4.3): la app abre sin señal.
 // Solo guarda la aplicación (HTML, JS, CSS, fuentes e iconos). Los datos de campo
 // viven en IndexedDB y la API nunca se guarda aquí.
-const CACHE = "gd-app-v1";
+// Subir la versión borra las copias anteriores en cada dispositivo.
+const CACHE = "gd-app-v2";
 const SHELL = ["/", "/manifest.webmanifest", "/icon-192.png"];
+
+/**
+ * Mientras se publica una versión, un archivo que aún no llega al servidor se responde con la
+ * página de inicio (HTML, 200). Guardarla como si fuera el archivo dejaba la app en blanco.
+ */
+const isHtml = (response) => (response.headers.get("content-type") ?? "").includes("text/html");
 
 self.addEventListener("install", (event) => {
 	event.waitUntil(caches.open(CACHE).then((cache) => cache.addAll(SHELL)));
@@ -29,8 +36,10 @@ self.addEventListener("fetch", (event) => {
 		event.respondWith(
 			fetch(request)
 				.then((response) => {
-					const copy = response.clone();
-					void caches.open(CACHE).then((cache) => cache.put("/", copy));
+					if (response.ok && isHtml(response)) {
+						const copy = response.clone();
+						void caches.open(CACHE).then((cache) => cache.put("/", copy));
+					}
 					return response;
 				})
 				.catch(() => caches.match("/").then((r) => r ?? Response.error())),
@@ -44,6 +53,7 @@ self.addEventListener("fetch", (event) => {
 			(cached) =>
 				cached ??
 				fetch(request).then((response) => {
+					if (isHtml(response)) return Response.error();
 					if (response.ok) {
 						const copy = response.clone();
 						void caches.open(CACHE).then((cache) => cache.put(request, copy));

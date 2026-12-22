@@ -414,6 +414,12 @@ export const router = createRouter({
 		]),
 	]),
 	defaultPreload: "intent",
+	// Con red lenta se ve que la app está abriendo, no una pantalla vacía.
+	defaultPendingComponent: () => (
+		<p role="status" className="p-6 text-graphite">
+			Cargando…
+		</p>
+	),
 });
 
 declare module "@tanstack/react-router" {
