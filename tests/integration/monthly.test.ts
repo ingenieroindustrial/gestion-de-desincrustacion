@@ -151,6 +151,54 @@ describe("confirmar el mes", () => {
 	});
 });
 
+describe("parámetros de la programación automática (ADR 0033)", () => {
+	const save = (client: Client, assetIds: string[], rule: Json, siteId = "s1") =>
+		client.request("PUT", "/api/v1/monthly/rules", { siteId, assetIds, rule });
+	const assetsNow = async () =>
+		((await json(await context(coord))) as unknown as { assets: Json[] }).assets;
+
+	it("sin parámetros usa una visita al mes con la duración del tipo", async () => {
+		expect((await assetsNow()).find((a) => a.id === "a1")).toMatchObject({
+			included: true,
+			everyMonths: 1,
+			preferredWeek: null,
+			groupName: null,
+			minutes: 45,
+			typeMinutes: 45,
+		});
+	});
+
+	it("asocia habitación y equipo, y después cambia solo los campos enviados", async () => {
+		const first = await save(coord, ["a1", "e2"], { groupName: "  UCI   norte ", ownMinutes: 70 });
+		expect(first.status).toBe(200);
+		expect((await save(coord, ["a1"], { included: false, preferredWeekday: 2 })).status).toBe(200);
+		const assets = await assetsNow();
+		expect(assets.find((a) => a.id === "a1")).toMatchObject({
+			included: false,
+			preferredWeekday: 2,
+			groupName: "UCI norte",
+			minutes: 70,
+		});
+		expect(assets.find((a) => a.id === "e2")).toMatchObject({
+			included: true,
+			groupName: "UCI norte",
+		});
+		expect(await auditActions("s1")).toEqual(["schedule_rules.updated", "schedule_rules.updated"]);
+		expect((await save(coord, ["a1", "e2"], { groupName: null })).status).toBe(200);
+		expect((await assetsNow()).every((a) => a.groupName === null)).toBe(true);
+	});
+
+	it("valida rol, sede, activos y valores", async () => {
+		expect((await save(quality, ["a1"], { included: true })).status).toBe(403);
+		expect((await save(coordSantaAna, ["a1"], { included: true })).status).toBe(403);
+		// Un activo de otra sede y un equipo que va dentro de una habitación.
+		for (const id of ["a9", "e1"])
+			expect((await save(coord, [id], { included: true })).status).toBe(422);
+		for (const rule of [{}, { everyMonths: 0 }, { preferredWeek: 5 }, { ownMinutes: 2 }])
+			expect((await save(coord, ["a1"], rule)).status).toBe(422);
+	});
+});
+
 describe("importación de la programación", () => {
 	const row = (n: number, over: Json = {}) => ({
 		row: n,

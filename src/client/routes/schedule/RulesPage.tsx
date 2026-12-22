@@ -1,0 +1,570 @@
+import {
+	ArrowLeftIcon,
+	CheckCircleIcon,
+	HandIcon,
+	LinkIcon,
+	PencilSimpleIcon,
+	SlidersHorizontalIcon,
+} from "@phosphor-icons/react";
+import { useMutation } from "@tanstack/react-query";
+import { Link } from "@tanstack/react-router";
+import { type ReactNode, useId, useMemo, useState } from "react";
+import { formatInteger } from "../../../shared/format.ts";
+import { WEEKDAY_LABELS } from "../../../shared/scheduling/days.ts";
+import { defaultMonth } from "../../../shared/scheduling/monthly.ts";
+import {
+	EVERY_MONTHS,
+	everyLabel,
+	groupKey,
+	type ScheduleRule,
+	type ScheduleRulePatch,
+	WEEK_LABELS,
+} from "../../../shared/scheduling/rules.ts";
+import { todayInBogota } from "../../../shared/work-order/overdue.ts";
+import { queryClient } from "../../auth/session.ts";
+import { api, ApiProblem } from "../../lib/api.ts";
+import { Button, buttonClasses } from "../../ui/Button.tsx";
+import { cx } from "../../ui/cx.ts";
+import { Dialog } from "../../ui/Dialog.tsx";
+import { Field } from "../../ui/Field.tsx";
+import { EmptyState, Message } from "../../ui/Message.tsx";
+import { SkeletonList } from "../../ui/motion.tsx";
+import { Segmented } from "../../ui/Segmented.tsx";
+import { Select } from "../../ui/Select.tsx";
+import { type Site, useCatalogList } from "../catalog/api.ts";
+import { PageHeader } from "../common/PageHeader.tsx";
+import { type MonthAsset, ORDERS_KEY, useMonth } from "./api.ts";
+import { dayPreference } from "./month-model.ts";
+
+type ClassChoice = "all" | "room" | "equipment";
+type View = "all" | "custom" | "manual";
+
+const isCustom = (a: ScheduleRule) =>
+	a.everyMonths !== 1 ||
+	a.preferredWeek !== null ||
+	a.preferredWeekday !== null ||
+	a.ownMinutes !== null ||
+	a.groupName !== null;
+
+/** Parámetros de la programación automática por habitación y equipo (ADR 0033). */
+export function RulesPage({ initialSearch }: { initialSearch: string }) {
+	const sites = useCatalogList<Site>("sites", "/catalog/sites");
+	const [chosenSite, setChosenSite] = useState("");
+	const siteId = chosenSite || (sites.data?.[0]?.id ?? "");
+	const context = useMonth(siteId, defaultMonth(todayInBogota()));
+	return (
+		<>
+			<PageHeader
+				title="Parámetros de programación"
+				eyebrow="Programación automática"
+				actions={
+					<Link to="/programacion" className={buttonClasses("quiet")}>
+						<ArrowLeftIcon aria-hidden="true" size={18} />
+						Volver a Programación
+					</Link>
+				}
+			>
+				Defina qué habitaciones y equipos entran solos cada mes, cada cuánto, en qué días y cuáles
+				se programan juntos.
+			</PageHeader>
+			<div className="flex flex-col gap-5 px-4 py-6 md:px-8">
+				{(sites.data?.length ?? 0) > 1 && (
+					<Select
+						label="Sede"
+						className="self-start"
+						options={(sites.data ?? []).map((s) => ({ value: s.id, label: s.name }))}
+						value={siteId}
+						onChange={(e) => setChosenSite(e.target.value)}
+					/>
+				)}
+				{context.isError ? (
+					<Message tone="fail" title="No se pudieron cargar los parámetros">
+						{context.error instanceof ApiProblem
+							? context.error.problem.detail
+							: "Intente de nuevo."}
+					</Message>
+				) : context.data ? (
+					<RulesBoard
+						key={siteId}
+						siteId={siteId}
+						assets={context.data.assets}
+						initialSearch={initialSearch}
+					/>
+				) : sites.isSuccess && !siteId ? (
+					<EmptyState title="Aún no hay sedes">
+						Cree la sede y sus habitaciones en el catálogo para poder programar.
+					</EmptyState>
+				) : (
+					<SkeletonList label="Cargando habitaciones y equipos…" rows={8} />
+				)}
+			</div>
+		</>
+	);
+}
+
+function RulesBoard({
+	siteId,
+	assets,
+	initialSearch,
+}: {
+	siteId: string;
+	assets: MonthAsset[];
+	initialSearch: string;
+}) {
+	const [assetClass, setAssetClass] = useState<ClassChoice>("all");
+	const [view, setView] = useState<View>("all");
+	const [unitId, setUnitId] = useState("");
+	const [search, setSearch] = useState(initialSearch);
+	const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
+	const [editing, setEditing] = useState<string[]>([]);
+	const [saved, setSaved] = useState(0);
+
+	const units = useMemo(
+		() =>
+			[...new Map(assets.map((a) => [a.unitId, a.unitName]))].sort((a, b) =>
+				a[1].localeCompare(b[1], "es"),
+			),
+		[assets],
+	);
+	const groups = useMemo(() => {
+		const map = new Map<string, { name: string; count: number }>();
+		for (const a of assets) {
+			const key = groupKey(a.groupName);
+			if (key === null || a.groupName === null) continue;
+			const group = map.get(key) ?? { name: a.groupName, count: 0 };
+			map.set(key, { ...group, count: group.count + 1 });
+		}
+		return map;
+	}, [assets]);
+	const needle = search.trim().toLowerCase();
+	const shown = assets.filter(
+		(a) =>
+			(assetClass === "all" || a.class === assetClass) &&
+			(!unitId || a.unitId === unitId) &&
+			(view === "all" || (view === "manual" ? !a.included : a.included && isCustom(a))) &&
+			(!needle || `${a.code} ${a.name} ${a.groupName ?? ""}`.toLowerCase().includes(needle)),
+	);
+	const allSelected = shown.length > 0 && shown.every((a) => selected.has(a.id));
+	const toggle = (id: string) =>
+		setSelected((current) => {
+			const next = new Set(current);
+			if (!next.delete(id)) next.add(id);
+			return next;
+		});
+	const manual = assets.filter((a) => !a.included).length;
+
+	return (
+		<>
+			<div className="flex flex-wrap items-end gap-3">
+				<Segmented<ClassChoice>
+					legend="Qué ver"
+					value={assetClass}
+					onChange={setAssetClass}
+					options={[
+						{ value: "all", label: "Todas" },
+						{ value: "room", label: "Habitaciones" },
+						{ value: "equipment", label: "Equipos" },
+					]}
+				/>
+				<Segmented<View>
+					legend="Parámetros"
+					value={view}
+					onChange={setView}
+					options={[
+						{ value: "all", label: "Todos" },
+						{ value: "custom", label: "Con ajustes" },
+						{ value: "manual", label: `Solo a mano (${formatInteger(manual)})` },
+					]}
+				/>
+				<Select
+					label="Servicio"
+					placeholder="Todos"
+					className="min-w-52 max-sm:flex-1"
+					options={units.map(([value, label]) => ({ value, label }))}
+					value={unitId}
+					onChange={(e) => setUnitId(e.target.value)}
+				/>
+				<Field
+					label="Buscar"
+					type="search"
+					placeholder="Código, nombre o grupo"
+					className="min-w-52 max-sm:flex-1"
+					value={search}
+					onChange={(e) => setSearch(e.target.value)}
+				/>
+			</div>
+
+			{saved > 0 && (
+				<Message
+					tone="ok"
+					title={`Parámetros guardados en ${formatInteger(saved)} ${saved === 1 ? "activo" : "activos"}`}
+				>
+					Rigen desde la próxima vez que genere la programación. Las órdenes ya programadas no
+					cambian.
+				</Message>
+			)}
+
+			{shown.length === 0 ? (
+				<EmptyState title="Nada coincide con esos filtros">
+					Cambie el servicio, los parámetros o la búsqueda.
+				</EmptyState>
+			) : (
+				<section aria-label="Habitaciones y equipos" className="surface overflow-hidden">
+					<label className="flex min-h-12 cursor-pointer items-center gap-3 border-b border-rule bg-paper-sunk/70 px-4 text-sm font-semibold">
+						<input
+							type="checkbox"
+							className="size-5 accent-brand"
+							checked={allSelected}
+							onChange={() =>
+								setSelected(allSelected ? new Set() : new Set(shown.map((a) => a.id)))
+							}
+						/>
+						Seleccionar {shown.length === 1 ? "el resultado" : `los ${formatInteger(shown.length)}`}
+					</label>
+					<ul className="divide-y divide-rule">
+						{shown.map((a) => (
+							<RuleRow
+								key={a.id}
+								asset={a}
+								groupSize={groups.get(groupKey(a.groupName) ?? "")?.count ?? 0}
+								selected={selected.has(a.id)}
+								onToggle={() => toggle(a.id)}
+								onEdit={() => {
+									setSaved(0);
+									setEditing([a.id]);
+								}}
+							/>
+						))}
+					</ul>
+				</section>
+			)}
+
+			{selected.size > 0 && (
+				<div className="rise glass sticky bottom-24 z-10 flex flex-wrap items-center justify-between gap-3 p-4 md:bottom-4">
+					<p role="status" className="font-semibold">
+						{selected.size === 1
+							? "1 seleccionado"
+							: `${formatInteger(selected.size)} seleccionados`}
+					</p>
+					<div className="flex flex-wrap gap-2">
+						<Button variant="quiet" onClick={() => setSelected(new Set())}>
+							Quitar selección
+						</Button>
+						<Button
+							icon={<SlidersHorizontalIcon size={18} />}
+							onClick={() => {
+								setSaved(0);
+								setEditing([...selected]);
+							}}
+						>
+							Cambiar parámetros
+						</Button>
+					</div>
+				</div>
+			)}
+
+			<Dialog
+				open={editing.length > 0}
+				onClose={() => setEditing([])}
+				title={
+					editing.length === 1
+						? (assets.find((a) => a.id === editing[0])?.code ?? "")
+						: `${formatInteger(editing.length)} habitaciones y equipos`
+				}
+				description={
+					editing.length === 1
+						? describe(assets.find((a) => a.id === editing[0]))
+						: "Solo se cambia lo que usted modifique aquí."
+				}
+			>
+				<RuleForm
+					key={editing.join()}
+					siteId={siteId}
+					assets={assets.filter((a) => editing.includes(a.id))}
+					groups={[...groups.values()].map((g) => g.name)}
+					onClose={() => setEditing([])}
+					onSaved={(n) => {
+						setSaved(n);
+						setEditing([]);
+						setSelected(new Set());
+					}}
+				/>
+			</Dialog>
+		</>
+	);
+}
+
+const describe = (a: MonthAsset | undefined) => a && `${a.name} · ${a.unitName} · ${a.floorName}`;
+
+function RuleRow({
+	asset,
+	groupSize,
+	selected,
+	onToggle,
+	onEdit,
+}: {
+	asset: MonthAsset;
+	groupSize: number;
+	selected: boolean;
+	onToggle: () => void;
+	onEdit: () => void;
+}) {
+	const Icon = asset.included ? CheckCircleIcon : HandIcon;
+	return (
+		<li
+			className={cx(
+				"grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 px-4 py-2.5 transition-colors lg:grid-cols-[auto_minmax(0,1.3fr)_minmax(0,1.1fr)_minmax(0,1.3fr)_minmax(0,1.2fr)_auto]",
+				selected ? "bg-highlight" : "hover:bg-highlight/35",
+			)}
+		>
+			<label className="-my-2 flex size-11 cursor-pointer items-center justify-center max-lg:-ml-2">
+				<input
+					type="checkbox"
+					className="size-5 accent-brand"
+					checked={selected}
+					onChange={onToggle}
+				/>
+				<span className="sr-only">Seleccionar {asset.code}</span>
+			</label>
+			<span className="flex min-w-0 flex-col">
+				<span className="font-mono text-sm font-semibold">{asset.code}</span>
+				<span className="truncate text-sm">{asset.name}</span>
+			</span>
+			<Cell>
+				<span className="truncate font-semibold max-lg:font-normal max-lg:text-graphite">
+					{asset.unitName}
+				</span>
+				<span className="text-xs text-graphite max-lg:hidden">{asset.floorName}</span>
+			</Cell>
+			<Cell>
+				<span
+					className={cx(
+						"inline-flex items-center gap-1.5 font-semibold",
+						asset.included ? "text-ok" : "text-graphite",
+					)}
+				>
+					<Icon aria-hidden="true" size={16} className="shrink-0" />
+					{asset.included ? everyLabel(asset.everyMonths) : "Solo a mano"}
+				</span>
+				<span className="text-xs text-graphite">
+					{asset.included && `${dayPreference(asset) || "cualquier día hábil"} · `}
+					{asset.minutes} min
+				</span>
+			</Cell>
+			<Cell>
+				{asset.groupName && (
+					<span className="inline-flex min-w-0 items-center gap-1.5">
+						<LinkIcon aria-hidden="true" size={16} className="shrink-0 text-brand" />
+						<span className="truncate">
+							{asset.groupName} <span className="text-xs text-graphite">({groupSize})</span>
+						</span>
+					</span>
+				)}
+			</Cell>
+			<button
+				type="button"
+				onClick={onEdit}
+				className={cx(
+					buttonClasses("quiet"),
+					"min-h-11 cursor-pointer max-lg:col-start-3 max-lg:row-start-1",
+				)}
+			>
+				<PencilSimpleIcon aria-hidden="true" size={18} />
+				<span className="max-lg:sr-only">Cambiar</span>
+				<span className="sr-only"> {asset.code}</span>
+			</button>
+		</li>
+	);
+}
+
+function Cell({ children }: { children: ReactNode }) {
+	return (
+		<span className="flex min-w-0 flex-col text-sm empty:hidden max-lg:col-span-2 max-lg:col-start-2 lg:empty:flex">
+			{children}
+		</span>
+	);
+}
+
+/** Valor que comparten todos; `undefined` si difieren. */
+function common<K extends keyof ScheduleRule>(
+	assets: readonly MonthAsset[],
+	key: K,
+): ScheduleRule[K] | undefined {
+	const first = assets[0]?.[key];
+	return assets.every((a) => a[key] === first) ? first : undefined;
+}
+
+const MIXED = "mixed";
+const mixedOption = { value: MIXED, label: "Varios valores (sin cambiar)" };
+
+function RuleForm({
+	siteId,
+	assets,
+	groups,
+	onClose,
+	onSaved,
+}: {
+	siteId: string;
+	assets: MonthAsset[];
+	groups: string[];
+	onClose: () => void;
+	onSaved: (n: number) => void;
+}) {
+	const [patch, setPatch] = useState<ScheduleRulePatch>({});
+	const [minutesText, setMinutesText] = useState<string | null>(null);
+	const listId = useId();
+	const set = (change: ScheduleRulePatch) => setPatch((p) => ({ ...p, ...change }));
+	const value = <K extends keyof ScheduleRule>(key: K) =>
+		(key in patch ? patch[key] : common(assets, key)) as ScheduleRule[K] | undefined;
+	const save = useMutation({
+		mutationFn: () =>
+			api<{ updated: number }>("/monthly/rules", {
+				method: "PUT",
+				body: { siteId, assetIds: assets.map((a) => a.id), rule: patch },
+			}),
+		onSuccess: async (r) => {
+			await queryClient.invalidateQueries({ queryKey: ORDERS_KEY });
+			onSaved(r.updated);
+		},
+	});
+	const problem = save.error instanceof ApiProblem ? save.error : null;
+	const included = value("included");
+	const every = value("everyMonths");
+	const week = value("preferredWeek");
+	const weekday = value("preferredWeekday");
+	const minutes = value("ownMinutes");
+	const group = value("groupName");
+	const typeMinutes = [...new Set(assets.map((a) => a.typeMinutes))];
+	const pick = (v: number | null | undefined) => (v === undefined ? MIXED : String(v ?? ""));
+	const mixed = (v: unknown) => (v === undefined ? [mixedOption] : []);
+	const everyOptions = [...new Set([...EVERY_MONTHS, ...(every ? [every] : [])])].sort(
+		(a, b) => a - b,
+	);
+	return (
+		<form
+			className="flex flex-col gap-5"
+			onSubmit={(e) => {
+				e.preventDefault();
+				if (Object.keys(patch).length === 0) onClose();
+				else save.mutate();
+			}}
+		>
+			<Segmented
+				legend="Programación automática"
+				size="field"
+				value={included === undefined ? null : included ? "yes" : "no"}
+				onChange={(v) => set({ included: v === "yes" })}
+				options={[
+					{ value: "yes", label: "Incluir" },
+					{ value: "no", label: "Solo a mano" },
+				]}
+			/>
+			{included === false ? (
+				<p className="text-sm text-graphite">
+					No entra al generar el mes. Se puede programar a mano cuando se necesite.
+				</p>
+			) : (
+				<>
+					<Select
+						label="Frecuencia"
+						hint="Se cuenta desde la última visita."
+						options={[
+							...mixed(every),
+							...everyOptions.map((n) => ({ value: String(n), label: everyLabel(n) })),
+						]}
+						value={pick(every)}
+						onChange={(e) =>
+							e.target.value !== MIXED && set({ everyMonths: Number(e.target.value) })
+						}
+					/>
+					<div className="grid grid-cols-2 gap-3">
+						<Select
+							label="Semana preferida"
+							options={[
+								...mixed(week),
+								{ value: "", label: "Cualquiera" },
+								...Object.entries(WEEK_LABELS).map(([v, label]) => ({ value: v, label })),
+							]}
+							value={pick(week)}
+							onChange={(e) =>
+								e.target.value !== MIXED && set({ preferredWeek: Number(e.target.value) || null })
+							}
+						/>
+						<Select
+							label="Día preferido"
+							options={[
+								...mixed(weekday),
+								{ value: "", label: "Cualquiera" },
+								...Object.entries(WEEKDAY_LABELS)
+									.slice(0, 5)
+									.map(([v, label]) => ({ value: v, label })),
+							]}
+							value={pick(weekday)}
+							onChange={(e) =>
+								e.target.value !== MIXED &&
+								set({ preferredWeekday: Number(e.target.value) || null })
+							}
+						/>
+					</div>
+				</>
+			)}
+			<Field
+				label="Programar junto con (grupo)"
+				list={listId}
+				maxLength={60}
+				value={group ?? ""}
+				onChange={(e) => set({ groupName: e.target.value || null })}
+				error={problem?.fieldError("rule.groupName")}
+				hint={
+					group === undefined
+						? "Tienen grupos distintos. Si no escribe nada, no cambian."
+						: "Las habitaciones y los equipos con el mismo nombre de grupo quedan el mismo día."
+				}
+			/>
+			<datalist id={listId}>
+				{groups.map((g) => (
+					<option key={g} value={g} />
+				))}
+			</datalist>
+			<Field
+				label="Duración"
+				type="number"
+				inputMode="numeric"
+				min={5}
+				max={600}
+				suffix="min"
+				value={minutesText ?? (minutes === null || minutes === undefined ? "" : String(minutes))}
+				onChange={(e) => {
+					setMinutesText(e.target.value);
+					set({ ownMinutes: e.target.value === "" ? null : Number(e.target.value) });
+				}}
+				error={problem?.fieldError("rule.ownMinutes")}
+				hint={
+					minutes === undefined
+						? "Tienen duraciones distintas. Si no escribe nada, no cambian."
+						: typeMinutes.length === 1
+							? `Vacía usa la del tipo de activo: ${typeMinutes[0]} min.`
+							: "Vacía usa la del tipo de cada activo."
+				}
+			/>
+			{save.error && (
+				<Message tone="fail" title="No se guardaron los parámetros">
+					{problem
+						? (problem.problem.detail ??
+							Object.values(problem.problem.errors ?? {})
+								.flat()
+								.join(" "))
+						: "Revise la conexión e intente de nuevo."}
+				</Message>
+			)}
+			<div className="flex flex-wrap gap-2">
+				<Button type="submit" size="field" disabled={save.isPending}>
+					{save.isPending ? "Guardando…" : "Guardar parámetros"}
+				</Button>
+				<Button variant="quiet" size="field" onClick={onClose}>
+					Cancelar
+				</Button>
+			</div>
+		</form>
+	);
+}

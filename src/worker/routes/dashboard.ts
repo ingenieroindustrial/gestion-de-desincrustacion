@@ -112,14 +112,17 @@ const setting = (key: string, fallback: number) =>
 /** Días de calendario que lleva vencida una orden; `?5` es la fecha de hoy. */
 const DAYS_LATE = "CAST(julianday(?5) - julianday(w.scheduled_date) AS INTEGER)";
 /** Cobertura del mes en curso (`?5` = AAAA-MM): última visita de cada activo, propia o del histórico. */
+/** Al día si la última visita cae dentro de su frecuencia (ADR 0033); lo que va a mano no cuenta. */
+const COVERED = "last >= date(?5 || '-01', '-' || (every - 1) || ' months')";
 const COVERAGE_CTE = `cov AS (
-	SELECT a.id, a.code, a.name, u.name AS unit,
+	SELECT a.id, a.code, a.name, u.name AS unit, COALESCE(r.every_months, 1) AS every,
 		MAX(
 			COALESCE((SELECT MAX(date(w.done_at, '-5 hours')) FROM work_orders w WHERE w.asset_id = a.id AND w.status IN ('done', 'closed')), ''),
 			COALESCE((SELECT MAX(v.date) FROM visit_history v WHERE v.asset_id = a.id), '')
 		) AS last
 	FROM assets a JOIN units u ON u.id = a.unit_id JOIN floors f ON f.id = u.floor_id
-	WHERE a.active = 1 AND a.status = 'active' AND NOT (a.class = 'equipment' AND a.room_id IS NOT NULL)
+		LEFT JOIN schedule_rules r ON r.asset_id = a.id
+	WHERE COALESCE(r.included, 1) = 1 AND a.active = 1 AND a.status = 'active' AND NOT (a.class = 'equipment' AND a.room_id IS NOT NULL)
 		AND (?1 IS NULL OR f.site_id IN (SELECT value FROM json_each(?1)))
 		AND (?2 IS NULL OR f.site_id = ?2) AND (?3 IS NULL OR a.unit_id = ?3)
 		AND (?4 IS NULL OR a.asset_type_id = ?4)
@@ -196,7 +199,7 @@ export const dashboardRoutes = new Hono<AppEnv>()
 				today.slice(0, 7),
 			),
 			q(
-				`WITH ${COVERAGE_CTE} SELECT COUNT(*) AS total, SUM(substr(last, 1, 7) = ?5) AS covered FROM cov`,
+				`WITH ${COVERAGE_CTE} SELECT COUNT(*) AS total, SUM(${COVERED}) AS covered FROM cov`,
 				today.slice(0, 7),
 			),
 			db.prepare(`SELECT id, name FROM sites ORDER BY name`),
@@ -445,7 +448,7 @@ export const dashboardRoutes = new Hono<AppEnv>()
 			result = await q(
 				`WITH ${COVERAGE_CTE}
 				SELECT id AS assetId, code AS assetCode, name AS assetName, unit AS unitName, NULLIF(last, '') AS lastVisit
-				FROM cov WHERE substr(last, 1, 7) <> ?5 ORDER BY last LIMIT ${LIMIT}`,
+				FROM cov WHERE NOT (${COVERED}) ORDER BY last LIMIT ${LIMIT}`,
 				period.to.slice(0, 7),
 			);
 		}

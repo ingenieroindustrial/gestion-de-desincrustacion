@@ -5,6 +5,7 @@ import { writeBudget } from "../../shared/scheduling/budget.ts";
 import { monthRange } from "../../shared/scheduling/days.ts";
 import { type HolidayOverride, holidaysForYear } from "../../shared/scheduling/holidays.ts";
 import { monthlyConfirmSchema, monthSchema } from "../../shared/scheduling/monthly.ts";
+import { type ScheduleRule, scheduleRulesSchema } from "../../shared/scheduling/rules.ts";
 import { todayInBogota } from "../../shared/work-order/overdue.ts";
 import { audit } from "../audit.ts";
 import { requireAuth } from "../auth/middleware.ts";
@@ -23,7 +24,7 @@ import { nextCodes } from "./work-orders.ts";
 
 const NOW = "strftime('%Y-%m-%dT%H:%M:%fZ','now')";
 
-interface ContextAsset {
+interface ContextAsset extends ScheduleRule {
 	id: string;
 	code: string;
 	name: string;
@@ -34,10 +35,23 @@ interface ContextAsset {
 	floorName: string;
 	floorLevel: number;
 	minutes: number;
+	typeMinutes: number;
 	lastVisit: string | null;
 	/** Fecha de la orden vencida más antigua que sigue pendiente. */
 	overdueSince: string | null;
+	/** Orden pendiente de un mes anterior que aún no vence: cuenta para la frecuencia. */
+	plannedBefore: string | null;
 }
+
+/** Columnas de cada parámetro; el cambio solo toca las que llegan. */
+const RULE_COLUMNS: Record<keyof ScheduleRule, string> = {
+	included: "included",
+	everyMonths: "every_months",
+	preferredWeek: "preferred_week",
+	preferredWeekday: "preferred_weekday",
+	ownMinutes: "own_minutes",
+	groupName: "group_name",
+};
 
 export const monthlyRoutes = new Hono<AppEnv>()
 	.use(requireAuth)
@@ -57,16 +71,21 @@ export const monthlyRoutes = new Hono<AppEnv>()
 			db
 				.prepare(
 					`SELECT a.id, a.code, a.name, a.class, a.unit_id AS unitId, u.name AS unitName,
-					f.id AS floorId, f.name AS floorName, f.level AS floorLevel, t.standard_minutes AS minutes,
+					f.id AS floorId, f.name AS floorName, f.level AS floorLevel, COALESCE(r.own_minutes, t.standard_minutes) AS minutes,
+					t.standard_minutes AS typeMinutes, COALESCE(r.included, 1) AS included,
+					COALESCE(r.every_months, 1) AS everyMonths, r.preferred_week AS preferredWeek,
+					r.preferred_weekday AS preferredWeekday, r.own_minutes AS ownMinutes, r.group_name AS groupName,
 					NULLIF(MAX(
 						COALESCE((SELECT MAX(v.date) FROM visit_history v WHERE v.asset_id = a.id), ''),
 						COALESCE((SELECT MAX(date(w.done_at, '-5 hours')) FROM work_orders w
 							WHERE w.asset_id = a.id AND w.status IN ('done', 'closed')), '')
 					), '') AS lastVisit,
 					(SELECT MIN(w.scheduled_date) FROM work_orders w WHERE w.asset_id = a.id AND w.staged = 0
-						AND w.status = 'scheduled' AND w.scheduled_date < ?2 AND w.scheduled_date < ?3) AS overdueSince
+						AND w.status = 'scheduled' AND w.scheduled_date < ?2 AND w.scheduled_date < ?3) AS overdueSince,
+					(SELECT MAX(w.scheduled_date) FROM work_orders w WHERE w.asset_id = a.id AND w.staged = 0
+						AND w.status = 'scheduled' AND w.scheduled_date < ?2 AND w.scheduled_date >= ?3) AS plannedBefore
 					FROM assets a JOIN asset_types t ON t.id = a.asset_type_id JOIN units u ON u.id = a.unit_id
-					JOIN floors f ON f.id = u.floor_id
+					JOIN floors f ON f.id = u.floor_id LEFT JOIN schedule_rules r ON r.asset_id = a.id
 					WHERE f.site_id = ?1 AND a.active = 1 AND a.status = 'active'
 					AND NOT (a.class = 'equipment' AND a.room_id IS NOT NULL)
 					ORDER BY f.level, u.name, a.code`,
@@ -92,13 +111,57 @@ export const monthlyRoutes = new Hono<AppEnv>()
 		return c.json({
 			month: month.data,
 			today,
-			assets: assets.results,
+			assets: assets.results.map((a) => ({ ...a, included: Boolean(a.included) })),
 			orders: orders.results,
 			holidays: holidaysForYear(Number(month.data.slice(0, 4)), overrides.results)
 				.filter((h) => !h.disabled && h.date.startsWith(month.data))
 				.map(({ date, name }) => ({ date, name })),
 			maxBatchWriteShare: share,
 		});
+	})
+	/** Cambia los parámetros de una o varias habitaciones y equipos (ADR 0033). */
+	.put("/rules", async (c) => {
+		const user = c.get("user");
+		requireAny(user, OPERATE);
+		const { siteId, assetIds, rule } = await readJson(c, scheduleRulesSchema);
+		const db = c.env.DB;
+		await ensureScope(db, user, OPERATE, siteId);
+		const ids = [...new Set(assetIds)];
+		const valid = await db
+			.prepare(
+				`SELECT COUNT(*) AS n FROM assets a JOIN units u ON u.id = a.unit_id JOIN floors f ON f.id = u.floor_id
+				WHERE a.id IN (SELECT value FROM json_each(?)) AND f.site_id = ? AND a.active = 1 AND a.status = 'active'
+				AND NOT (a.class = 'equipment' AND a.room_id IS NOT NULL)`,
+			)
+			.bind(JSON.stringify(ids), siteId)
+			.first<{ n: number }>();
+		if (valid?.n !== ids.length)
+			invalid("assetIds", "Alguna habitación o equipo ya no se programa en esta sede. Recargue.");
+		const patch = Object.entries(rule).filter(([, v]) => v !== undefined) as [
+			keyof ScheduleRule,
+			string | number | boolean | null,
+		][];
+		const columns = patch.map(([key]) => RULE_COLUMNS[key]);
+		await db
+			.prepare(
+				`INSERT INTO schedule_rules (asset_id, updated_at, updated_by, ${columns.join(", ")})
+				SELECT value, ${NOW}, ?, ${columns.map(() => "?").join(", ")} FROM json_each(?) WHERE true
+				ON CONFLICT (asset_id) DO UPDATE SET updated_at = excluded.updated_at, updated_by = excluded.updated_by,
+				${columns.map((col) => `${col} = excluded.${col}`).join(", ")}`,
+			)
+			.bind(
+				user.id,
+				...patch.map(([, v]) => (typeof v === "boolean" ? Number(v) : v)),
+				JSON.stringify(ids),
+			)
+			.run();
+		await audit(c, {
+			action: "schedule_rules.updated",
+			entity: "site",
+			entityId: siteId,
+			diff: { assetIds: ids, rule },
+		});
+		return c.json({ updated: ids.length });
 	})
 	/** Guarda la propuesta confirmada: un lote con todas las órdenes del mes. */
 	.post("/confirm", idempotent, async (c) => {

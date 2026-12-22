@@ -217,7 +217,7 @@ async function suggestions(db: D1Database, order: RoundOrder) {
 			.bind(order.assetId),
 		db
 			.prepare(
-				"SELECT t.standard_minutes AS minutes FROM assets a JOIN asset_types t ON t.id = a.asset_type_id WHERE a.id = ?",
+				"SELECT COALESCE(r.own_minutes, t.standard_minutes) AS minutes FROM assets a JOIN asset_types t ON t.id = a.asset_type_id LEFT JOIN schedule_rules r ON r.asset_id = a.id WHERE a.id = ?",
 			)
 			.bind(order.assetId),
 	]);

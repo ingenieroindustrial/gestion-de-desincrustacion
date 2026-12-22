@@ -6,6 +6,7 @@ import {
 	DownloadSimpleIcon,
 	MagicWandIcon,
 	PlusIcon,
+	SlidersHorizontalIcon,
 } from "@phosphor-icons/react";
 import { useMutation } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
@@ -19,6 +20,7 @@ import {
 	stepMonth,
 	workingDays,
 } from "../../../shared/scheduling/monthly.ts";
+import { groupKey } from "../../../shared/scheduling/rules.ts";
 import { todayInBogota } from "../../../shared/work-order/overdue.ts";
 import { queryClient } from "../../auth/session.ts";
 import { api, ApiProblem } from "../../lib/api.ts";
@@ -35,7 +37,7 @@ import { type MonthContext, ORDERS_KEY, useMonth } from "./api.ts";
 import { TeamTag } from "./filters.tsx";
 import { MonthCalendar } from "./MonthCalendar.tsx";
 import { MonthList } from "./MonthList.tsx";
-import { buildEntries, type Entry } from "./month-model.ts";
+import { buildEntries, type Entry, ruleSummary } from "./month-model.ts";
 import { NewOrderDialog } from "./OrderDialogs.tsx";
 
 const CLASS_NAMES = {
@@ -70,6 +72,10 @@ export function MonthPage() {
 				eyebrow="Plan mensual de desincrustación"
 				actions={
 					<>
+						<Link to="/programacion/parametros" className={buttonClasses("secondary")}>
+							<SlidersHorizontalIcon aria-hidden="true" size={18} />
+							Parámetros
+						</Link>
 						<Link to="/programacion/exportar" className={buttonClasses("quiet")}>
 							<DownloadSimpleIcon aria-hidden="true" size={18} />
 							Exportar
@@ -91,7 +97,7 @@ export function MonthPage() {
 				}
 			>
 				<span className="flex flex-wrap items-center gap-2">
-					Cada habitación y cada equipo, una vez al mes. Asignado a <TeamTag />
+					Una visita al mes, salvo lo que indiquen los parámetros. Asignado a <TeamTag />
 				</span>
 			</PageHeader>
 			<div className="flex flex-col gap-6 px-4 py-6 md:px-8">
@@ -186,6 +192,8 @@ function MonthBoard({ siteId, context }: { siteId: string; context: MonthContext
 	);
 	const entries = useMemo(() => buildEntries(context, items), [context, items]);
 	const ofClass = entries.filter((e) => e.asset.class === assetClass);
+	/** Lo que sí se visita este mes: base del avance. */
+	const expected = ofClass.filter((e) => e.state !== "skipped");
 	const names = CLASS_NAMES[assetClass];
 	const units = [...new Map(ofClass.map((e) => [e.asset.unitId, e.asset.unitName]))].sort((a, b) =>
 		a[1].localeCompare(b[1], "es"),
@@ -202,7 +210,13 @@ function MonthBoard({ siteId, context }: { siteId: string; context: MonthContext
 
 	const generate = () => {
 		const load: Record<string, number> = {};
-		for (const e of entries) if (e.date) load[e.date] = (load[e.date] ?? 0) + e.asset.minutes;
+		const groupDays: Record<string, string> = {};
+		for (const e of entries) {
+			if (!e.date) continue;
+			load[e.date] = (load[e.date] ?? 0) + e.asset.minutes;
+			const group = groupKey(e.asset.groupName);
+			if (group && e.state !== "done") groupDays[group] ??= e.date;
+		}
 		setConfirmed(null);
 		setItems([
 			...(items ?? []),
@@ -214,9 +228,13 @@ function MonthBoard({ siteId, context }: { siteId: string; context: MonthContext
 					minutes: asset.minutes,
 					lastVisit: asset.lastVisit,
 					overdue: asset.overdueSince !== null,
+					preferredWeek: asset.preferredWeek,
+					preferredWeekday: asset.preferredWeekday,
+					groupName: asset.groupName,
 				})),
 				days,
 				load,
+				groupDays,
 			}),
 		]);
 		setSubmitKey(uuidv7());
@@ -281,13 +299,13 @@ function MonthBoard({ siteId, context }: { siteId: string; context: MonthContext
 				className="surface flex flex-wrap items-center gap-x-10 gap-y-5 p-5"
 			>
 				<ProgressRing
-					value={ofClass.length ? done / ofClass.length : 0}
+					value={expected.length ? done / expected.length : 0}
 					size={104}
-					label={`${done} de ${ofClass.length} ${names.many} realizadas este mes`}
+					label={`${done} de ${expected.length} ${names.many} realizadas este mes`}
 				>
 					<span className="flex flex-col">
 						<CountUp value={done} className="font-mono text-xl font-semibold" />
-						<span className="text-2xs text-graphite">de {ofClass.length}</span>
+						<span className="text-2xs text-graphite">de {expected.length}</span>
 					</span>
 				</ProgressRing>
 				<dl className="flex flex-wrap gap-x-10 gap-y-4">
@@ -296,8 +314,11 @@ function MonthBoard({ siteId, context }: { siteId: string; context: MonthContext
 						["Realizadas", done],
 						[
 							items ? "En la propuesta" : "Sin programar",
-							items ? proposed : ofClass.length - scheduled,
+							items ? proposed : expected.length - scheduled,
 						],
+						...(ofClass.length > expected.length
+							? [["No entran este mes", ofClass.length - expected.length]]
+							: []),
 					].map(([label, value]) => (
 						<div key={label} className="flex flex-col-reverse">
 							<dt className="text-xs text-graphite">{label}</dt>
@@ -398,7 +419,7 @@ function MonthBoard({ siteId, context }: { siteId: string; context: MonthContext
 					{layout === "calendar" && (
 						<div className="max-md:hidden">
 							<MonthCalendar
-								entries={shown}
+								entries={shown.filter((e) => e.state !== "skipped")}
 								month={month}
 								today={today}
 								holidays={holidays}
@@ -412,7 +433,7 @@ function MonthBoard({ siteId, context }: { siteId: string; context: MonthContext
 			)}
 
 			{items && (
-				<div className="rise surface sticky bottom-20 z-10 flex flex-wrap items-center justify-between gap-3 border-brand/40 p-4 shadow-(--shadow-float) md:bottom-4">
+				<div className="rise glass sticky bottom-24 z-10 flex flex-wrap items-center justify-between gap-3 border-brand/40 p-4 md:bottom-4">
 					<div className="flex min-w-0 flex-col gap-0.5">
 						<p className="font-semibold">
 							Propuesta de {formatInteger(items.length)} órdenes, aún sin guardar
@@ -528,6 +549,12 @@ function EntryDialog({
 						</div>
 					)}
 				</dl>
+				<p className="text-sm">
+					<span className="font-semibold">Programación automática:</span> {ruleSummary(asset)}.{" "}
+					<Link to="/programacion/parametros" search={{ buscar: asset.code }}>
+						Cambiar parámetros
+					</Link>
+				</p>
 				{editable ? (
 					<form
 						className="flex flex-col gap-4"
@@ -565,7 +592,7 @@ function EntryDialog({
 								</Button>
 							)}
 						</div>
-						{entry.state === "none" && !onRemove && (
+						{(entry.state === "none" || entry.state === "skipped") && !onRemove && (
 							<p className="text-sm text-graphite">
 								Se agrega a una propuesta; confírmela para guardarla.
 							</p>
