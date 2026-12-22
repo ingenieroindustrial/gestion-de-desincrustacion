@@ -1,12 +1,13 @@
 import {
 	ArrowCounterClockwiseIcon,
+	BedIcon,
 	CaretLeftIcon,
 	CaretRightIcon,
 	CheckIcon,
 	DownloadSimpleIcon,
+	HeartbeatIcon,
 	MagicWandIcon,
 	PlusIcon,
-	SlidersHorizontalIcon,
 } from "@phosphor-icons/react";
 import { useMutation } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
@@ -73,9 +74,21 @@ export function MonthPage() {
 				eyebrow="Plan mensual de desincrustación"
 				actions={
 					<>
-						<Link to="/programacion/parametros" className={buttonClasses("secondary")}>
-							<SlidersHorizontalIcon aria-hidden="true" size={18} />
-							Parámetros
+						<Link
+							to="/programacion/inventario"
+							search={{ ver: "habitaciones" }}
+							className={buttonClasses("secondary")}
+						>
+							<BedIcon aria-hidden="true" size={18} />
+							Inventario de habitaciones
+						</Link>
+						<Link
+							to="/programacion/inventario"
+							search={{ ver: "equipos" }}
+							className={buttonClasses("secondary")}
+						>
+							<HeartbeatIcon aria-hidden="true" size={18} />
+							Inventario de equipos
 						</Link>
 						<Link to="/programacion/exportar" className={buttonClasses("quiet")}>
 							<DownloadSimpleIcon aria-hidden="true" size={18} />
@@ -98,7 +111,7 @@ export function MonthPage() {
 				}
 			>
 				<span className="flex flex-wrap items-center gap-2">
-					Una visita al mes, salvo lo que indiquen los parámetros. Asignado a <TeamTag />
+					Sale del inventario de habitaciones y del de equipos. Asignado a <TeamTag />
 				</span>
 			</PageHeader>
 			<div className="flex flex-col gap-6 px-4 py-6 md:px-8">
@@ -581,7 +594,13 @@ function EntryDialog({
 				</dl>
 				<p className="text-sm">
 					<span className="font-semibold">Programación automática:</span> {ruleSummary(asset)}.{" "}
-					<Link to="/programacion/parametros" search={{ buscar: asset.code }}>
+					<Link
+						to="/programacion/inventario"
+						search={{
+							ver: asset.class === "room" ? "habitaciones" : "equipos",
+							buscar: asset.code,
+						}}
+					>
 						Cambiar parámetros
 					</Link>
 				</p>

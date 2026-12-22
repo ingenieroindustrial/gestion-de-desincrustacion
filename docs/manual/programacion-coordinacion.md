@@ -11,14 +11,16 @@
 
 Lo que quedó vencido del mes anterior pasa al mes nuevo con prioridad (ADR 0027).
 
-**Quitar** también sirve después de confirmar: pide el motivo, cancela la orden y lo deja en la bitácora. Para que algo no entre nunca solo, cámbielo en **Parámetros**. Las habitaciones y los equipos nuevos se crean en **Catálogo**.
+**Quitar** también sirve después de confirmar: pide el motivo, cancela la orden y lo deja en la bitácora. Para que algo no entre nunca solo, cámbielo en su inventario.
 
 Para cambiar una fecha ya confirmada, toque la fila o arrastre la visita en el calendario.
 
-## Parámetros de cada habitación y equipo
-![Parámetros](img/parametros-1440.webp)
+## Inventario de habitaciones e inventario de equipos
+![Inventario](img/inventario-1440.webp)
 
-En **Programación › Parámetros** usted define cómo entra cada habitación y equipo al generar el mes (ADR 0033):
+La programación sale de estos dos inventarios, que se abren desde **Programación** (ADR 0036). Allí puede **agregar**, **editar** o **quitar** una habitación o un equipo. Quitar no borra: conserva la historia, y el Administrador lo puede restaurar en Catálogo. Las órdenes pendientes siguen vigentes.
+
+En **Parámetros** de cada uno usted define cómo entra al generar el mes:
 - **Incluir** o **Solo a mano**.
 - **Frecuencia:** cada mes o cada 2, 3, 4, 6 o 12 meses desde la última visita.
 - **Semana y día preferidos.**

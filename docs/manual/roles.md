@@ -5,8 +5,8 @@ Cada persona entra con su **usuario y contraseña**, que le crea el Administrado
 | Rol | Pantallas | Qué puede hacer |
 |---|---|---|
 | **Administrador** | Todas | Todo lo de los demás roles (ADR 0026). Además, usuarios, configuración y política de firma. |
-| **Coordinación de desincrustación** | Tablero, Programación, Órdenes, Seguimiento, Ronda, Informes, Catálogo | Genera y confirma la programación del mes, crea, reprograma y cancela órdenes, marca visitas, llena y firma rondas. |
-| **Biomédico** | Tablero, Programación, Órdenes, Seguimiento, Ronda, Informes | Marca visitas realizadas o pendientes, llena la ronda con la luminometría y recoge las firmas. Trabaja sin conexión. |
+| **Coordinación de desincrustación** | Tablero, Programación, Órdenes, Seguimiento, Ronda, Informes, Catálogo | Mantiene los inventarios de habitaciones y equipos, genera y confirma la programación del mes, crea, reprograma y cancela órdenes, marca visitas, llena y firma rondas. |
+| **Biomédico** | Tablero, Programación, Órdenes, Seguimiento, Ronda, Informes | Mantiene los inventarios, marca visitas realizadas o pendientes, llena la ronda con la luminometría y recoge las firmas. Trabaja sin conexión. |
 | **Calidad y Epidemiología** | Tablero, Órdenes, Ronda, Informes, Catálogo, Configuración | Consulta, y ajusta parámetros y metas. |
 | **Gerencia** | Tablero, Informes | Consulta indicadores e informes. |
 

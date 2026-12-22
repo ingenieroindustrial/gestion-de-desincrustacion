@@ -130,6 +130,22 @@ describe("estructura y activos", () => {
 		);
 		expect(byQr.map((a) => a.code)).toEqual(["HAB-301"]);
 
+		// Quien programa mantiene el inventario de su sede (ADR 0036); los demás roles no.
+		const byCoordinator = await coordinatorKennedy.request(
+			"PATCH",
+			`/api/v1/catalog/assets/${roomId}`,
+			{ bedCount: 2 },
+		);
+		expect(await json(byCoordinator)).toMatchObject({ bedCount: 2 });
+		for (const client of [quality, operator])
+			expect(
+				(await client.request("PATCH", `/api/v1/catalog/assets/${roomId}`, { bedCount: 3 })).status,
+			).toBe(403);
+		expect(
+			(await coordinatorKennedy.request("PATCH", `/api/v1/catalog/units/${unitId}`, { name: "X" }))
+				.status,
+		).toBe(403);
+
 		const pump = await json(
 			await admin.request("POST", "/api/v1/catalog/assets", {
 				class: "equipment",
@@ -195,6 +211,7 @@ describe("estructura y activos", () => {
 		await admin.request("POST", `/api/v1/catalog/assets/${roomId}/restore`);
 		expect(await auditActions(roomId)).toEqual([
 			"asset.created",
+			"asset.updated",
 			"asset.archived",
 			"asset.restored",
 		]);

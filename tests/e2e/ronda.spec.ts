@@ -145,7 +145,26 @@ test("ronda: se llena con luminometría, la firman los tres y sale el informe", 
 	test.setTimeout(120_000);
 	await login(page, USERS.biomedical);
 	const room = await pickPending(page, "room");
+	// Solo se puede agregar un equipo realizado el mismo día (ADR 0035).
+	const [equipment] = await orders(
+		page,
+		`statuses=scheduled&round=none&assetClass=equipment&siteId=${room.siteId}`,
+	);
+	if (!equipment) throw new Error("No hay equipos pendientes en la sede.");
 	await page.goto(`/ronda/${room.id}`);
+	const picker = page.getByLabel("Equipo realizado el mismo día");
+	const option = picker.getByRole("option", { name: new RegExp(`^${equipment.assetCode} `) });
+	await expect(page.getByRole("region", { name: "Equipos revisados" })).toBeVisible();
+	await expect(option).toHaveCount(0);
+	await page.request.post(`/api/v1/work-orders/${equipment.id}/done`, { data: {} });
+	await page.reload();
+	await expect(option).toBeAttached();
+	await picker.selectOption((await option.getAttribute("value")) ?? "");
+	await page.getByRole("button", { name: "Agregar equipo" }).click();
+	const added = page.getByLabel("Nombre del equipo").last();
+	await expect(added).toHaveValue(equipment.assetName);
+	await expect(added).not.toBeEditable();
+	await expect(option).toHaveCount(0);
 	await page.getByLabel("Hora de inicio").fill("00:01");
 	for (const group of await page.getByRole("group", { name: /Estado (físico|funcional)/ }).all())
 		await group.getByText("OK", { exact: true }).click();
@@ -257,7 +276,7 @@ test("filtro de sede: está en todas las pestañas y separa las visitas", async 
 	for (const path of [
 		"/tablero",
 		"/programacion",
-		"/programacion/parametros",
+		"/programacion/inventario",
 		"/programacion/lotes",
 		"/programacion/exportar",
 		"/seguimiento",
