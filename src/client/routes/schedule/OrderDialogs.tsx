@@ -8,16 +8,18 @@ import {
 	type WorkOrderKind,
 } from "../../../shared/schemas/scheduling.ts";
 import { bogotaHhmm, PRIORITIES, PRIORITY_LABELS } from "../../../shared/schemas/work-orders.ts";
+import { cancelReasonLabel, isPending } from "../../../shared/work-order/states.ts";
 import { queryClient } from "../../auth/session.ts";
 import { api, ApiProblem } from "../../lib/api.ts";
-import { Button } from "../../ui/Button.tsx";
+import { Button, buttonClasses } from "../../ui/Button.tsx";
 import { Dialog } from "../../ui/Dialog.tsx";
 import { Field } from "../../ui/Field.tsx";
 import { Message } from "../../ui/Message.tsx";
 import { OrderStateBadge } from "../../ui/OrderStateBadge.tsx";
 import { Select } from "../../ui/Select.tsx";
 import { type Asset, type Site, type Unit, useCatalogList } from "../catalog/api.ts";
-import { type OrderItem, ORDERS_KEY, useAssignees } from "./api.ts";
+import { type OrderItem, ORDERS_KEY } from "./api.ts";
+import { TeamTag } from "./filters.tsx";
 
 const refresh = () => queryClient.invalidateQueries({ queryKey: ORDERS_KEY });
 const problem = (e: unknown) => (e instanceof ApiProblem ? e : null);
@@ -29,51 +31,6 @@ function GeneralError({ error }: { error: unknown }) {
 		<Message tone="fail" title={p.problem.title}>
 			{p.problem.detail}
 		</Message>
-	);
-}
-
-/** Cuadrilla y operario, con los operarios de la cuadrilla elegida primero. */
-export function AssignFields({
-	siteId,
-	crewId,
-	assigneeId,
-	setCrewId,
-	setAssigneeId,
-	error,
-}: {
-	siteId: string | null;
-	crewId: string;
-	assigneeId: string;
-	setCrewId: (v: string) => void;
-	setAssigneeId: (v: string) => void;
-	error: ApiProblem | null;
-}) {
-	const assignees = useAssignees();
-	const crews = (assignees.data?.crews ?? []).filter((c) => !siteId || c.siteId === siteId);
-	const operators = [...(assignees.data?.operators ?? [])].sort(
-		(a, b) =>
-			Number(b.crewIds.includes(crewId)) - Number(a.crewIds.includes(crewId)) ||
-			a.fullName.localeCompare(b.fullName, "es"),
-	);
-	return (
-		<div className="grid gap-4 sm:grid-cols-2">
-			<Select
-				label="Cuadrilla"
-				placeholder="Sin cuadrilla"
-				options={crews.map((c) => ({ value: c.id, label: c.name }))}
-				value={crewId}
-				onChange={(e) => setCrewId(e.target.value)}
-				error={error?.fieldError("crewId")}
-			/>
-			<Select
-				label="Operario"
-				placeholder="Sin operario"
-				options={operators.map((o) => ({ value: o.id, label: o.fullName }))}
-				value={assigneeId}
-				onChange={(e) => setAssigneeId(e.target.value)}
-				error={error?.fieldError("assigneeId")}
-			/>
-		</div>
 	);
 }
 
@@ -111,14 +68,12 @@ function OrderDetail({
 	canWrite: boolean;
 	onClose: () => void;
 }) {
-	const editable = canWrite && (order.status === "scheduled" || order.status === "assigned");
+	const editable = canWrite && isPending(order.status);
 	const [date, setDate] = useState(order.scheduledDate);
 	const [start, setStart] = useState(bogotaHhmm(order.windowStart));
 	const [end, setEnd] = useState(bogotaHhmm(order.windowEnd));
 	const [priority, setPriority] = useState(String(order.priority));
 	const [notes, setNotes] = useState(order.notes ?? "");
-	const [crewId, setCrewId] = useState(order.crewId ?? "");
-	const [assigneeId, setAssigneeId] = useState(order.assigneeId ?? "");
 	const [reason, setReason] = useState("");
 	const [notice, setNotice] = useState<string | null>(null);
 
@@ -136,17 +91,6 @@ function OrderDetail({
 			}),
 		onSuccess: async (r) => {
 			setNotice(r.changed ? "Se guardaron los cambios." : "No había cambios.");
-			await refresh();
-		},
-	});
-	const assign = useMutation({
-		mutationFn: () =>
-			api(`/work-orders/${order.id}/assign`, {
-				method: "POST",
-				body: { crewId: crewId || null, assigneeId: assigneeId || null },
-			}),
-		onSuccess: async () => {
-			setNotice("Se guardó la asignación.");
 			await refresh();
 		},
 	});
@@ -169,7 +113,7 @@ function OrderDetail({
 				<div className="col-span-2 flex items-center gap-2">
 					<dt className="sr-only">Estado</dt>
 					<dd>
-						<OrderStateBadge status={order.status} />
+						<OrderStateBadge status={order.status} scheduledDate={order.scheduledDate} />
 					</dd>
 				</div>
 				<div>
@@ -185,20 +129,31 @@ function OrderDetail({
 				</div>
 				<div>
 					<dt className="text-graphite">Asignada a</dt>
-					<dd>
-						{[order.crewName, order.assigneeName].filter(Boolean).join(" · ") || "Sin asignar"}
+					<dd className="pt-1">
+						<TeamTag />
 					</dd>
 				</div>
-				{(order.status === "pending_handover" || order.status === "closed") && (
-					<div className="col-span-2">
-						<dt className="sr-only">Entrega</dt>
-						<dd>
+				<div>
+					<dt className="text-graphite">Realizada</dt>
+					<dd>
+						{order.doneAt
+							? `${formatDate(order.doneAt)}${order.doneByName ? `, marcada por ${order.doneByName}` : ""}`
+							: "Todavía no"}
+					</dd>
+				</div>
+				{order.status !== "cancelled" && (
+					<div className="col-span-2 flex flex-wrap gap-2">
+						<dt className="sr-only">Ronda</dt>
+						<dd className="contents">
 							<Link
-								to="/entrega/$id"
+								to="/ronda/$id"
 								params={{ id: order.id }}
-								className="font-semibold text-brand underline underline-offset-4"
+								className={buttonClasses("secondary")}
 							>
-								{order.status === "closed" ? "Ver entrega, acta y adendas" : "Abrir la entrega"}
+								{order.round === "none" ? "Llenar la ronda" : "Abrir la ronda"}
+							</Link>
+							<Link to="/ordenes/$id" params={{ id: order.id }} className={buttonClasses("quiet")}>
+								Ver historial
 							</Link>
 						</dd>
 					</div>
@@ -206,11 +161,7 @@ function OrderDetail({
 				{order.cancelReason && (
 					<div className="col-span-2">
 						<dt className="text-graphite">Motivo de cancelación</dt>
-						<dd>
-							{order.cancelReason === "batch_undone"
-								? "Se deshizo el lote que la creó."
-								: order.cancelReason}
-						</dd>
+						<dd>{cancelReasonLabel(order.cancelReason)}</dd>
 					</div>
 				)}
 			</dl>
@@ -220,7 +171,7 @@ function OrderDetail({
 			{!editable ? (
 				<p className="text-sm text-graphite">
 					{canWrite
-						? "La orden ya empezó o terminó: no se puede mover ni reasignar."
+						? "La orden ya se realizó o se canceló: no se puede mover."
 						: "Su rol solo permite consultar."}
 				</p>
 			) : (
@@ -278,30 +229,6 @@ function OrderDetail({
 
 					<form
 						className="flex flex-col gap-4 border-t border-rule pt-5"
-						onSubmit={submit(() => assign.mutate())}
-						aria-labelledby="od-asignar"
-					>
-						<h3 id="od-asignar" className="font-semibold">
-							Asignación
-						</h3>
-						<AssignFields
-							siteId={order.siteId}
-							crewId={crewId}
-							assigneeId={assigneeId}
-							setCrewId={setCrewId}
-							setAssigneeId={setAssigneeId}
-							error={problem(assign.error)}
-						/>
-						<GeneralError error={assign.error} />
-						<div>
-							<Button type="submit" variant="secondary" disabled={assign.isPending}>
-								{order.status === "scheduled" ? "Asignar" : "Reasignar"}
-							</Button>
-						</div>
-					</form>
-
-					<form
-						className="flex flex-col gap-4 border-t border-rule pt-5"
 						onSubmit={submit(() => cancel.mutate())}
 						aria-labelledby="od-cancelar"
 					>
@@ -336,7 +263,7 @@ export function NewOrderDialog({ open, onClose }: { open: boolean; onClose: () =
 			open={open}
 			onClose={onClose}
 			title="Nueva orden"
-			description="Programación manual de un activo."
+			description="Para una visita puntual, fuera del plan del mes."
 		>
 			{open && <NewOrderForm onClose={onClose} />}
 		</Dialog>
@@ -354,8 +281,6 @@ function NewOrderForm({ onClose }: { onClose: () => void }) {
 	const [priority, setPriority] = useState("3");
 	const [start, setStart] = useState("");
 	const [end, setEnd] = useState("");
-	const [crewId, setCrewId] = useState("");
-	const [assigneeId, setAssigneeId] = useState("");
 	const [notes, setNotes] = useState("");
 	const assets = useCatalogList<Asset>(`assets:${unitId}`, `/catalog/assets?unitId=${unitId}`);
 	const unit = units.data?.find((u) => u.id === unitId);
@@ -377,8 +302,6 @@ function NewOrderForm({ onClose }: { onClose: () => void }) {
 					priority: Number(priority),
 					...(start ? { windowStart: start } : {}),
 					...(end ? { windowEnd: end } : {}),
-					crewId: crewId || null,
-					assigneeId: assigneeId || null,
 					notes: notes.trim() || null,
 				},
 			}),
@@ -407,7 +330,6 @@ function NewOrderForm({ onClose }: { onClose: () => void }) {
 						setSiteId(e.target.value);
 						setUnitId("");
 						setAssetId("");
-						setCrewId("");
 					}}
 				/>
 				<Select
@@ -425,8 +347,8 @@ function NewOrderForm({ onClose }: { onClose: () => void }) {
 				/>
 			</div>
 			<Select
-				label="Activo"
-				placeholder={unitId ? "Elija el activo" : "Primero elija el servicio"}
+				label="Habitación o equipo"
+				placeholder={unitId ? "Elija la habitación o el equipo" : "Primero elija el servicio"}
 				options={options}
 				value={assetId}
 				onChange={(e) => setAssetId(e.target.value)}
@@ -472,14 +394,6 @@ function NewOrderForm({ onClose }: { onClose: () => void }) {
 				/>
 			</div>
 			<p className="-mt-2 text-sm text-graphite">Sin horas, se usa la ventana del servicio.</p>
-			<AssignFields
-				siteId={siteId || null}
-				crewId={crewId}
-				assigneeId={assigneeId}
-				setCrewId={setCrewId}
-				setAssigneeId={setAssigneeId}
-				error={err}
-			/>
 			<Field
 				label="Notas"
 				value={notes}

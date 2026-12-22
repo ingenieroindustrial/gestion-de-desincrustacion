@@ -1,0 +1,337 @@
+import { PenNibIcon, SignatureIcon } from "@phosphor-icons/react";
+import { useQueryClient } from "@tanstack/react-query";
+import { useRef, useState } from "react";
+import { formatDateTime } from "../../../shared/format.ts";
+import {
+	type RoundContent,
+	roundGaps,
+	roundHashInput,
+	roundSignSchema,
+	SIGNATURE_ROLE_LABELS,
+	SIGNATURE_ROLES,
+	type SignatureRole,
+} from "../../../shared/round/schemas.ts";
+import { canonicalJson, sha256Hex } from "../../../shared/signature/canonical.ts";
+import { DEFAULT_ACCEPTANCE_TEXT } from "../../../shared/signature/schemas.ts";
+import { useSession } from "../../auth/session.ts";
+import { api, ApiProblem } from "../../lib/api.ts";
+import { submit } from "../../offline/outbox.ts";
+import { Button } from "../../ui/Button.tsx";
+import { cx } from "../../ui/cx.ts";
+import { Dialog } from "../../ui/Dialog.tsx";
+import { Field, TextArea } from "../../ui/Field.tsx";
+import { Message } from "../../ui/Message.tsx";
+import { DrawnCheck } from "../../ui/motion.tsx";
+import { Checkbox } from "../../ui/Select.tsx";
+import { ORDERS_KEY } from "../schedule/api.ts";
+import { type RoundOrder, type RoundSignature, ROUNDS_KEY, signatureSrc } from "./api.ts";
+import { RoundSummary } from "./RoundSummary.tsx";
+import { SignaturePad, type SignaturePadHandle } from "./SignaturePad.tsx";
+
+export type ShownSignature = Pick<
+	RoundSignature,
+	"role" | "fullName" | "jobTitle" | "signatureSvg" | "signedAt"
+> & { queued?: boolean };
+
+const ROLE_HINTS: Record<SignatureRole, string> = {
+	delivered: "Quien entrega la habitación o el equipo.",
+	received: "Quien recibe en el servicio.",
+	reviewed: "Quien revisa la ronda. Puede firmar después.",
+};
+
+/** Las tres firmas del formato, cada una sobre el contenido exacto que la persona vio. */
+export function Signatures({
+	order,
+	content,
+	signatures,
+	acceptanceText,
+	canSign,
+	blockedBy,
+}: {
+	order: RoundOrder;
+	/** Lo guardado; `null` si la ronda todavía no se guarda. */
+	content: RoundContent | null;
+	signatures: readonly ShownSignature[];
+	acceptanceText: string | null;
+	canSign: boolean;
+	/** Motivo por el que aún no se puede firmar, además de lo que falte por llenar. */
+	blockedBy: string | null;
+}) {
+	const [role, setRole] = useState<SignatureRole | null>(null);
+	const gaps = content ? roundGaps(content) : [];
+	const reason =
+		blockedBy ??
+		(content === null
+			? "Guarde la ronda para poder firmar."
+			: gaps.length > 0
+				? `Para firmar falta ${gaps.join(", ")}.`
+				: null);
+	return (
+		<section aria-labelledby="firmas" className="flex flex-col gap-3">
+			<div>
+				<h2 id="firmas" className="text-lg font-semibold">
+					Firmas
+				</h2>
+				{canSign && reason && signatures.length < 3 && (
+					<p className="text-sm text-graphite">{reason}</p>
+				)}
+			</div>
+			<ul className="grid gap-3 md:grid-cols-3">
+				{SIGNATURE_ROLES.map((r) => {
+					const s = signatures.find((x) => x.role === r);
+					return (
+						<li
+							key={r}
+							className={cx(
+								"surface flex min-h-44 flex-col gap-2 p-4",
+								s && "border-ok/40",
+								!s && "border-dashed! border-control! shadow-none!",
+							)}
+						>
+							<h3 className="flex items-center justify-between gap-2 font-semibold">
+								{SIGNATURE_ROLE_LABELS[r]}
+								{s && (
+									<span className="text-ok">
+										<DrawnCheck size={22} />
+									</span>
+								)}
+							</h3>
+							{s ? (
+								<>
+									<img
+										src={signatureSrc(s.signatureSvg)}
+										alt={`Firma de ${s.fullName}`}
+										className="rise h-20 w-full border-b border-dashed border-rule bg-white object-contain"
+									/>
+									<p className="text-sm">
+										<span className="font-semibold">{s.fullName}</span>
+										{s.jobTitle && ` · ${s.jobTitle}`}
+										<span className="tabular block text-xs text-graphite">
+											{s.queued ? "Por enviar" : formatDateTime(s.signedAt)}
+										</span>
+									</p>
+								</>
+							) : (
+								<>
+									<p className="flex-1 text-sm text-graphite">{ROLE_HINTS[r]}</p>
+									{canSign && (
+										<Button
+											size="field"
+											block
+											variant={r === "reviewed" ? "secondary" : "primary"}
+											icon={<PenNibIcon size={20} />}
+											disabled={reason !== null}
+											aria-label={`Firmar: ${SIGNATURE_ROLE_LABELS[r].toLowerCase()}`}
+											onClick={() => setRole(r)}
+										>
+											Firmar
+										</Button>
+									)}
+								</>
+							)}
+						</li>
+					);
+				})}
+			</ul>
+			{content && (
+				<Dialog
+					open={role !== null}
+					onClose={() => setRole(null)}
+					title={role ? `Firma: ${SIGNATURE_ROLE_LABELS[role].toLowerCase()}` : ""}
+					description={`${order.assetCode} · ${order.unitName}`}
+				>
+					{role && (
+						<SignForm
+							key={role}
+							role={role}
+							order={order}
+							content={content}
+							acceptanceText={acceptanceText ?? DEFAULT_ACCEPTANCE_TEXT}
+							onDone={() => setRole(null)}
+						/>
+					)}
+				</Dialog>
+			)}
+		</section>
+	);
+}
+
+function SignForm({
+	role,
+	order,
+	content,
+	acceptanceText,
+	onDone,
+}: {
+	role: SignatureRole;
+	order: RoundOrder;
+	content: RoundContent;
+	acceptanceText: string;
+	onDone: () => void;
+}) {
+	const client = useQueryClient();
+	const session = useSession();
+	const pad = useRef<SignaturePadHandle>(null);
+	const [fullName, setFullName] = useState(role === "delivered" ? session.fullName : "");
+	const [jobTitle, setJobTitle] = useState("");
+	const [accepted, setAccepted] = useState(false);
+	const [hasInk, setHasInk] = useState(false);
+	const [errors, setErrors] = useState<Record<string, string>>({});
+	const [problem, setProblem] = useState<{ title: string; detail?: string | undefined } | null>(
+		null,
+	);
+	const [busy, setBusy] = useState(false);
+
+	const sign = async () => {
+		setProblem(null);
+		const parsed = roundSignSchema.safeParse({
+			role,
+			fullName,
+			jobTitle,
+			signatureSvg: pad.current?.export()?.svg ?? "",
+			contentSha256: await sha256Hex(canonicalJson(roundHashInput(order.code, content))),
+			accepted,
+			signedAt: new Date().toISOString(),
+		});
+		const next: Record<string, string> = {};
+		if (!parsed.success)
+			for (const issue of parsed.error.issues) next[String(issue.path[0])] ??= issue.message;
+		if (!hasInk) next.signatureSvg = "Firme en el recuadro.";
+		setErrors(next);
+		if (!parsed.success || Object.keys(next).length > 0) return;
+		setBusy(true);
+		try {
+			await submit({
+				orderId: order.id,
+				assetCode: order.assetCode,
+				action: "signature",
+				label: `Firma de ${SIGNATURE_ROLE_LABELS[role].toLowerCase()}`,
+				path: `/rounds/${order.id}/signatures`,
+				body: parsed.data,
+			});
+			await Promise.all([
+				client.invalidateQueries({ queryKey: ROUNDS_KEY }),
+				client.invalidateQueries({ queryKey: ORDERS_KEY }),
+			]);
+			onDone();
+		} catch (e) {
+			setProblem(
+				e instanceof ApiProblem
+					? { title: e.problem.title, detail: e.problem.detail }
+					: { title: "No se pudo guardar la firma", detail: "Intente de nuevo." },
+			);
+		} finally {
+			setBusy(false);
+		}
+	};
+
+	return (
+		<form
+			className="flex flex-col gap-5"
+			onSubmit={(e) => {
+				e.preventDefault();
+				void sign();
+			}}
+		>
+			<details className="surface group p-4" open={role !== "delivered"}>
+				<summary className="min-h-8 cursor-pointer font-semibold">Lo que va a firmar</summary>
+				<div className="pt-3">
+					<RoundSummary order={order} round={content} />
+				</div>
+			</details>
+			<Field
+				label="Nombre completo"
+				size="field"
+				autoComplete="off"
+				value={fullName}
+				onChange={(e) => setFullName(e.target.value)}
+				error={errors.fullName}
+			/>
+			<Field
+				label="Cargo (opcional)"
+				size="field"
+				autoComplete="off"
+				value={jobTitle}
+				onChange={(e) => setJobTitle(e.target.value)}
+				error={errors.jobTitle}
+			/>
+			<div className="flex flex-col gap-1.5">
+				<p className="font-semibold">Firma</p>
+				<SignaturePad
+					ref={pad}
+					label={`Firma de ${SIGNATURE_ROLE_LABELS[role].toLowerCase()}`}
+					onInkChange={setHasInk}
+				/>
+				{errors.signatureSvg && (
+					<p role="alert" className="text-xs font-semibold text-fail">
+						{errors.signatureSvg}
+					</p>
+				)}
+			</div>
+			<div>
+				<Checkbox label={acceptanceText} checked={accepted} onChange={setAccepted} />
+				{errors.accepted && (
+					<p role="alert" className="text-xs font-semibold text-fail">
+						{errors.accepted}
+					</p>
+				)}
+			</div>
+			{problem && (
+				<Message tone="fail" title={problem.title}>
+					{problem.detail}
+				</Message>
+			)}
+			<Button type="submit" size="field" block icon={<SignatureIcon size={22} />} disabled={busy}>
+				{busy ? "Guardando…" : "Firmar"}
+			</Button>
+		</form>
+	);
+}
+
+/** Quitar firmas para corregir: queda en la bitácora quién y por qué. */
+export function ClearSignatures({ order, onClose }: { order: RoundOrder; onClose: () => void }) {
+	const client = useQueryClient();
+	const [reason, setReason] = useState("");
+	const [error, setError] = useState<ApiProblem | null>(null);
+	const [busy, setBusy] = useState(false);
+	return (
+		<form
+			className="flex flex-col gap-4"
+			onSubmit={async (e) => {
+				e.preventDefault();
+				setBusy(true);
+				setError(null);
+				try {
+					await api(`/rounds/${order.id}/signatures/clear`, { method: "POST", body: { reason } });
+					await client.invalidateQueries({ queryKey: ROUNDS_KEY });
+					void client.invalidateQueries({ queryKey: ORDERS_KEY });
+					onClose();
+				} catch (x) {
+					if (x instanceof ApiProblem) setError(x);
+				} finally {
+					setBusy(false);
+				}
+			}}
+		>
+			<p className="text-sm">
+				La ronda vuelve a quedar editable y hay que firmarla de nuevo. Las firmas anteriores se
+				conservan anuladas en la bitácora.
+			</p>
+			<TextArea
+				label="Motivo"
+				size="field"
+				value={reason}
+				onChange={(e) => setReason(e.target.value)}
+				error={error?.fieldError("reason")}
+			/>
+			{error && !error.problem.errors && (
+				<Message tone="fail" title={error.problem.title}>
+					{error.problem.detail}
+				</Message>
+			)}
+			<Button type="submit" size="field" variant="danger" disabled={busy}>
+				Quitar firmas
+			</Button>
+		</form>
+	);
+}

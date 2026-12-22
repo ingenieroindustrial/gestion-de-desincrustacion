@@ -8,16 +8,13 @@ import {
 } from "@tanstack/react-router";
 import { z } from "zod";
 import { isoDateSchema } from "../../shared/schemas/common.ts";
-import { DESK_NAV, FIELD_NAV, homePathFor } from "../../shared/auth/roles.ts";
+import { homePathFor } from "../../shared/auth/roles.ts";
 import { ChangePasswordPage } from "../auth/ChangePasswordPage.tsx";
 import { LoginPage } from "../auth/LoginPage.tsx";
 import { queryClient, rolesOf, sessionQuery } from "../auth/session.ts";
 import { CatalogPage, useCatalogRoles } from "../routes/catalog/CatalogPage.tsx";
 import { AssetQrPage } from "../routes/catalog/labels/AssetQrPage.tsx";
-import { PhasePending } from "../routes/common/PhasePending.tsx";
 import { ProfilePage } from "../routes/common/ProfilePage.tsx";
-import { OrderPage } from "../routes/field/OrderPage.tsx";
-import { ShiftPage } from "../routes/field/ShiftPage.tsx";
 import { Shell } from "../shell/Shell.tsx";
 import { lazyNamed } from "./lazy.tsx";
 import { dashboardSearchSchema, drillSearchSchema } from "../routes/dashboard/api.ts";
@@ -29,18 +26,9 @@ const AdminUsersPage = lazyNamed(
 	() => import("../routes/admin/AdminUsersPage.tsx"),
 	"AdminUsersPage",
 );
-const RequestsPage = lazyNamed(() => import("../routes/requests/RequestsPage.tsx"), "RequestsPage");
 const ScheduleImportPage = lazyNamed(
 	() => import("../routes/schedule/import/ScheduleImportPage.tsx"),
 	"ScheduleImportPage",
-);
-const CalendarPage = lazyNamed(
-	() => import("../routes/schedule/calendar/CalendarPage.tsx"),
-	"CalendarPage",
-);
-const CrewTimelinePage = lazyNamed(
-	() => import("../routes/schedule/calendar/CrewTimelinePage.tsx"),
-	"CrewTimelinePage",
 );
 const BatchesPage = lazyNamed(
 	() => import("../routes/schedule/plans/BatchesPage.tsx"),
@@ -50,11 +38,14 @@ const HolidaysPage = lazyNamed(
 	() => import("../routes/schedule/plans/HolidaysPage.tsx"),
 	"HolidaysPage",
 );
-const PlanWizardPage = lazyNamed(
-	() => import("../routes/schedule/plans/PlanWizardPage.tsx"),
-	"PlanWizardPage",
+const MonthPage = lazyNamed(() => import("../routes/schedule/MonthPage.tsx"), "MonthPage");
+const OrdersPage = lazyNamed(() => import("../routes/schedule/OrdersPage.tsx"), "OrdersPage");
+const RoundsPage = lazyNamed(() => import("../routes/round/RoundsPage.tsx"), "RoundsPage");
+const RoundPage = lazyNamed(() => import("../routes/round/RoundPage.tsx"), "RoundPage");
+const RoundReportPage = lazyNamed(
+	() => import("../routes/round/RoundReportPage.tsx"),
+	"RoundReportPage",
 );
-const SchedulePage = lazyNamed(() => import("../routes/schedule/SchedulePage.tsx"), "SchedulePage");
 const ImportPage = lazyNamed(() => import("../routes/catalog/import/ImportPage.tsx"), "ImportPage");
 const LabelsPage = lazyNamed(() => import("../routes/catalog/labels/LabelsPage.tsx"), "LabelsPage");
 const ExportPage = lazyNamed(
@@ -84,16 +75,9 @@ const FollowUpPage = lazyNamed(
 	() => import("../routes/follow-up/FollowUpPage.tsx"),
 	"FollowUpPage",
 );
-const HandoverPage = lazyNamed(() => import("../routes/handover/HandoverPage.tsx"), "HandoverPage");
-const DeliveriesPage = lazyNamed(
-	() => import("../routes/handover/DeliveriesPage.tsx"),
-	"DeliveriesPage",
-);
-const PolicyPage = lazyNamed(() => import("../routes/handover/PolicyPage.tsx"), "PolicyPage");
-const VerifyPage = lazyNamed(() => import("../routes/handover/VerifyPage.tsx"), "VerifyPage");
+const PolicyPage = lazyNamed(() => import("../routes/admin/PolicyPage.tsx"), "PolicyPage");
 const DesignPage = lazyNamed(() => import("../routes/design/DesignPage.tsx"), "DesignPage");
 const AssetsSection = lazyNamed(catalogSectionsModule, "AssetsSection");
-const CrewsSection = lazyNamed(catalogSectionsModule, "CrewsSection");
 const StructureSection = lazyNamed(catalogSectionsModule, "StructureSection");
 const SuppliesSection = lazyNamed(catalogSectionsModule, "SuppliesSection");
 const TypesSection = lazyNamed(catalogSectionsModule, "TypesSection");
@@ -124,13 +108,6 @@ const designRoute = createRoute({
 	getParentRoute: () => rootRoute,
 	path: "/design",
 	component: DesignPage,
-});
-
-/** Verificación pública del acta por QR (ADR 0023): sin sesión ni datos personales. */
-const verifyRoute = createRoute({
-	getParentRoute: () => rootRoute,
-	path: "/verificar/$code",
-	component: VerifyPage,
 });
 
 /** Todo lo que exige sesión. La autorización real la valida el servidor. */
@@ -220,30 +197,6 @@ const notificationsRoute = createRoute({
 	component: NotificationsPage,
 });
 
-/** Campo de Biomédica (ADR 0022): Mi turno, registro de la ejecución y luminometría. */
-const shiftRoute = createRoute({
-	getParentRoute: () => appRoute,
-	path: "/campo",
-	component: ShiftPage,
-});
-const fieldOrderRoute = createRoute({
-	getParentRoute: () => appRoute,
-	path: "/campo/orden/$id",
-	validateSearch: z.object({ qr: z.string().optional().catch(undefined) }),
-	component: OrderPage,
-});
-
-/** Entrega al servicio con firma del receptor (Fase 3, ADR 0023). */
-const handoverRoute = createRoute({
-	getParentRoute: () => appRoute,
-	path: "/entrega/$id",
-	component: HandoverPage,
-});
-const deliveriesRoute = createRoute({
-	getParentRoute: () => appRoute,
-	path: "/campo/entregas",
-	component: DeliveriesPage,
-});
 const signaturePolicyRoute = createRoute({
 	getParentRoute: () => appRoute,
 	path: "/admin/firma",
@@ -271,7 +224,6 @@ const catalogSections = (
 		["plantillas", TemplatesSection],
 		["protocolos", ProtocolsSection],
 		["insumos", SuppliesSection],
-		["cuadrillas", CrewsSection],
 	] as const
 ).map(([path, Section]) =>
 	createRoute({
@@ -304,12 +256,7 @@ const assetQrRoute = createRoute({
 const scheduleRoute = createRoute({
 	getParentRoute: () => appRoute,
 	path: "/programacion",
-	component: () => <SchedulePage roles={useCatalogRoles()} />,
-});
-const planWizardRoute = createRoute({
-	getParentRoute: () => appRoute,
-	path: "/programacion/planes/nuevo",
-	component: PlanWizardPage,
+	component: () => <MonthPage />,
 });
 const batchesRoute = createRoute({
 	getParentRoute: () => appRoute,
@@ -321,23 +268,12 @@ const scheduleImportRoute = createRoute({
 	path: "/programacion/importar",
 	component: () => <ScheduleImportPage roles={useCatalogRoles()} />,
 });
-const calendarRoute = createRoute({
-	getParentRoute: () => appRoute,
-	path: "/programacion/calendario",
-	component: () => <CalendarPage roles={useCatalogRoles()} />,
-});
-const crewTimelineRoute = createRoute({
-	getParentRoute: () => appRoute,
-	path: "/programacion/cuadrillas",
-	component: () => <CrewTimelinePage roles={useCatalogRoles()} />,
-});
 const scheduleExportRoute = createRoute({
 	getParentRoute: () => appRoute,
 	path: "/programacion/exportar",
 	validateSearch: z.object({
 		siteId: z.string().optional(),
 		unitId: z.string().optional(),
-		crewId: z.string().optional(),
 		from: isoDateSchema.optional().catch(undefined),
 		to: isoDateSchema.optional().catch(undefined),
 	}),
@@ -345,82 +281,66 @@ const scheduleExportRoute = createRoute({
 		return <ExportPage search={scheduleExportRoute.useSearch()} />;
 	},
 });
-const requestsRoute = createRoute({
-	getParentRoute: () => appRoute,
-	path: "/solicitudes",
-	component: () => <RequestsPage roles={useCatalogRoles()} />,
-});
 const holidaysRoute = createRoute({
 	getParentRoute: () => appRoute,
 	path: "/admin/configuracion/festivos",
 	component: () => <HolidaysPage roles={useCatalogRoles()} />,
 });
+/** Seguimiento Biomédica: qué está pendiente, qué se venció y qué ya se realizó (ADR 0028). */
 const followUpRoute = createRoute({
 	getParentRoute: () => appRoute,
 	path: "/seguimiento",
-	validateSearch: z.object({
-		vista: z.enum(["escaladas", "no-ejecutadas", "entregas"]).optional().catch(undefined),
-	}),
-	component: function FollowUp() {
-		return <FollowUpPage view={followUpRoute.useSearch().vista ?? "escaladas"} />;
-	},
+	component: FollowUpPage,
 });
 const ordersRoute = createRoute({
 	getParentRoute: () => appRoute,
 	path: "/ordenes",
-	component: () => <SchedulePage roles={useCatalogRoles()} mode="orders" />,
+	component: () => <OrdersPage roles={useCatalogRoles()} />,
 });
 
-const DESCRIPTIONS: Record<string, string> = {
-	"/programacion":
-		"Programación manual y planes masivos con previsualización, calendario y línea de tiempo por cuadrilla.",
-	"/ordenes": "Listado y seguimiento de todas las órdenes de desincrustación.",
-	"/catalogo": "Sedes, pisos, servicios, activos, puntos de control y etiquetas QR.",
-	"/solicitudes": "Pedidos de desincrustación ad hoc: alta de paciente aislado, brote o derrame.",
-	"/informes": "Informe mensual, exportaciones y gráficos de control.",
-	"/admin/configuracion":
-		"Bandas de luminometría, metas, frecuencias y plantillas, versionadas y auditadas.",
-};
-
-/** Secciones planeadas: muestran la fase en la que llegan. */
-const pendingRoutes = [...DESK_NAV, ...FIELD_NAV]
-	.filter(
-		(item) =>
-			![
-				"/admin/usuarios",
-				"/perfil",
-				"/campo",
-				"/tablero",
-				"/catalogo",
-				"/programacion",
-				"/ordenes",
-				"/solicitudes",
-				"/seguimiento",
-				"/campo/entregas",
-				"/admin/firma",
-				"/admin/configuracion",
-				"/informes",
-			].includes(item.to),
-	)
-	.map((item) =>
-		createRoute({
-			getParentRoute: () => appRoute,
-			path: item.to,
-			component: () => (
-				<PhasePending
-					title={item.label}
-					phase={item.phase || 2}
-					description={DESCRIPTIONS[item.to] ?? ""}
-				/>
-			),
-		}),
-	);
+/** Ronda de actividades de desincrustación (ADR 0029). */
+const roundsRoute = createRoute({
+	getParentRoute: () => appRoute,
+	path: "/ronda",
+	component: RoundsPage,
+});
+const roundRoute = createRoute({
+	getParentRoute: () => appRoute,
+	path: "/ronda/$id",
+	component: function Round() {
+		const { id } = roundRoute.useParams();
+		return <RoundPage key={id} id={id} />;
+	},
+});
+const roundReportRoute = createRoute({
+	getParentRoute: () => appRoute,
+	path: "/ronda/informe",
+	validateSearch: z.object({
+		ids: z.string().optional().catch(undefined),
+		siteId: z.string().optional().catch(undefined),
+		unitId: z.string().optional().catch(undefined),
+		assetClass: z.enum(["room", "equipment"]).optional().catch(undefined),
+		from: isoDateSchema.optional().catch(undefined),
+		to: isoDateSchema.optional().catch(undefined),
+		view: z.enum(["visits", "missing", "sheets"]).optional().catch(undefined),
+	}),
+	component: function RoundReport() {
+		const navigate = roundReportRoute.useNavigate();
+		return (
+			<RoundReportPage
+				search={roundReportRoute.useSearch()}
+				onSearch={(patch) =>
+					void navigate({ search: (s) => ({ ...s, ...patch }), replace: true, resetScroll: false })
+				}
+			/>
+		);
+	},
+});
 
 export const router = createRouter({
 	routeTree: rootRoute.addChildren([
 		loginRoute,
 		designRoute,
-		verifyRoute,
 		appRoute.addChildren([
 			indexRoute,
 			changePasswordRoute,
@@ -433,10 +353,6 @@ export const router = createRouter({
 			configRoute,
 			reportsRoute,
 			notificationsRoute,
-			shiftRoute,
-			fieldOrderRoute,
-			handoverRoute,
-			deliveriesRoute,
 			signaturePolicyRoute,
 			catalogRoute.addChildren([
 				catalogIndexRoute,
@@ -447,16 +363,14 @@ export const router = createRouter({
 			assetQrRoute,
 			scheduleRoute,
 			ordersRoute,
-			planWizardRoute,
 			batchesRoute,
 			holidaysRoute,
 			scheduleImportRoute,
-			calendarRoute,
-			crewTimelineRoute,
 			scheduleExportRoute,
-			requestsRoute,
 			followUpRoute,
-			...pendingRoutes,
+			roundsRoute,
+			roundReportRoute,
+			roundRoute,
 		]),
 	]),
 	defaultPreload: "intent",

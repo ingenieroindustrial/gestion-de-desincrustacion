@@ -1,6 +1,7 @@
 import type { QueryClient } from "@tanstack/react-query";
 import { uuidv7 } from "../../shared/ids.ts";
 import { queryClient as appClient, sessionQuery } from "../auth/session.ts";
+import { ApiProblem, api } from "../lib/api.ts";
 import { openFieldDb, type OutboxEntry } from "./db.ts";
 
 /** Respuestas que no se reintentan: dependen de la sesión, no de la acción. */
@@ -57,21 +58,39 @@ export async function enqueue(entry: NewEntry, client?: QueryClient): Promise<Ou
 	return full;
 }
 
-async function send(entry: OutboxEntry): Promise<"sent" | "rejected" | "offline" | "later"> {
-	const headers: Record<string, string> = { "idempotency-key": entry.key, ...entry.headers };
-	let body: BodyInit | undefined;
-	if (entry.blob) body = entry.blob;
-	else if (entry.body !== undefined) {
-		headers["content-type"] = "application/json";
-		body = JSON.stringify(entry.body);
+/**
+ * Envía la acción de una vez y espera la respuesta. Sin señal queda en la cola y se
+ * envía sola al volver la conexión: devuelve `queued`.
+ */
+export async function submit(entry: NewEntry): Promise<"sent" | "queued"> {
+	// Si ya hay algo en cola para esta orden, se respeta el orden de llegada.
+	const waiting = await (
+		await openFieldDb()
+	).outbox
+		.where("orderId")
+		.equals(entry.orderId)
+		.filter((e) => e.state === "pending")
+		.count();
+	if (waiting === 0) {
+		try {
+			await api(entry.path, { method: "POST", body: entry.body });
+			return "sent";
+		} catch (error) {
+			if (!(error instanceof ApiProblem && error.code === "network_error")) throw error;
+		}
 	}
+	await enqueue(entry, appClient);
+	return "queued";
+}
+
+async function send(entry: OutboxEntry): Promise<"sent" | "rejected" | "offline" | "later"> {
 	let response: Response;
 	try {
 		response = await fetch(`/api/v1${entry.path}`, {
 			method: "POST",
 			credentials: "same-origin",
-			headers,
-			...(body !== undefined ? { body } : {}),
+			headers: { "idempotency-key": entry.key, "content-type": "application/json" },
+			body: JSON.stringify(entry.body),
 		});
 	} catch {
 		return "offline";
@@ -152,7 +171,9 @@ export function flushOutbox(client?: QueryClient): Promise<void> {
 				.count();
 			if (left === 0) lastSync = new Date().toISOString();
 			if ((sent > 0 || blocked.size > 0) && client)
-				await client.invalidateQueries({ queryKey: ["field"] });
+				await Promise.all(
+					[["work-orders"], ["rounds"]].map((queryKey) => client.invalidateQueries({ queryKey })),
+				);
 		} finally {
 			flushing = null;
 			notify();
@@ -165,11 +186,6 @@ export function flushOutbox(client?: QueryClient): Promise<void> {
 export async function dismissRejected(seq: number) {
 	await (await openFieldDb()).outbox.delete(seq);
 	notify();
-}
-
-/** Acciones aún no enviadas de una OD, en orden. */
-export async function pendingFor(orderId: string) {
-	return (await openFieldDb()).outbox.where("orderId").equals(orderId).sortBy("seq");
 }
 
 /** Sincroniza al volver la señal y cada minuto mientras haya pendientes. */

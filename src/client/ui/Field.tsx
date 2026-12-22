@@ -1,5 +1,10 @@
 import { WarningCircleIcon } from "@phosphor-icons/react";
-import { type InputHTMLAttributes, type ReactNode, useId } from "react";
+import {
+	type InputHTMLAttributes,
+	type ReactNode,
+	type TextareaHTMLAttributes,
+	useId,
+} from "react";
 import { cx } from "./cx.ts";
 
 interface FieldProps extends Omit<InputHTMLAttributes<HTMLInputElement>, "size"> {
@@ -75,6 +80,58 @@ export function Field({
 				>
 					<WarningCircleIcon aria-hidden="true" size={16} className="mt-0.5 shrink-0" />
 					{error}
+				</p>
+			)}
+		</div>
+	);
+}
+
+interface TextAreaProps extends TextareaHTMLAttributes<HTMLTextAreaElement> {
+	label: string;
+	hint?: ReactNode | undefined;
+	error?: string | undefined;
+	size?: "field" | "desk";
+}
+
+/** Texto de varias líneas, con la misma anatomía que `Field`. */
+export function TextArea({
+	label,
+	hint,
+	error,
+	size = "desk",
+	className,
+	rows = 3,
+	...rest
+}: TextAreaProps) {
+	const id = useId();
+	const noteId = `${id}-nota`;
+	return (
+		<div className={cx("flex flex-col gap-1.5", className)}>
+			<label
+				htmlFor={id}
+				className={cx("font-semibold", size === "field" ? "text-base" : "text-sm")}
+			>
+				{label}
+			</label>
+			<textarea
+				id={id}
+				rows={rows}
+				aria-invalid={error ? true : undefined}
+				aria-describedby={hint || error ? noteId : undefined}
+				className={cx(
+					"w-full rounded-sm border bg-paper-raised px-3 py-2 text-ink placeholder:text-graphite/70",
+					size === "field" ? "text-lg" : "text-sm",
+					error ? "border-2 border-fail" : "border-control",
+				)}
+				{...rest}
+			/>
+			{(error || hint) && (
+				<p
+					id={noteId}
+					role={error ? "alert" : undefined}
+					className={cx("text-xs", error ? "font-semibold text-fail" : "text-graphite")}
+				>
+					{error || hint}
 				</p>
 			)}
 		</div>

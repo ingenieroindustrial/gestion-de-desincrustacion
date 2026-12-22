@@ -4,24 +4,21 @@ import { Link } from "@tanstack/react-router";
 import { formatDateTime, formatInteger, formatIsoDay } from "../../../shared/format.ts";
 import { ApiProblem } from "../../lib/api.ts";
 import { Message, EmptyState } from "../../ui/Message.tsx";
+import { SkeletonList } from "../../ui/motion.tsx";
 import { OrderStateBadge } from "../../ui/OrderStateBadge.tsx";
 import { PageHeader } from "../common/PageHeader.tsx";
 import { type DrillItem, type DrillSearch, drillQuery } from "./api.ts";
 
-function hoursLabel(h: number | undefined) {
-	if (h === undefined || h === null) return "";
-	return h < 48 ? `${formatInteger(Math.round(h))} h` : `${formatInteger(Math.floor(h / 24))} días`;
-}
+const LIVE = ["overdue", "signature_pending", "coverage"];
+
+const days = (n: number | undefined) => `${formatInteger(n ?? 0)} ${n === 1 ? "día" : "días"}`;
 
 function measure(metric: string, item: DrillItem) {
 	if (metric === "coverage")
-		return item.lastClosed
-			? `Última ${formatIsoDay(item.lastClosed)} · cada ${item.everyDays} días`
-			: `Nunca · cada ${item.everyDays} días`;
-	if (metric === "cycle_hours") return `${item.hours?.toLocaleString("es-CO")} h de ciclo`;
-	if (metric === "overdue") return `Vencida hace ${hoursLabel(item.hours)}`;
-	if (metric === "signature_pending" || metric === "unfit_open")
-		return `Lleva ${hoursLabel(item.hours)}`;
+		return item.lastVisit ? `Última visita ${formatIsoDay(item.lastVisit)}` : "Sin visitas";
+	if (metric === "overdue") return `Vencida hace ${days(item.days)}`;
+	if (metric === "signature_pending")
+		return item.days ? `Sin firmar hace ${days(item.days)}` : "Realizada hoy";
 	return item.detail ?? "";
 }
 
@@ -29,9 +26,7 @@ function measure(metric: string, item: DrillItem) {
 export function DrillPage({ search }: { search: DrillSearch }) {
 	const { data, error, isPending } = useQuery(drillQuery(search));
 	const { indicador: _i, semana: _s, tramo: _t, ...back } = search;
-	const live = ["overdue", "signature_pending", "unfit_open", "coverage", "cycle_hours"].includes(
-		search.indicador,
-	);
+	const live = LIVE.includes(search.indicador);
 	return (
 		<div className="flex flex-col">
 			<PageHeader
@@ -66,7 +61,7 @@ export function DrillPage({ search }: { search: DrillSearch }) {
 				)}
 			</PageHeader>
 			<div className="px-4 py-6 md:px-8">
-				{isPending && <p className="text-graphite">Buscando órdenes…</p>}
+				{isPending && <SkeletonList label="Buscando órdenes…" />}
 				{error && (
 					<Message tone="fail" title="No se pudo cargar el detalle">
 						{error instanceof ApiProblem ? error.problem.detail : "Intente de nuevo."}
@@ -132,14 +127,19 @@ export function DrillPage({ search }: { search: DrillSearch }) {
 											<>
 												<td className="py-2 pr-3 whitespace-nowrap">
 													{item.scheduledDate ? formatIsoDay(item.scheduledDate) : ""}
-													{item.closedAt && (
+													{item.doneAt && (
 														<span className="block text-xs text-graphite">
-															Cerrada {formatDateTime(item.closedAt)}
+															Realizada {formatDateTime(item.doneAt)}
 														</span>
 													)}
 												</td>
 												<td className="py-2 pr-3">
-													{item.status && <OrderStateBadge status={item.status} />}
+													{item.status && (
+														<OrderStateBadge
+															status={item.status}
+															scheduledDate={item.scheduledDate}
+														/>
+													)}
 												</td>
 											</>
 										)}

@@ -1,5 +1,4 @@
 import type { Dexie, EntityTable } from "dexie";
-import type { PendingAction } from "../../shared/field/optimistic.ts";
 
 /** Una acción de campo que espera llegar al servidor (§4.3: cola local en IndexedDB). */
 export interface OutboxEntry {
@@ -10,18 +9,13 @@ export interface OutboxEntry {
 	/** Quien registró: solo esa sesión envía la acción (ALCOA+, atribuible). */
 	userId: string;
 	orderId: string;
-	orderCode: string;
-	/** Qué cambia en la OD, para mostrar el estado esperado sin conexión. */
-	action: PendingAction;
+	/** Código de la habitación o del equipo, para la lista de pendientes. */
+	assetCode: string;
+	action: "done" | "pending" | "round" | "signature";
 	/** Texto corto para la lista de pendientes. */
 	label: string;
 	path: string;
-	body?: unknown;
-	/** Foto comprimida (solo en `photo`). */
-	blob?: Blob;
-	/** Puntos no conformes calculados en el teléfono (solo en `atp`). */
-	failing?: string[];
-	headers?: Record<string, string>;
+	body: unknown;
 	createdAt: string;
 	attempts: number;
 	state: "pending" | "rejected";

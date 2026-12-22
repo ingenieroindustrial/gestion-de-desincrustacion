@@ -2,19 +2,19 @@ import { QrCodeIcon } from "@phosphor-icons/react";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import type { Role } from "../../../../shared/auth/roles.ts";
+import { formatIsoDay } from "../../../../shared/format.ts";
 import { ROOM_KIND_LABELS } from "../../../../shared/schemas/catalog-input.ts";
 import { api } from "../../../lib/api.ts";
 import { buttonClasses } from "../../../ui/Button.tsx";
+import { OrderStateBadge } from "../../../ui/OrderStateBadge.tsx";
 import { Message } from "../../../ui/Message.tsx";
 import { PageHeader } from "../../common/PageHeader.tsx";
+import { ORDERS_KEY, type OrderPage, toSearch } from "../../schedule/api.ts";
 import { type Asset, byId, type Site, type Unit, useCatalogList } from "../api.ts";
 
-const CATALOG_ROLES: Role[] = ["admin", "coordinator", "quality"];
+const CATALOG_ROLES: Role[] = ["admin", "coordinator", "quality", "biomedical", "management"];
 
-/**
- * Destino del QR impreso (`/a/{token}`). En la Fase 1 muestra la ficha del activo;
- * el escáner de Mi turno (Fase 2) usará el mismo token para abrir la orden.
- */
+/** Destino del QR impreso (`/a/{token}`): la ficha del activo y la ronda de su visita abierta. */
 export function AssetQrPage({ token, roles }: { token: string; roles: Role[] }) {
 	const canRead = roles.some((r) => CATALOG_ROLES.includes(r));
 	const asset = useQuery({
@@ -23,6 +23,16 @@ export function AssetQrPage({ token, roles }: { token: string; roles: Role[] }) 
 			api<Asset[]>(`/catalog/assets?qrToken=${encodeURIComponent(token)}&includeArchived=1`),
 		enabled: canRead,
 	});
+	const code = asset.data?.[0]?.code;
+	const open = useQuery({
+		queryKey: [...ORDERS_KEY, "asset", code],
+		queryFn: () =>
+			api<OrderPage>(
+				`/work-orders?${toSearch({ q: code, statuses: ["scheduled", "done"], sort: "date", dir: "asc" })}`,
+			),
+		enabled: code !== undefined,
+	});
+	const order = open.data?.items.find((o) => o.assetCode === code);
 	const units = useCatalogList<Unit>("units", "/catalog/units");
 	const sites = useCatalogList<Site>("sites", "/catalog/sites");
 	const found = asset.data?.[0];
@@ -34,8 +44,8 @@ export function AssetQrPage({ token, roles }: { token: string; roles: Role[] }) 
 			<PageHeader title="Activo escaneado" eyebrow="Código QR" />
 			<div className="flex max-w-xl flex-col gap-4 px-4 py-6 md:px-8">
 				{!canRead ? (
-					<Message tone="info" title="Abra la orden desde Mi turno">
-						Escanee el QR con el lector de la app, en la orden que va a ejecutar.
+					<Message tone="info" title="Su usuario no puede ver este activo">
+						Pida al Administrador el acceso que necesita.
 					</Message>
 				) : asset.isPending ? (
 					<p className="text-sm text-graphite">Buscando el activo…</p>
@@ -64,7 +74,22 @@ export function AssetQrPage({ token, roles }: { token: string; roles: Role[] }) 
 								Ya no se programa. Retire la etiqueta o restaure el activo en el catálogo.
 							</Message>
 						)}
-						<div>
+						{order && (
+							<p className="flex flex-wrap items-center gap-2 text-sm">
+								<OrderStateBadge status={order.status} scheduledDate={order.scheduledDate} />
+								Visita del {formatIsoDay(order.scheduledDate)}
+							</p>
+						)}
+						<div className="flex flex-wrap gap-2">
+							{order && (
+								<Link
+									to="/ronda/$id"
+									params={{ id: order.id }}
+									className={buttonClasses("primary")}
+								>
+									Abrir la ronda
+								</Link>
+							)}
 							<Link to="/catalogo/activos" className={buttonClasses("secondary")}>
 								Ver en el catálogo
 							</Link>

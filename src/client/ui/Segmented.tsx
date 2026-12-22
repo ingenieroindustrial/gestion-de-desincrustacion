@@ -1,9 +1,9 @@
-import { useId } from "react";
+import { useId, useLayoutEffect, useRef, useState } from "react";
 import { cx } from "./cx.ts";
 
 /**
- * Selector de opciones excluyentes (radio nativo, navegable con flechas).
- * Con `size="field"` cada opción mide 56 px para guantes.
+ * Selector de opciones excluyentes (radio nativo, navegable con flechas). La marca de
+ * selección se desliza entre opciones. Con `size="field"` cada opción mide 56 px.
  */
 export function Segmented<T extends string>({
 	legend,
@@ -11,29 +11,79 @@ export function Segmented<T extends string>({
 	value,
 	onChange,
 	size = "desk",
+	hideLegend = false,
+	error,
 }: {
 	legend: string;
 	options: ReadonlyArray<{ value: T; label: string }>;
-	value: T;
+	value: T | null;
 	onChange: (value: T) => void;
 	size?: "field" | "desk";
+	hideLegend?: boolean;
+	error?: string | undefined;
 }) {
 	const name = useId();
+	const track = useRef<HTMLDivElement>(null);
+	const [thumb, setThumb] = useState<{ x: number; y: number; w: number; h: number } | null>(null);
+	useLayoutEffect(() => {
+		const el = track.current;
+		if (!el) return;
+		const place = () => {
+			const on = el.querySelector<HTMLElement>("[data-on]");
+			setThumb(
+				on ? { x: on.offsetLeft, y: on.offsetTop, w: on.offsetWidth, h: on.offsetHeight } : null,
+			);
+		};
+		place();
+		if (typeof ResizeObserver === "undefined") return;
+		const observer = new ResizeObserver(place);
+		observer.observe(el);
+		return () => observer.disconnect();
+	}, [value, options.length]);
+
 	return (
-		<fieldset className="flex flex-col gap-1.5">
-			<legend className={cx("mb-1.5 font-semibold", size === "field" ? "text-base" : "text-sm")}>
+		<fieldset className="flex min-w-0 flex-col gap-1.5">
+			<legend
+				className={
+					hideLegend
+						? "sr-only"
+						: cx("mb-1.5 font-semibold", size === "field" ? "text-base" : "text-sm")
+				}
+			>
 				{legend}
 			</legend>
 			{/* En pantallas angostas las opciones pasan a otra línea en lugar de desbordar. */}
-			<div className="flex flex-wrap rounded-sm border border-control bg-paper-raised p-0.5">
+			<div
+				ref={track}
+				className={cx(
+					"relative flex flex-wrap rounded-md border bg-paper-raised p-0.5",
+					error ? "border-2 border-fail" : "border-control",
+				)}
+			>
+				{thumb && (
+					<span
+						aria-hidden="true"
+						className="absolute top-0 left-0 rounded-sm bg-ink shadow-(--shadow-control) transition-[transform,width] duration-(--duration-settle) ease-(--ease-settle)"
+						style={{
+							transform: `translate(${thumb.x}px, ${thumb.y}px)`,
+							width: thumb.w,
+							height: thumb.h,
+						}}
+					/>
+				)}
 				{options.map((option) => (
 					<label
 						key={option.value}
+						data-on={option.value === value ? "" : undefined}
 						className={cx(
-							"relative flex flex-1 cursor-pointer items-center justify-center rounded-xs px-3 text-center font-semibold whitespace-nowrap",
+							"relative flex flex-1 cursor-pointer items-center justify-center rounded-sm px-2 text-center font-semibold sm:px-3 whitespace-nowrap transition-colors duration-(--duration-base)",
 							"has-[:focus-visible]:shadow-[0_0_0_2px_var(--color-highlight),0_0_0_3px_var(--color-ink)]",
 							size === "field" ? "min-h-13 text-base" : "min-h-8 text-sm",
-							option.value === value ? "bg-ink text-paper" : "text-graphite hover:text-ink",
+							option.value === value
+								? thumb
+									? "text-paper"
+									: "bg-ink text-paper"
+								: "text-graphite hover:text-ink",
 						)}
 					>
 						<input
@@ -48,6 +98,7 @@ export function Segmented<T extends string>({
 					</label>
 				))}
 			</div>
+			{error && <p className="text-xs font-semibold text-fail">{error}</p>}
 		</fieldset>
 	);
 }

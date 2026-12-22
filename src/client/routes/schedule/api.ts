@@ -3,6 +3,7 @@ import type { WorkOrderKind } from "../../../shared/schemas/scheduling.ts";
 import type { WorkOrderQuery } from "../../../shared/schemas/work-orders.ts";
 import type { WorkOrderStatus } from "../../../shared/work-order/states.ts";
 import { api } from "../../lib/api.ts";
+import { cachedApi } from "../../offline/cache.ts";
 
 export interface OrderItem {
 	id: string;
@@ -22,28 +23,21 @@ export interface OrderItem {
 	assetClass: "room" | "equipment";
 	unitId: string;
 	unitName: string;
+	floorName: string;
 	siteId: string;
-	crewId: string | null;
-	crewName: string | null;
-	assigneeId: string | null;
-	assigneeName: string | null;
+	doneAt: string | null;
+	doneByName: string | null;
+	closedAt: string | null;
+	/** Ronda de la orden: sin llenar, guardada o cerrada con firmas. */
+	round: "none" | "draft" | "signed";
+	signatures: number;
 }
 
-interface OrderPage {
+export interface OrderPage {
 	items: OrderItem[];
 	nextCursor: string | null;
 	total: number | null;
-}
-
-export interface Assignees {
-	crews: { id: string; name: string; siteId: string }[];
-	operators: { id: string; fullName: string; crewIds: string[] }[];
-}
-
-export interface SavedFilter {
-	id: string;
-	name: string;
-	query: Partial<WorkOrderQuery>;
+	offlineCopy?: string;
 }
 
 /** Convierte los filtros en la query string de `GET /work-orders`. */
@@ -60,30 +54,73 @@ export function toSearch(q: Partial<WorkOrderQuery>): string {
 
 export const ORDERS_KEY = ["work-orders"] as const;
 
-export function useOrders(q: Partial<WorkOrderQuery>) {
+/** Órdenes por páginas. Con `offline`, la última copia sigue disponible sin señal. */
+export function useOrders(q: Partial<WorkOrderQuery>, { offline = false } = {}) {
 	const search = toSearch(q);
+	const read = offline ? cachedApi<OrderPage> : api<OrderPage>;
 	return useInfiniteQuery({
 		queryKey: [...ORDERS_KEY, search],
 		initialPageParam: null as string | null,
 		queryFn: ({ pageParam }) =>
-			api<OrderPage>(
-				`/work-orders?${search}${pageParam ? `&cursor=${encodeURIComponent(pageParam)}` : ""}`,
-			),
+			read(`/work-orders?${search}${pageParam ? `&cursor=${encodeURIComponent(pageParam)}` : ""}`),
 		getNextPageParam: (last) => last.nextCursor,
+		...(offline ? { networkMode: "always" as const } : {}),
 	});
 }
 
-export function useAssignees() {
+export interface OrderSummary {
+	today: string;
+	counts: Record<
+		"overdue" | "today" | "week" | "later" | "doneToday" | "doneMonth" | "month" | "unsigned",
+		number
+	>;
+}
+
+export function useOrderSummary(q: Partial<WorkOrderQuery>) {
+	const search = toSearch(q);
 	return useQuery({
-		queryKey: ["work-orders", "assignees"],
-		queryFn: () => api<Assignees>("/work-orders/assignees"),
-		staleTime: 60_000,
+		queryKey: [...ORDERS_KEY, "summary", search],
+		queryFn: () => cachedApi<OrderSummary>(`/work-orders/summary?${search}`),
+		networkMode: "always",
 	});
 }
 
-export function useSavedFilters() {
+// ── Programación mensual (ADR 0027) ────────────────────────────────────
+
+export interface MonthAsset {
+	id: string;
+	code: string;
+	name: string;
+	class: "room" | "equipment";
+	unitId: string;
+	unitName: string;
+	floorId: string;
+	floorName: string;
+	floorLevel: number;
+	minutes: number;
+	lastVisit: string | null;
+	overdueSince: string | null;
+}
+export interface MonthOrder {
+	id: string;
+	code: string;
+	status: WorkOrderStatus;
+	date: string;
+	assetId: string;
+}
+export interface MonthContext {
+	month: string;
+	today: string;
+	assets: MonthAsset[];
+	orders: MonthOrder[];
+	holidays: { date: string; name: string }[];
+	maxBatchWriteShare: number;
+}
+
+export function useMonth(siteId: string, month: string) {
 	return useQuery({
-		queryKey: ["saved-filters", "schedule"],
-		queryFn: () => api<SavedFilter[]>("/saved-filters?view=schedule"),
+		queryKey: [...ORDERS_KEY, "month", siteId, month],
+		queryFn: () => api<MonthContext>(`/monthly/context?siteId=${siteId}&month=${month}`),
+		enabled: siteId !== "",
 	});
 }

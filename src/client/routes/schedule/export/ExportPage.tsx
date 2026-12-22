@@ -21,6 +21,8 @@ import {
 } from "../../../../shared/export/schedule.ts";
 import { formatInteger, formatIsoDay } from "../../../../shared/format.ts";
 import { addDays } from "../../../../shared/schemas/work-orders.ts";
+import { TEAM_NAME } from "../../../../shared/team.ts";
+import { todayInBogota } from "../../../../shared/work-order/overdue.ts";
 import { WORK_ORDER_STATUSES, type WorkOrderStatus } from "../../../../shared/work-order/states.ts";
 import { api, ApiProblem } from "../../../lib/api.ts";
 import { Button, buttonClasses } from "../../../ui/Button.tsx";
@@ -31,15 +33,13 @@ import { Select } from "../../../ui/Select.tsx";
 import { download } from "../../catalog/import/excel.ts";
 import { type Site, type Unit, useCatalogList } from "../../catalog/api.ts";
 import { PageHeader } from "../../common/PageHeader.tsx";
-import { type OrderItem, toSearch, useAssignees } from "../api.ts";
-import { todayInBogota } from "../calendar/parts.tsx";
+import { type OrderItem, type OrderPage, toSearch } from "../api.ts";
 import { type PrintView, PrintViewOf } from "./PrintViews.tsx";
 import { buildScheduleWorkbook } from "./xlsx.ts";
 
 export interface ExportSearch {
 	siteId?: string | undefined;
 	unitId?: string | undefined;
-	crewId?: string | undefined;
 	from?: string | undefined;
 	to?: string | undefined;
 }
@@ -48,7 +48,7 @@ type StatusScope = "active" | "pending" | "all";
 
 const SCOPES: Record<StatusScope, WorkOrderStatus[] | undefined> = {
 	active: WORK_ORDER_STATUSES.filter((s) => s !== "cancelled"),
-	pending: ["scheduled", "assigned"],
+	pending: ["scheduled"],
 	all: undefined,
 };
 
@@ -60,12 +60,6 @@ function monthBounds(today: string) {
 
 const daysBetween = (from: string, to: string) =>
 	Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000) + 1;
-
-interface OrderPage {
-	items: OrderItem[];
-	nextCursor: string | null;
-	total: number | null;
-}
 
 /** Pide todas las páginas del listado (100 por página) hasta el tope de la exportación. */
 async function fetchAll(search: string) {
@@ -81,25 +75,22 @@ async function fetchAll(search: string) {
 	return { items: items.slice(0, EXPORT_MAX_ORDERS), truncated: Boolean(cursor) };
 }
 
-/** Exportaciones de la programación (§4.8): Excel, CSV, calendario por cuadrilla y PDF imprimible. */
+/** Exportaciones de la programación (§4.8): Excel, CSV, calendario del equipo y PDF imprimible. */
 export function ExportPage({ search }: { search: ExportSearch }) {
 	const today = todayInBogota();
 	const month = monthBounds(today);
 	const [siteId, setSiteId] = useState(search.siteId ?? "");
 	const [unitId, setUnitId] = useState(search.unitId ?? "");
-	const [crewId, setCrewId] = useState(search.crewId ?? "");
 	const [from, setFrom] = useState(search.from ?? month.from);
 	const [to, setTo] = useState(search.to ?? month.to);
 	const [scope, setScope] = useState<StatusScope>("active");
 	const [grouping, setGrouping] = useState<SheetGrouping>("single");
 	const [view, setView] = useState<PrintView>("list");
-	const [icsCrew, setIcsCrew] = useState("");
 	const [busy, setBusy] = useState(false);
 	const [buildError, setBuildError] = useState<string | null>(null);
 
 	const sites = useCatalogList<Site>("sites", "/catalog/sites");
 	const units = useCatalogList<Unit>("units", "/catalog/units");
-	const assignees = useAssignees();
 	const siteNames = useMemo(
 		() => new Map((sites.data ?? []).map((s) => [s.id, s.name])),
 		[sites.data],
@@ -120,7 +111,6 @@ export function ExportPage({ search }: { search: ExportSearch }) {
 	const query = toSearch({
 		siteId: siteId || undefined,
 		unitId: unitId || undefined,
-		crewId: crewId || undefined,
 		from,
 		to,
 		statuses: SCOPES[scope],
@@ -138,15 +128,9 @@ export function ExportPage({ search }: { search: ExportSearch }) {
 	const unitOptions = (units.data ?? [])
 		.filter((u) => !siteId || u.siteId === siteId)
 		.map((u) => ({ value: u.id, label: u.name }));
-	const crews = (assignees.data?.crews ?? []).filter((c) => !siteId || c.siteId === siteId);
-	const crewName = (id: string) => crews.find((c) => c.id === id)?.name ?? "";
-	const selectedIcsCrew = crewId || icsCrew;
-	const icsOrders = orders.filter((o) => o.crewId && o.crewId === selectedIcsCrew);
-
 	const scopeName = [
 		siteId ? siteNames.get(siteId) : "Todas las sedes",
 		unitId ? unitOptions.find((u) => u.value === unitId)?.label : "",
-		crewId ? crewName(crewId) : "",
 	]
 		.filter(Boolean)
 		.join(" · ");
@@ -184,20 +168,19 @@ export function ExportPage({ search }: { search: ExportSearch }) {
 		});
 	const downloadIcs = () =>
 		run(async () => {
-			const name = crewName(selectedIcsCrew);
-			const ics = buildIcs(icsOrders, {
-				calendarName: `Desincrustación · ${name}`,
+			const ics = buildIcs(orders, {
+				calendarName: `Desincrustación · ${TEAM_NAME}`,
 				now: new Date().toISOString(),
 				host: window.location.hostname,
 			});
 			download(
 				new Blob([ics], { type: "text/calendar;charset=utf-8" }),
-				exportFileName(["desincrustacion", name, from, to], "ics"),
+				exportFileName(["desincrustacion", from, to], "ics"),
 			);
 		});
 
 	const ready = !rangeError && data.isSuccess && orders.length > 0;
-	const printTitle = view === "round" ? "Ronda" : `Programación · ${scopeName}`;
+	const printTitle = view === "round" ? "Recorrido" : `Programación · ${scopeName}`;
 	const viewProps = {
 		orders,
 		title: printTitle,
@@ -219,8 +202,8 @@ export function ExportPage({ search }: { search: ExportSearch }) {
 					</Link>
 				}
 			>
-				Elija el periodo y descargue la programación en Excel o CSV, el calendario de una cuadrilla,
-				o imprímala en lista, calendario u hojas de ronda por servicio.
+				Elija el periodo y descargue la programación en Excel o CSV, el calendario del equipo, o
+				imprímala en lista, calendario u hojas de recorrido por servicio.
 			</PageHeader>
 
 			<div className="flex flex-col gap-6 px-4 py-6 md:px-8 print:hidden">
@@ -237,8 +220,6 @@ export function ExportPage({ search }: { search: ExportSearch }) {
 							onChange={(e) => {
 								setSiteId(e.target.value);
 								setUnitId("");
-								setCrewId("");
-								setIcsCrew("");
 							}}
 						/>
 						<Select
@@ -247,13 +228,6 @@ export function ExportPage({ search }: { search: ExportSearch }) {
 							options={unitOptions}
 							value={unitId}
 							onChange={(e) => setUnitId(e.target.value)}
-						/>
-						<Select
-							label="Cuadrilla"
-							placeholder="Todas"
-							options={crews.map((c) => ({ value: c.id, label: c.name }))}
-							value={crewId}
-							onChange={(e) => setCrewId(e.target.value)}
 						/>
 						<Field
 							label="Desde"
@@ -343,35 +317,16 @@ export function ExportPage({ search }: { search: ExportSearch }) {
 
 						<section aria-labelledby="exp-ics" className="surface flex flex-col gap-4 p-4">
 							<h2 id="exp-ics" className="text-base font-semibold">
-								Calendario de una cuadrilla
+								Calendario del equipo
 							</h2>
-							{crewId ? (
-								<p className="text-sm">
-									Cuadrilla: <span className="font-semibold">{crewName(crewId)}</span>
-								</p>
-							) : (
-								<Select
-									label="Cuadrilla"
-									placeholder="Elija una cuadrilla"
-									options={crews.map((c) => ({ value: c.id, label: c.name }))}
-									value={icsCrew}
-									onChange={(e) => setIcsCrew(e.target.value)}
-								/>
-							)}
 							<p className="text-sm text-graphite">
 								Archivo .ics para Google Calendar, Outlook o el calendario del celular. Si lo
 								importa otra vez, actualiza los eventos en lugar de duplicarlos.
 							</p>
 							<div className="mt-auto">
-								<Button
-									variant="secondary"
-									onClick={downloadIcs}
-									disabled={!ready || busy || !selectedIcsCrew || icsOrders.length === 0}
-								>
+								<Button variant="secondary" onClick={downloadIcs} disabled={!ready || busy}>
 									<CalendarBlankIcon aria-hidden="true" size={18} />
-									{selectedIcsCrew
-										? `Descargar calendario (${formatInteger(icsOrders.length)})`
-										: "Descargar calendario"}
+									Descargar calendario
 								</Button>
 							</div>
 						</section>
@@ -387,12 +342,12 @@ export function ExportPage({ search }: { search: ExportSearch }) {
 								options={[
 									{ value: "list", label: "Lista" },
 									{ value: "calendar", label: "Calendario" },
-									{ value: "round", label: "Ronda" },
+									{ value: "round", label: "Recorrido" },
 								]}
 							/>
 							<p className="text-sm text-graphite">
-								A4 horizontal. Para un PDF, elija «Guardar como PDF» en el cuadro de impresión. La
-								ronda trae una hoja por servicio y día, con columnas para anotar a mano.
+								A4 horizontal. Para un PDF, elija «Guardar como PDF» en el cuadro de impresión. El
+								recorrido trae una hoja por servicio y día, con columnas para anotar a mano.
 							</p>
 							<div className="mt-auto">
 								<Button variant="secondary" onClick={() => window.print()} disabled={!ready}>

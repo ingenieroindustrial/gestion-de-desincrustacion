@@ -5,14 +5,21 @@ import { api, ApiProblem } from "../../lib/api.ts";
 import { Button } from "../../ui/Button.tsx";
 import { Message } from "../../ui/Message.tsx";
 import { PageHeader } from "../common/PageHeader.tsx";
-import { TextInput } from "../field/parts.tsx";
-import type { Policy } from "./api.ts";
+import { Field, TextArea } from "../../ui/Field.tsx";
 
-type PolicyRow = Policy & { publishedBy: string | null };
+interface PolicyRow {
+	version: number;
+	title: string;
+	body: string;
+	acceptanceText: string;
+	isExample: boolean;
+	publishedAt: string | null;
+	publishedBy: string | null;
+}
 
 /**
- * Política interna de firma electrónica (§4.6, ADR 0023). Cada publicación es una
- * versión nueva; la vigente se muestra antes de firmar y queda en el acta.
+ * Política interna de firma electrónica (§4.6, ADR 0023 y 0029). Cada publicación es una
+ * versión nueva; la vigente se muestra antes de firmar y queda ligada a la firma.
  */
 export function PolicyPage() {
 	const queryClient = useQueryClient();
@@ -62,32 +69,30 @@ export function PolicyPage() {
 						publish.mutate();
 					}}
 				>
-					<TextInput
+					<Field
 						label="Título"
 						value={title}
-						onChange={setTitle}
+						onChange={(e) => setTitle(e.target.value)}
 						maxLength={120}
 						error={field("title")}
 					/>
-					<TextInput
+					<TextArea
 						label="Texto de la política"
 						value={body}
-						onChange={setBody}
+						onChange={(e) => setBody(e.target.value)}
 						maxLength={20000}
-						multiline
 						rows={16}
 						error={field("body")}
 					/>
-					<TextInput
-						label="Texto de aceptación que ve el receptor"
+					<TextArea
+						label="Texto de aceptación que ve quien firma"
 						value={acceptance}
-						onChange={setAcceptance}
+						onChange={(e) => setAcceptance(e.target.value)}
 						maxLength={500}
-						multiline
 						error={field("acceptanceText")}
 					/>
 					<p className="text-sm text-graphite">
-						Publicar crea la versión {(current?.version ?? 0) + 1}. Las actas ya firmadas conservan
+						Publicar crea la versión {(current?.version ?? 0) + 1}. Las rondas ya firmadas conservan
 						la versión con la que se firmaron.
 					</p>
 					{publish.isSuccess && (

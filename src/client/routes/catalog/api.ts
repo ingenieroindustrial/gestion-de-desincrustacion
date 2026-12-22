@@ -88,18 +88,6 @@ export interface SwabLot {
 	expiresAt: string;
 	active: boolean;
 }
-export interface Crew {
-	id: string;
-	name: string;
-	siteId: string;
-	shift: string;
-	shiftStart: string;
-	shiftEnd: string;
-	workDays: string;
-	capacityMinutes: number;
-	memberIds: string | null;
-	active: boolean;
-}
 export interface TemplateCheckpoint {
 	id: string;
 	name: string;

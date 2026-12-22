@@ -1,18 +1,12 @@
-import {
-	CheckCircleIcon,
-	ClockCountdownIcon,
-	MinusIcon,
-	ShieldWarningIcon,
-	WarningIcon,
-	XCircleIcon,
-} from "@phosphor-icons/react";
+import { CheckCircleIcon, ClockCountdownIcon, MinusIcon, XCircleIcon } from "@phosphor-icons/react";
 import { Link } from "@tanstack/react-router";
-import { formatInteger, formatPercent, formatRlu } from "../../../shared/format.ts";
+import { formatInteger, formatIsoDay, formatPercent } from "../../../shared/format.ts";
 import { WORK_ORDER_STATUS_LABELS } from "../../../shared/work-order/states.ts";
-import { useWidth, weekLabel } from "../../ui/ControlChart.tsx";
+import { weekLabel } from "../../ui/ControlChart.tsx";
 import { cx } from "../../ui/cx.ts";
 import { EmptyState } from "../../ui/Message.tsx";
-import type { DashboardData, DashboardSearch, FloorPlanData, FloorRoom, RluBox } from "./api.ts";
+import { step } from "../../ui/motion.tsx";
+import type { DashboardData, DashboardSearch, FloorPlanData, FloorRoom } from "./api.ts";
 
 /** Intensidad según el incumplimiento: más oscuro es peor. Pasos discretos para leerlos de un vistazo. */
 export const HEAT_STEPS = [
@@ -179,8 +173,8 @@ export function RankedBars({
 						</span>
 						<span className="h-1.5 rounded-r-xs bg-paper-sunk" aria-hidden="true">
 							<span
-								className="block h-full rounded-r-xs bg-ink"
-								style={{ width: `${(r.share / max) * 100}%` }}
+								className="grow-x block h-full rounded-r-xs bg-ink"
+								style={{ width: `${(r.share / max) * 100}%`, ...step(i) }}
 							/>
 						</span>
 					</span>
@@ -195,216 +189,74 @@ export function RankedBars({
 }
 
 /**
- * Pareto de novedades: barras por motivo de mayor a menor y el acumulado como cifra,
- * no como segundo eje. Se marca el corte del 80 %.
+ * Mes en curso, día por día: el contorno es lo programado y el relleno lo realizado.
+ * Una barra con el fondo en rojo es un día pasado que quedó con visitas pendientes.
  */
-export function IssuesPareto({ data }: { data: DashboardData["issuesPareto"] }) {
-	if (data.length === 0)
+export function MonthProgress({ data }: { data: DashboardData["month"] }) {
+	if (data.days.length === 0)
 		return (
-			<EmptyState title="Sin novedades en el periodo">
-				Ninguna orden se reportó como no ejecutada con estos filtros.
+			<EmptyState title="Este mes aún no tiene programación">
+				Genere la programación del mes para ver aquí el avance día por día.
 			</EmptyState>
 		);
-	const max = Math.max(...data.map((d) => d.n));
-	const cut = data.findIndex((d) => d.cumulative >= 0.8);
+	const max = Math.max(...data.days.map((d) => d.scheduled));
 	return (
-		<table className="w-full text-sm">
-			<caption className="sr-only">Novedades por motivo, de mayor a menor, con acumulado</caption>
-			<thead>
-				<tr className="text-left text-2xs text-graphite">
-					<th scope="col" className="pb-1 font-semibold">
-						Motivo
-					</th>
-					<th scope="col" className="w-2/5 pb-1 font-semibold">
-						<span className="sr-only">Barra</span>
-					</th>
-					<th scope="col" className="pb-1 text-right font-semibold">
-						Novedades
-					</th>
-					<th scope="col" className="pb-1 text-right font-semibold">
-						Acumulado
-					</th>
-				</tr>
-			</thead>
-			<tbody>
-				{data.map((d, i) => (
-					<tr
-						key={d.code}
-						className={cx("border-t border-rule", i === cut && "border-b-2 border-b-ink")}
-					>
-						<th scope="row" className="py-1.5 pr-2 text-left font-normal">
-							{d.label}
-						</th>
-						<td className="py-1.5 pr-2" aria-hidden="true">
-							<span className="block h-2 rounded-r-xs bg-paper-sunk">
+		<figure className="flex w-full min-w-0 flex-col gap-2">
+			<ol className="flex h-40 items-end gap-1 md:h-56" aria-label="Avance por día">
+				{data.days.map((d, i) => {
+					const late = d.date < data.today && d.done < d.scheduled;
+					const text = `${formatIsoDay(d.date)}: ${formatInteger(d.done)} de ${formatInteger(d.scheduled)} realizadas${late ? ", con visitas vencidas" : ""}`;
+					return (
+						<li
+							key={d.date}
+							title={text}
+							className="flex h-full min-w-0 flex-1 flex-col justify-end gap-1"
+						>
+							<span className="sr-only">{text}</span>
+							<span
+								aria-hidden="true"
+								className={cx(
+									"grow-y relative block overflow-hidden rounded-t-xs border",
+									late ? "border-fail/50 bg-fail-wash" : "border-control/50 bg-paper-sunk",
+									d.date === data.today && "outline-2 outline-offset-1 outline-ink",
+								)}
+								style={{ height: `${Math.max(4, (d.scheduled / max) * 100)}%`, ...step(i) }}
+							>
 								<span
-									className={cx(
-										"block h-full rounded-r-xs",
-										i <= cut ? "bg-ink" : "bg-graphite/50",
-									)}
-									style={{ width: `${(d.n / max) * 100}%` }}
+									className="absolute inset-x-0 bottom-0 bg-brand"
+									style={{ height: `${(d.done / d.scheduled) * 100}%` }}
 								/>
 							</span>
-						</td>
-						<td className="py-1.5 text-right font-mono font-semibold tabular">
-							{formatInteger(d.n)}
-						</td>
-						<td className="py-1.5 text-right font-mono text-graphite tabular">
-							{formatPercent(d.cumulative, 0)}
-						</td>
-					</tr>
-				))}
-			</tbody>
-			{cut >= 0 && (
-				<tfoot>
-					<tr>
-						<td colSpan={4} className="pt-2 text-2xs text-graphite">
-							La línea gruesa marca el corte del 80 %: {cut + 1} de {data.length} motivos explican
-							la mayoría de las novedades.
-						</td>
-					</tr>
-				</tfoot>
-			)}
-		</table>
+							<span
+								aria-hidden="true"
+								className={cx(
+									"text-center font-mono text-2xs tabular",
+									d.date === data.today ? "font-bold text-ink" : "text-graphite",
+									i % 2 === 1 && d.date !== data.today && "max-xl:invisible",
+								)}
+							>
+								{Number(d.date.slice(8))}
+							</span>
+						</li>
+					);
+				})}
+			</ol>
+			<figcaption className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-graphite">
+				<Key className="border-brand bg-brand">Realizadas</Key>
+				<Key className="border-control/50 bg-paper-sunk">Por realizar</Key>
+				<Key className="border-fail/50 bg-fail-wash">Vencidas</Key>
+				<span>El día de hoy va enmarcado.</span>
+			</figcaption>
+		</figure>
 	);
 }
 
-const SURFACE_LABELS: Record<string, string> = {
-	near_patient: "Cerca del paciente",
-	high_touch: "Alto contacto",
-	environmental: "Ambiental",
-};
-
-/**
- * Distribución de RLU por punto y modelo en escala logarítmica (§4.7): caja P25–P75,
- * bigotes P10–P90, mediana y las bandas del modelo. Nunca mezcla marcas.
- */
-export function RluDistribution({ data }: { data: RluBox[] }) {
-	const [ref, width] = useWidth<HTMLDivElement>(640);
-	if (data.length === 0)
-		return (
-			<EmptyState title="Sin lecturas en el periodo">
-				No hay lecturas ATP para estos filtros.
-			</EmptyState>
-		);
-	const labelW = Math.min(260, Math.max(150, width * 0.36));
-	const m = { left: labelW, right: 16, top: 22, bottom: 26 };
-	const rowH = 30;
-	const height = m.top + m.bottom + rowH * data.length;
-	const lo = 1;
-	const hi = Math.max(1000, ...data.map((d) => d.max));
-	const logLo = Math.log10(lo);
-	const logHi = Math.log10(hi * 1.1);
-	const x = (v: number) =>
-		m.left + ((Math.log10(Math.max(lo, v)) - logLo) / (logHi - logLo)) * (width - m.left - m.right);
-	const ticks = [1, 10, 100, 1000, 10000].filter((t) => t <= hi * 1.1);
+function Key({ className, children }: { className: string; children: React.ReactNode }) {
 	return (
-		<div ref={ref} className="w-full">
-			<svg
-				width={width}
-				height={height}
-				role="img"
-				aria-label="Distribución de RLU por punto de control y modelo de luminómetro, escala logarítmica"
-				className="block"
-			>
-				{ticks.map((t) => (
-					<g key={t}>
-						<line
-							x1={x(t)}
-							x2={x(t)}
-							y1={m.top - 6}
-							y2={height - m.bottom}
-							className="stroke-rule"
-							strokeWidth={1}
-						/>
-						<text
-							x={x(t)}
-							y={height - m.bottom + 16}
-							textAnchor="middle"
-							className="fill-graphite font-mono text-[11px]"
-						>
-							{formatRlu(t)}
-						</text>
-					</g>
-				))}
-				<text x={m.left} y={12} className="fill-graphite text-[11px]">
-					RLU (escala logarítmica)
-				</text>
-				{data.map((d, i) => {
-					const cy = m.top + rowH * i + rowH / 2;
-					const title = `${d.checkpoint} · ${d.model}: mediana ${formatRlu(d.p50)}, P25–P75 ${formatRlu(d.p25)}–${formatRlu(d.p75)}, P10–P90 ${formatRlu(d.p10)}–${formatRlu(d.p90)}, n = ${formatInteger(d.n)}${d.passMax ? `; conforme hasta ${formatRlu(d.passMax)}` : ""}`;
-					return (
-						<g key={`${d.checkpointId}-${d.model}`}>
-							<title>{title}</title>
-							<rect
-								x={0}
-								y={cy - rowH / 2}
-								width={width}
-								height={rowH}
-								className="fill-transparent hover:fill-paper-sunk"
-							/>
-							<text x={0} y={cy} dy="-0.15em" className="fill-ink text-[12px] font-semibold">
-								{d.checkpoint.length > 34 ? `${d.checkpoint.slice(0, 33)}…` : d.checkpoint}
-							</text>
-							<text x={0} y={cy} dy="1.05em" className="fill-graphite text-[10px]">
-								{d.model} · {SURFACE_LABELS[d.surface] ?? d.surface} · n {formatInteger(d.n)}
-							</text>
-							{d.passMax !== null && (
-								<line
-									x1={x(d.passMax)}
-									x2={x(d.passMax)}
-									y1={cy - 11}
-									y2={cy + 11}
-									className="stroke-ok"
-									strokeWidth={2}
-								/>
-							)}
-							{d.cautionMax !== null && (
-								<line
-									x1={x(d.cautionMax)}
-									x2={x(d.cautionMax)}
-									y1={cy - 11}
-									y2={cy + 11}
-									className="stroke-caution"
-									strokeWidth={2}
-									strokeDasharray="3 2"
-								/>
-							)}
-							<line
-								x1={x(d.p10)}
-								x2={x(d.p90)}
-								y1={cy}
-								y2={cy}
-								className="stroke-graphite"
-								strokeWidth={1.5}
-							/>
-							<rect
-								x={x(d.p25)}
-								y={cy - 6}
-								width={Math.max(2, x(d.p75) - x(d.p25))}
-								height={12}
-								rx={2}
-								className="fill-highlight stroke-ink"
-								strokeWidth={1}
-							/>
-							<line
-								x1={x(d.p50)}
-								x2={x(d.p50)}
-								y1={cy - 8}
-								y2={cy + 8}
-								className="stroke-ink"
-								strokeWidth={2.5}
-							/>
-						</g>
-					);
-				})}
-			</svg>
-			<p className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-2xs text-graphite">
-				<span>▭ P25–P75 · │ mediana · ─ P10–P90</span>
-				<span className="text-ok">│ límite conforme del modelo</span>
-				<span className="text-caution">┆ límite de precaución</span>
-			</p>
-		</div>
+		<span className="flex items-center gap-1.5">
+			<span aria-hidden="true" className={cx("size-3 rounded-xs border", className)} />
+			{children}
+		</span>
 	);
 }
 
@@ -413,17 +265,12 @@ const ATP_TAG: Record<
 	{ label: string; Icon: typeof CheckCircleIcon; className: string }
 > = {
 	pass: {
-		label: "ATP conforme",
+		label: "Cumple",
 		Icon: CheckCircleIcon,
 		className: "border-ok/50 bg-ok-wash text-ok",
 	},
-	caution: {
-		label: "ATP en precaución",
-		Icon: WarningIcon,
-		className: "border-caution/50 bg-caution-wash text-caution",
-	},
 	fail: {
-		label: "ATP no conforme",
+		label: "No cumple",
 		Icon: XCircleIcon,
 		className: "border-fail/50 bg-fail-wash text-fail-strong",
 	},
@@ -436,18 +283,18 @@ function roomState(room: FloorRoom) {
 			Icon: ClockCountdownIcon,
 			className: "border-fail bg-fail-wash text-fail-strong",
 		};
-	if (room.status === "unfit" || room.status === "escalated")
-		return {
-			label: WORK_ORDER_STATUS_LABELS[room.status],
-			Icon: ShieldWarningIcon,
-			className: "border-fail/60 bg-fail-wash text-fail-strong",
-		};
 	if (room.atp) return ATP_TAG[room.atp];
 	if (!room.status)
 		return {
 			label: "Sin orden",
 			Icon: MinusIcon,
 			className: "border-dashed border-rule text-graphite",
+		};
+	if (room.status !== "scheduled")
+		return {
+			label: WORK_ORDER_STATUS_LABELS[room.status],
+			Icon: CheckCircleIcon,
+			className: "border-ok/50 bg-ok-wash text-ok",
 		};
 	return {
 		label: WORK_ORDER_STATUS_LABELS[room.status],
@@ -533,7 +380,7 @@ export function FloorPlan({ data, large = false }: { data: FloorPlanData; large?
 			))}
 			<p className="flex flex-wrap gap-x-4 gap-y-1 text-2xs text-graphite">
 				<span>Cada habitación muestra su última orden programada hasta hoy.</span>
-				<span>Prioridad: vencida, no apta o escalada, resultado ATP, estado.</span>
+				<span>Primero se avisa si está vencida; luego, el resultado de la luminometría.</span>
 				<span>Borde punteado ámbar: aislamiento.</span>
 			</p>
 		</div>

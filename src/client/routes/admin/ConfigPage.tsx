@@ -2,7 +2,7 @@ import { ClockCounterClockwiseIcon } from "@phosphor-icons/react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { useState } from "react";
-import { formatDateTime, formatPercent, formatRlu } from "../../../shared/format.ts";
+import { formatDateTime, formatInteger, formatPercent } from "../../../shared/format.ts";
 import {
 	SETTING_GROUPS,
 	SETTINGS_BY_KEY,
@@ -16,7 +16,8 @@ import { ApiProblem, api } from "../../lib/api.ts";
 import { Button } from "../../ui/Button.tsx";
 import { Field } from "../../ui/Field.tsx";
 import { Message } from "../../ui/Message.tsx";
-import { Checkbox, Select } from "../../ui/Select.tsx";
+import { Checkbox } from "../../ui/Select.tsx";
+import { SkeletonList } from "../../ui/motion.tsx";
 import { Segmented } from "../../ui/Segmented.tsx";
 import { PageHeader } from "../common/PageHeader.tsx";
 
@@ -38,28 +39,10 @@ interface TargetRow {
 	isExample: boolean;
 }
 
-interface ThresholdSet {
-	id: string;
-	luminometerModel: string;
-	surfaceCategory: "near_patient" | "high_touch" | "environmental";
-	passMax: number;
-	cautionMax: number | null;
-	version: number;
-	effectiveFrom: string;
-	isExample: boolean;
-}
-
-const SURFACES: Record<ThresholdSet["surfaceCategory"], string> = {
-	near_patient: "Cerca del paciente",
-	high_touch: "Alto contacto",
-	environmental: "Ambiental",
-};
-
-type Tab = "parametros" | "metas" | "bandas";
+type Tab = "parametros" | "metas";
 const TABS: ReadonlyArray<{ value: Tab; label: string }> = [
 	{ value: "parametros", label: "Parámetros" },
 	{ value: "metas", label: "Metas" },
-	{ value: "bandas", label: "Bandas ATP" },
 ];
 
 const EXAMPLE_NOTE = "EJEMPLO — validar con el Comité de Infecciones";
@@ -86,44 +69,30 @@ function display(def: SettingDef, value: SettingValue): string {
 			return formatPercent(value as number, 0);
 		case "time":
 			return value as string;
-		case "list":
-			return (value as string[]).join(" · ");
-		case "reasons":
-			return (value as { label: string }[]).map((r) => r.label).join(" · ");
+		case "optional_integer":
+			return value === null ? "Sin definir" : `${formatInteger(value as number)} ${def.kind.unit}`;
 	}
 }
 
-/** Texto editable de un valor: listas una opción por línea; motivos «código | etiqueta». */
+/** Texto editable de un valor: los porcentajes, en puntos; un número sin definir, vacío. */
 function toDraft(def: SettingDef, value: SettingValue): string {
-	if (def.kind.type === "list") return (value as string[]).join("\n");
-	if (def.kind.type === "reasons")
-		return (value as { code: string; label: string }[])
-			.map((r) => `${r.code} | ${r.label}`)
-			.join("\n");
+	if (value === null) return "";
 	if (def.kind.type === "percent") return String(Math.round((value as number) * 100));
-	return String(value as string | number | boolean);
+	return String(value);
 }
 
 function fromDraft(def: SettingDef, draft: string | boolean): unknown {
 	if (typeof draft === "boolean") return draft;
-	const lines = draft
-		.split("\n")
-		.map((l) => l.trim())
-		.filter(Boolean);
+	const text = draft.trim();
 	switch (def.kind.type) {
-		case "list":
-			return lines;
-		case "reasons":
-			return lines.map((l) => {
-				const [code, ...label] = l.split("|");
-				return { code: (code ?? "").trim(), label: label.join("|").trim() };
-			});
+		case "optional_integer":
+			return text === "" ? null : Number(text);
 		case "integer":
-			return draft.trim() === "" ? Number.NaN : Number(draft);
+			return text === "" ? Number.NaN : Number(text);
 		case "percent":
-			return draft.trim() === "" ? Number.NaN : Number(draft) / 100;
+			return text === "" ? Number.NaN : Number(text) / 100;
 		default:
-			return draft.trim();
+			return text;
 	}
 }
 
@@ -185,7 +154,7 @@ function SettingEditor({ row, canWrite }: { row: SettingRow; canWrite: boolean }
 						<span className="font-mono text-sm font-semibold tabular">
 							{display(row, row.value)}
 						</span>
-						{row.isExample && (
+						{row.isExample && row.value !== null && (
 							<span className="rounded-xs border border-caution/40 bg-caution-wash px-1.5 text-2xs font-semibold text-caution">
 								{EXAMPLE_NOTE}
 							</span>
@@ -217,21 +186,6 @@ function SettingEditor({ row, canWrite }: { row: SettingRow; canWrite: boolean }
 					>
 						{kind.type === "boolean" ? (
 							<Checkbox label={row.label} checked={draft as boolean} onChange={setDraft} />
-						) : kind.type === "list" || kind.type === "reasons" ? (
-							<label className="flex flex-col gap-1.5 text-sm">
-								<span className="font-semibold">
-									{kind.type === "reasons"
-										? "Un motivo por línea: código | texto"
-										: "Una opción por línea"}
-								</span>
-								<textarea
-									className="min-h-32 rounded-sm border border-control bg-paper-raised p-2 font-mono text-sm"
-									value={draft as string}
-									onChange={(e) => setDraft(e.target.value)}
-									aria-invalid={Boolean(error)}
-								/>
-								{error && <span className="text-sm text-fail-strong">{error}</span>}
-							</label>
 						) : (
 							<Field
 								label={row.label}
@@ -240,7 +194,7 @@ function SettingEditor({ row, canWrite }: { row: SettingRow; canWrite: boolean }
 								value={draft as string}
 								onChange={(e) => setDraft(e.target.value)}
 								error={error}
-								{...(kind.type === "integer"
+								{...(kind.type === "integer" || kind.type === "optional_integer"
 									? { suffix: kind.unit, min: kind.min, max: kind.max }
 									: kind.type === "percent"
 										? { suffix: "%", min: kind.min, max: kind.max }
@@ -293,8 +247,8 @@ function ParametersTab({ canWrite }: { canWrite: boolean }) {
 		queryKey: ["config", "settings"],
 		queryFn: () => api<SettingRow[]>("/admin/config/settings"),
 	});
-	const [group, setGroup] = useState<SettingGroup>("atp");
-	if (settings.isPending) return <p className="text-graphite">Cargando parámetros…</p>;
+	const [group, setGroup] = useState<SettingGroup>("round");
+	if (settings.isPending) return <SkeletonList label="Cargando parámetros…" />;
 	if (settings.error)
 		return (
 			<Message tone="fail" title="No se pudieron cargar los parámetros">
@@ -326,12 +280,17 @@ function ParametersTab({ canWrite }: { canWrite: boolean }) {
 						<SettingEditor key={`${row.key}-${row.version}`} row={row} canWrite={canWrite} />
 					))}
 				</ul>
+				{group === "round" && (
+					<p className="mt-3 text-sm">
+						El texto que se acepta al firmar la ronda se edita en{" "}
+						<Link to="/admin/firma">Configuración › Texto de la firma</Link>.
+					</p>
+				)}
 				{group === "scheduling" && (
 					<p className="mt-3 text-sm">
 						Los festivos se ajustan en{" "}
 						<Link to="/admin/configuracion/festivos">Configuración › Festivos</Link>. Sedes, pisos,
-						servicios, tipos, frecuencias, protocolos y plantillas se editan en{" "}
-						<Link to="/catalogo">Catálogo</Link>.
+						servicios y tipos se editan en <Link to="/catalogo">Catálogo</Link>.
 					</p>
 				)}
 			</section>
@@ -446,161 +405,7 @@ function TargetsTab({ canWrite }: { canWrite: boolean }) {
 	);
 }
 
-function ThresholdsTab({ canWrite }: { canWrite: boolean }) {
-	const client = useQueryClient();
-	const data = useQuery({
-		queryKey: ["config", "thresholds"],
-		queryFn: () => api<{ sets: ThresholdSet[]; models: string[] }>("/admin/config/thresholds"),
-	});
-	const [form, setForm] = useState({
-		luminometerModel: "",
-		surfaceCategory: "near_patient" as ThresholdSet["surfaceCategory"],
-		passMax: "",
-		cautionMax: "",
-	});
-	const save = useMutation({
-		mutationFn: () =>
-			api("/admin/config/thresholds", {
-				method: "POST",
-				body: {
-					luminometerModel: form.luminometerModel,
-					surfaceCategory: form.surfaceCategory,
-					passMax: Number(form.passMax),
-					cautionMax: form.cautionMax === "" ? null : Number(form.cautionMax),
-				},
-			}),
-		onSuccess: async () => {
-			setForm({ ...form, passMax: "", cautionMax: "" });
-			await client.invalidateQueries({ queryKey: ["config", "thresholds"] });
-		},
-	});
-	if (data.isPending) return <p className="text-graphite">Cargando bandas…</p>;
-	if (data.error)
-		return (
-			<Message tone="fail" title="No se pudieron cargar las bandas">
-				{problemText(data.error)}
-			</Message>
-		);
-	// Vigentes: la versión más alta por modelo y categoría.
-	const current = new Map<string, ThresholdSet>();
-	for (const s of data.data.sets) {
-		const k = `${s.luminometerModel}|${s.surfaceCategory}`;
-		if (!current.has(k)) current.set(k, s);
-	}
-	const models = [
-		...new Set([...data.data.models, ...data.data.sets.map((s) => s.luminometerModel)]),
-	];
-	return (
-		<div className="flex flex-col gap-6">
-			<p className="max-w-3xl text-sm text-graphite">
-				Las bandas son por modelo de luminómetro y categoría de superficie: las RLU de marcas
-				distintas no son comparables. Cada cambio crea una versión; las lecturas guardan la versión
-				con la que se evaluaron.
-			</p>
-			<table className="w-full max-w-4xl text-sm">
-				<thead>
-					<tr className="border-b border-rule text-left text-xs text-graphite">
-						<th scope="col" className="py-2 font-semibold">
-							Modelo
-						</th>
-						<th scope="col" className="py-2 font-semibold">
-							Superficie
-						</th>
-						<th scope="col" className="py-2 text-right font-semibold">
-							Conforme hasta
-						</th>
-						<th scope="col" className="py-2 text-right font-semibold">
-							Precaución hasta
-						</th>
-						<th scope="col" className="py-2 pl-3 font-semibold">
-							Versión
-						</th>
-					</tr>
-				</thead>
-				<tbody>
-					{[...current.values()].map((s) => (
-						<tr key={s.id} className="border-b border-rule">
-							<th scope="row" className="py-2 text-left font-semibold">
-								{s.luminometerModel}
-							</th>
-							<td className="py-2">{SURFACES[s.surfaceCategory]}</td>
-							<td className="py-2 text-right font-mono tabular">{formatRlu(s.passMax)}</td>
-							<td className="py-2 text-right font-mono tabular">
-								{s.cautionMax === null ? "Sin banda" : formatRlu(s.cautionMax)}
-							</td>
-							<td className="py-2 pl-3 text-xs">
-								v{s.version} · {formatDateTime(s.effectiveFrom)}
-								{s.isExample && <span className="block text-2xs text-caution">{EXAMPLE_NOTE}</span>}
-							</td>
-						</tr>
-					))}
-				</tbody>
-			</table>
-			{canWrite && (
-				<form
-					className="surface flex max-w-4xl flex-col gap-3 p-4"
-					onSubmit={(e) => {
-						e.preventDefault();
-						save.mutate();
-					}}
-				>
-					<h2 className="font-semibold">Nueva versión de bandas</h2>
-					<div className="grid grid-cols-1 gap-3 md:grid-cols-4">
-						<Select
-							label="Modelo"
-							placeholder="Elija un modelo"
-							value={form.luminometerModel}
-							onChange={(e) => setForm({ ...form, luminometerModel: e.target.value })}
-							options={models.map((m) => ({ value: m, label: m }))}
-							required
-						/>
-						<Select
-							label="Superficie"
-							value={form.surfaceCategory}
-							onChange={(e) =>
-								setForm({
-									...form,
-									surfaceCategory: e.target.value as ThresholdSet["surfaceCategory"],
-								})
-							}
-							options={Object.entries(SURFACES).map(([value, label]) => ({ value, label }))}
-						/>
-						<Field
-							label="Conforme hasta"
-							type="number"
-							min={0}
-							suffix="RLU"
-							required
-							value={form.passMax}
-							onChange={(e) => setForm({ ...form, passMax: e.target.value })}
-						/>
-						<Field
-							label="Precaución hasta"
-							hint="Vacío: sin banda de precaución"
-							type="number"
-							min={0}
-							suffix="RLU"
-							value={form.cautionMax}
-							onChange={(e) => setForm({ ...form, cautionMax: e.target.value })}
-						/>
-					</div>
-					{save.error && (
-						<Message tone="fail" title="No se guardaron las bandas">
-							{problemText(save.error)}
-						</Message>
-					)}
-					<div>
-						<Button type="submit" disabled={save.isPending}>
-							{save.isPending ? "Guardando…" : "Guardar versión nueva"}
-						</Button>
-					</div>
-				</form>
-			)}
-		</div>
-	);
-}
-
-/** Configuración (§4.11): parámetros, metas y bandas versionados y auditados. */
+/** Configuración (§4.11): parámetros y metas versionados y auditados. */
 export function ConfigPage() {
 	const roles = rolesOf(useSession());
 	const canWrite = roles.includes("admin");
@@ -617,7 +422,6 @@ export function ConfigPage() {
 				</div>
 				{tab === "parametros" && <ParametersTab canWrite={canWrite} />}
 				{tab === "metas" && <TargetsTab canWrite={canWrite} />}
-				{tab === "bandas" && <ThresholdsTab canWrite={canWrite} />}
 			</div>
 		</div>
 	);

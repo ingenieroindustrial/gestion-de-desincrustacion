@@ -10,7 +10,6 @@ export const CATALOG_TABS = [
 	{ to: "/catalogo/plantillas", label: "Plantillas" },
 	{ to: "/catalogo/protocolos", label: "Protocolos" },
 	{ to: "/catalogo/insumos", label: "Insumos" },
-	{ to: "/catalogo/cuadrillas", label: "Cuadrillas" },
 ] as const;
 
 /** Catálogo maestro (§4.1): pestañas por entidad; cada cambio queda en la bitácora. */
@@ -18,8 +17,8 @@ export function CatalogPage() {
 	return (
 		<>
 			<PageHeader title="Catálogo" eyebrow="Datos maestros">
-				Estructura física, activos, tipos, plantillas, protocolos, insumos y cuadrillas. Nada se
-				borra: lo que ya no se usa se archiva.
+				Estructura física, activos, tipos, plantillas, protocolos e insumos. Nada se borra: lo que
+				ya no se usa se archiva.
 			</PageHeader>
 			<nav
 				aria-label="Secciones del catálogo"

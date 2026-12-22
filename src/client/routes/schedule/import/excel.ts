@@ -9,8 +9,8 @@ import { excel } from "../../catalog/import/excel.ts";
 export const SCHEDULE_SHEET = "Programación";
 const INK = "FF0F2340";
 
-/** Plantilla de programación: encabezados, listas de tipo, prioridad y cuadrilla, e instrucciones. */
-export async function buildScheduleTemplate(crews: string[]): Promise<Blob> {
+/** Plantilla de programación: encabezados, listas de tipo y prioridad, e instrucciones. */
+export async function buildScheduleTemplate(): Promise<Blob> {
 	const { Workbook } = await excel();
 	const wb = new Workbook();
 	wb.creator = "Gestión de Desincrustación";
@@ -33,7 +33,6 @@ export async function buildScheduleTemplate(crews: string[]): Promise<Blob> {
 	const columns: [string, string[]][] = [
 		["Tipo", Object.values(WORK_ORDER_KIND_LABELS)],
 		["Prioridad", Object.values(PRIORITY_LABELS)],
-		["Cuadrilla", crews],
 	];
 	columns.forEach(([title, values], i) => {
 		lists.getColumn(i + 1).width = 28;
@@ -50,7 +49,6 @@ export async function buildScheduleTemplate(crews: string[]): Promise<Blob> {
 	const listFor: Partial<Record<string, string>> = {
 		kind: ref(0, columns[0]?.[1].length ?? 0),
 		priority: ref(1, columns[1]?.[1].length ?? 0),
-		crew: ref(2, crews.length),
 	};
 	SCHEDULE_IMPORT_COLUMNS.forEach((c, i) => {
 		const formula = listFor[c.key];

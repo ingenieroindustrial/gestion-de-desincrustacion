@@ -189,6 +189,7 @@
 		*::before,
 		*::after {
 			animation-duration: 1ms !important;
+			animation-delay: 0ms !important;
 			animation-iteration-count: 1 !important;
 			transition-duration: 1ms !important;
 		}
@@ -351,5 +352,339 @@
 	}
 	.report-print-root thead {
 		display: table-header-group;
+	}
+}
+
+/* ── Movimiento (ADR 0030) ─────────────────────────────────────────────
+ * Corto y con motivo: entrada de contenido, confirmación de una acción y
+ * cambio de pantalla. Con «reducir movimiento» todo queda en 1 ms. */
+@keyframes rise {
+	from {
+		opacity: 0;
+		transform: translateY(10px);
+	}
+}
+@keyframes pop {
+	0% {
+		transform: scale(0.6);
+		opacity: 0;
+	}
+	60% {
+		transform: scale(1.12);
+		opacity: 1;
+	}
+}
+@keyframes draw {
+	from {
+		stroke-dashoffset: var(--length, 100);
+	}
+}
+@keyframes grow-x {
+	from {
+		transform: scaleX(0);
+	}
+}
+@keyframes grow-y {
+	from {
+		transform: scaleY(0);
+	}
+}
+@keyframes shimmer {
+	to {
+		background-position: -200% 0;
+	}
+}
+@keyframes leave {
+	to {
+		opacity: 0;
+		transform: translateX(28px);
+	}
+}
+
+@layer components {
+	/* Entrada escalonada: `style={{ "--i": n }}`; el retraso se topa para que nadie espere. */
+	.rise {
+		animation: rise 340ms var(--ease-settle) backwards;
+		animation-delay: calc(min(var(--i, 0), 10) * 28ms);
+	}
+	.pop {
+		animation: pop 320ms var(--ease-settle) backwards;
+	}
+	.draw {
+		stroke-dasharray: var(--length, 100);
+		animation: draw 520ms var(--ease-settle) backwards;
+	}
+	.grow-x {
+		transform-origin: left;
+		animation: grow-x 620ms var(--ease-settle) backwards;
+	}
+	.grow-y {
+		transform-origin: bottom;
+		animation: grow-y 520ms var(--ease-settle) backwards;
+		animation-delay: calc(min(var(--i, 0), 31) * 12ms);
+	}
+	/* La fila que se acaba de marcar sale antes de que la lista se actualice. */
+	.leaving {
+		animation: leave 260ms ease-in forwards;
+		pointer-events: none;
+	}
+	/* Bloque de carga con la forma del contenido que viene. */
+	.skeleton {
+		border-radius: var(--radius-md);
+		background: linear-gradient(
+				100deg,
+				var(--color-paper-sunk) 40%,
+				var(--color-paper-raised) 50%,
+				var(--color-paper-sunk) 60%
+			)
+			0 0 / 200% 100%;
+		animation: shimmer 1.4s linear infinite;
+	}
+	/* Tarjeta que responde al puntero y al toque. */
+	.lift {
+		transition:
+			transform var(--duration-base) var(--ease-settle),
+			box-shadow var(--duration-base) var(--ease-settle),
+			border-color var(--duration-base) var(--ease-settle);
+	}
+	@media (hover: hover) {
+		.lift:hover {
+			transform: translateY(-2px);
+			border-color: color-mix(in oklab, var(--color-brand) 45%, var(--color-rule));
+			box-shadow: var(--shadow-float);
+		}
+	}
+	.lift:active {
+		transform: translateY(0) scale(0.995);
+	}
+	/* Trama de papel milimetrado del encabezado: textura de instrumento, sin degradado. */
+	.graph-paper {
+		background-image:
+			linear-gradient(color-mix(in oklab, var(--color-rule) 55%, transparent) 1px, transparent 1px),
+			linear-gradient(
+				90deg,
+				color-mix(in oklab, var(--color-rule) 55%, transparent) 1px,
+				transparent 1px
+			);
+		background-size: 20px 20px;
+		mask-image: linear-gradient(90deg, transparent 35%, #000);
+	}
+
+	dialog.sheet {
+		transition:
+			transform 260ms var(--ease-settle),
+			opacity 200ms ease,
+			overlay 260ms allow-discrete,
+			display 260ms allow-discrete;
+		opacity: 0;
+		transform: translateX(40px);
+	}
+	dialog.sheet[open] {
+		opacity: 1;
+		transform: none;
+	}
+	@starting-style {
+		dialog.sheet[open] {
+			opacity: 0;
+			transform: translateX(40px);
+		}
+	}
+	dialog.sheet::backdrop {
+		transition: background-color 260ms ease;
+	}
+	@starting-style {
+		dialog.sheet[open]::backdrop {
+			background-color: transparent;
+		}
+	}
+}
+
+/* Cambio de pantalla: entra el contenido; el encabezado y la navegación quedan quietos. */
+@keyframes page-in {
+	from {
+		opacity: 0;
+		transform: translateY(6px);
+	}
+}
+#contenido > :not(header, dialog) {
+	animation: page-in 220ms var(--ease-settle) backwards;
+}
+
+/* ── Informe de la ronda (ADR 0029): cuadrícula del formato en papel, en una hoja. ── */
+.round-sheet {
+	--line: #6b7a8f;
+	width: 190mm;
+	background: #fff;
+	color: #0f2340;
+	font-size: 8.5pt;
+	line-height: 1.3;
+}
+.round-sheet h2 {
+	margin-bottom: 0.8em;
+	border: 1px solid var(--line);
+	background: #dfe5ed;
+	padding: 0.45em;
+	text-align: center;
+	font-size: 1.25em;
+	font-weight: 700;
+	letter-spacing: 0.01em;
+}
+.round-sheet .sheet-head {
+	display: grid;
+	grid-template-columns: 1fr 1.25fr;
+	gap: 0.35em 2em;
+	margin-bottom: 0.7em;
+}
+.round-sheet .sheet-pair {
+	display: grid;
+	grid-template-columns: 9.5em 1fr;
+	border: 1px solid var(--line);
+}
+.round-sheet .sheet-label {
+	font-size: 0.82em;
+	font-weight: 700;
+	text-transform: uppercase;
+}
+.round-sheet .sheet-pair .sheet-label {
+	display: flex;
+	align-items: center;
+	border-right: 1px solid var(--line);
+	background: #dfe5ed;
+	padding: 0.35em 0.6em;
+}
+.round-sheet .sheet-value {
+	min-height: 2em;
+	padding: 0.3em 0.7em;
+	font-size: 1.08em;
+	font-weight: 600;
+}
+.round-sheet table {
+	width: 100%;
+	table-layout: fixed;
+	border-collapse: collapse;
+	margin-bottom: 0.7em;
+}
+.round-sheet th,
+.round-sheet td {
+	border: 1px solid var(--line);
+	padding: 0.25em 0.5em;
+	overflow-wrap: anywhere;
+}
+.round-sheet th {
+	background: #dfe5ed;
+	text-align: center;
+	font-size: 0.82em;
+	font-weight: 700;
+	text-transform: uppercase;
+}
+.round-sheet tr {
+	break-inside: avoid;
+}
+.round-sheet .sheet-center {
+	text-align: center;
+}
+.round-sheet .sheet-code {
+	font-family: var(--font-mono);
+}
+.round-sheet .sheet-notes {
+	white-space: pre-line;
+}
+.round-sheet .sheet-blank {
+	position: relative;
+	padding: 0;
+}
+.round-sheet .sheet-blank svg {
+	position: absolute;
+	inset: 0;
+	width: 100%;
+	height: 100%;
+}
+.round-sheet .sheet-blank line {
+	stroke: var(--line);
+	stroke-width: 1px;
+}
+.round-sheet .sheet-battery td {
+	height: 2em;
+}
+.round-sheet .sheet-end {
+	width: 45%;
+	margin: 0 auto 0.7em;
+}
+.round-sheet .sheet-signatures {
+	display: grid;
+	grid-template-columns: repeat(3, 1fr);
+	gap: 1.2em;
+	break-inside: avoid;
+}
+.round-sheet .sheet-signatures section {
+	border: 1px solid var(--line);
+}
+.round-sheet .sheet-signatures h3 {
+	border-bottom: 1px solid var(--line);
+	background: #dfe5ed;
+	padding: 0.3em;
+	text-align: center;
+	font-size: 0.82em;
+	font-weight: 700;
+	letter-spacing: 0;
+	text-transform: uppercase;
+}
+.round-sheet .sheet-signatures p {
+	min-height: 3.4em;
+	border-bottom: 1px solid var(--line);
+	padding: 0.35em 0.5em;
+}
+.round-sheet .sheet-signatures small {
+	display: block;
+	font-size: 0.85em;
+}
+.round-sheet .sheet-signatures div {
+	height: 6em;
+	padding: 0.35em 0.5em;
+}
+.round-sheet .sheet-signatures img {
+	width: 100%;
+	height: 4.6em;
+	object-fit: contain;
+}
+.round-sheet footer {
+	display: flex;
+	justify-content: space-between;
+	margin-top: 0.8em;
+	font-size: 0.82em;
+}
+
+.round-preview .round-sheet {
+	box-sizing: content-box;
+	padding: 10mm;
+	border-radius: var(--radius-lg);
+	box-shadow: var(--shadow-float);
+}
+
+.round-print-root {
+	display: none;
+}
+@page round {
+	size: portrait;
+	margin: 10mm;
+}
+@media print {
+	body:has(.round-print-root) > :not(.round-print-root) {
+		display: none !important;
+	}
+	body:has(.round-print-root) {
+		background: #fff;
+	}
+	.round-print-root {
+		display: block;
+		page: round;
+		-webkit-print-color-adjust: exact;
+		print-color-adjust: exact;
+	}
+	.round-print-root .round-sheet {
+		width: 100%;
+	}
+	.round-print-root .round-sheet:not(:last-child) {
+		break-after: page;
 	}
 }
