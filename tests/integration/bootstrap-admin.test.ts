@@ -26,7 +26,10 @@ describe("administrador inicial de un entorno", () => {
 			mustChangePassword: boolean;
 		};
 		expect(body.mustChangePassword).toBe(true);
-		expect(body.roles).toEqual([{ role: "admin", siteId: null, unitId: null }]);
+		// ADR 0026: el Administrador actúa con todos los roles, sin alcance.
+		expect(body.roles[0]).toEqual({ role: "admin", siteId: null, unitId: null });
+		expect(body.roles).toHaveLength(9);
+		expect(body.roles.every((g: { siteId: unknown }) => g.siteId === null)).toBe(true);
 		const roles = await env.DB.prepare("SELECT COUNT(*) AS n FROM roles").first<{ n: number }>();
 		expect(roles?.n).toBeGreaterThanOrEqual(9);
 	});

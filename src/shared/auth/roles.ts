@@ -103,11 +103,13 @@ export const DESK_NAV: ReadonlyArray<NavItem> = [
 		roles: ["requester", "coordinator"],
 		phase: 0,
 	},
+	// Quien tiene un rol de escritorio y también Biomédico (por ejemplo, el Administrador, ADR 0026).
+	{ to: "/campo", label: "Mi turno", icon: "shift", roles: ["biomedical"], phase: 0 },
 	{
 		to: "/campo/entregas",
 		label: "Entregas",
 		icon: "handover",
-		roles: ["receiver"],
+		roles: ["receiver", "biomedical"],
 		phase: 0,
 	},
 	{
