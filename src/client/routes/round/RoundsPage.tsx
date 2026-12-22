@@ -115,7 +115,7 @@ export function RoundsPage({ initialView = "fill" }: { initialView?: View }) {
 								)
 							}
 						>
-							{saved.queued && "Se envía sola al volver la señal. "}
+							{saved.queued && "Se enviará automáticamente al volver la señal. "}
 							{saved.gaps.length > 0
 								? `Para firmarla falta ${saved.gaps.join(", ")}.`
 								: "Sigue con la próxima; al final firmas una vez por habitación."}

@@ -68,11 +68,11 @@ export const GUIDES = {
 		},
 		{
 			title: "Un toque y queda marcada",
-			text: "Al terminar la visita, toca «Realizada». Entra sola en el informe de rondas. Si te equivocaste, puedes deshacerlo.",
+			text: "Al terminar la visita, toca «Realizada» y se agregará automáticamente al informe de rondas. Si te equivocaste, puedes deshacerlo.",
 		},
 		{
 			title: "También funciona sin señal",
-			text: "Lo que marques queda en el teléfono con el aviso «Por enviar» y sale solo al volver la conexión.",
+			text: "Lo que marques queda en el teléfono con el aviso «Por enviar» y se envía automáticamente al volver la conexión.",
 		},
 	],
 	round: [
@@ -92,7 +92,7 @@ export const GUIDES = {
 	roundReport: [
 		{
 			title: "Una hoja por habitación y día",
-			text: "Cada visita realizada entra sola aquí, en el día en que se hizo.",
+			text: "Cada visita realizada se agrega automáticamente aquí, en el día en que se hizo.",
 		},
 		{
 			title: "Completa lo que falta",

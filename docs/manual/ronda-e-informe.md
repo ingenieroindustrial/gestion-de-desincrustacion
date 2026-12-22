@@ -30,7 +30,7 @@ Hay tres firmas: **Entregado por**, **Recibido por** y **Revisado por**. Cada pe
 - Una ronda cerrada no se edita. Usa **Agregar adenda**.
 
 ## Informe de rondas
-**Ronda → Informe de rondas.** Cada visita que se marca como realizada entra sola aquí, en el día en que se hizo. Hay **una hoja por fecha de realización y habitación**, con los equipos que están en ella. Un equipo sin habitación tiene su propia hoja. Cada hoja solo trae lo que se marcó como realizado en esa fecha.
+**Ronda → Informe de rondas.** Cada visita que se marca como realizada se agrega automáticamente aquí, en el día en que se hizo. Hay **una hoja por fecha de realización y habitación**, con los equipos que están en ella. Un equipo sin habitación tiene su propia hoja. Cada hoja solo trae lo que se marcó como realizado en esa fecha.
 
 ![Informe de rondas](img/informe-1440.webp)
 

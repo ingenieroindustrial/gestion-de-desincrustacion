@@ -96,8 +96,8 @@ export function InventoryPage({
 					</Link>
 				}
 			>
-				La programación del mes sale de estos dos inventarios. Define qué entra solo, cada cuánto,
-				en qué días y qué se programa junto.
+				La programación del mes sale de estos dos inventarios. Define qué se programa
+				automáticamente, cada cuánto, en qué días y qué se programa junto.
 			</PageHeader>
 			<div className="flex flex-col gap-5 px-4 py-6 md:px-8">
 				{siteId && (

@@ -145,7 +145,8 @@ export function RoundReportPage({
 					</>
 				}
 			>
-				Una hoja por fecha de realización y habitación. Cada visita realizada entra sola en la suya.
+				Una hoja por fecha de realización y habitación. Cada visita realizada se agrega
+				automáticamente a la suya.
 			</PageHeader>
 			<div className="flex flex-col gap-6 px-4 py-6 md:px-8">
 				{!search.ids && !search.roomId && (

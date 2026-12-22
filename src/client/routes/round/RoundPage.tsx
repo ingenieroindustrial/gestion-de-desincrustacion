@@ -249,7 +249,7 @@ function RoundBody({ id, detail, local }: { id: string; detail: RoundDetail; loc
 								tone="ok"
 								title={notice === "sent" ? "Ronda guardada" : "Ronda guardada en este dispositivo"}
 							>
-								{notice === "queued" && "Se envía sola al volver la señal. "}
+								{notice === "queued" && "Se enviará automáticamente al volver la señal. "}
 								{content && roundGaps(content).length > 0
 									? "Ya está en el informe. Para firmarla, completa lo que falta."
 									: "Ya puedes firmarla."}

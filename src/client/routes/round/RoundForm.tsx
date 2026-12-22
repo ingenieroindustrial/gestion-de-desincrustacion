@@ -223,7 +223,7 @@ export function RoundForm({
 			{!compact && (
 				<Section
 					title="Visita"
-					hint="La hora se pone sola, según cuándo se marcó la visita. Cámbiala si fue distinta."
+					hint="La hora se llena automáticamente, según cuándo se marcó la visita. Cámbiala si fue distinta."
 					index={0}
 				>
 					<div className="grid gap-4 md:grid-cols-2">

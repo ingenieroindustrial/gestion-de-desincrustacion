@@ -11,14 +11,14 @@ Cada rol ve solo su menú. Empieza por la guía de tu rol.
 
 La tabla completa de permisos está en [Roles y permisos](roles.md).
 
-El recorrido del mes: **Programación** propone y confirma las fechas, **Seguimiento Biomédica** marca lo realizado, la visita entra sola en el **informe de rondas** y ahí se registran la luminometría y las firmas.
+El recorrido del mes: **Programación** propone y confirma las fechas, **Seguimiento Biomédica** marca lo realizado, la visita se agrega automáticamente al **informe de rondas** y ahí se registran la luminometría y las firmas.
 
 Para el equipo técnico: [Usuarios de staging y previews](usuarios-entorno.md) · [Guía de salida a producción](guia-produccion.md).
 
 ## Para todos
 - **Ingresar:** usuario y contraseña que te entrega el Administrador. En el primer ingreso la aplicación te pide cambiarla.
 - **Olvidé mi contraseña:** pídele al Administrador una contraseña nueva. Tras 5 intentos fallidos la cuenta se bloquea 15 minutos o hasta que el Administrador la desbloquee.
-- **¿Cómo funciona?:** junto al título de cada módulo, Zero lo explica en tres pasos. Aparece solo la primera vez; en **Perfil** puedes activarlo o apagarlo.
+- **¿Cómo funciona?:** junto al título de cada módulo, Zero lo explica en tres pasos. Aparece automáticamente la primera vez; en **Perfil** puedes activarlo o apagarlo.
 
   ![Zero explica el Seguimiento](img/zero-seguimiento-1440.webp)
 - **Perfil:** cambia tu contraseña y las notificaciones que quieres recibir.
