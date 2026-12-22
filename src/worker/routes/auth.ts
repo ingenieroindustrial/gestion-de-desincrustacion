@@ -6,7 +6,13 @@ import { checkPassword, PASSWORD_PROBLEM_MESSAGES } from "../../shared/auth/cred
 import { setPinSchema } from "../../shared/handover/schemas.ts";
 import { audit } from "../audit.ts";
 import { requireAuth } from "../auth/middleware.ts";
-import { clearSessionCookie, loadRoles, revokeSessions, startSession } from "../auth/session.ts";
+import {
+	clearSessionCookie,
+	effectiveRoles,
+	loadRoles,
+	revokeSessions,
+	startSession,
+} from "../auth/session.ts";
 import type { AppEnv } from "../env.ts";
 import { ApiError, readJson } from "../http/problem.ts";
 import {
@@ -121,7 +127,7 @@ export const authRoutes = new Hono<AppEnv>()
 
 		return c.json({
 			user: { id: user.id, username: user.username, fullName: user.fullName },
-			roles: await loadRoles(db, user.id),
+			roles: effectiveRoles(await loadRoles(db, user.id)),
 			mustChangePassword: user.mustChangePassword,
 		});
 	})

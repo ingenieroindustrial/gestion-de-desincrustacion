@@ -2,6 +2,7 @@ import { and, eq, ne } from "drizzle-orm";
 import type { Context } from "hono";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
 import { roles, sessions, userRoles, users } from "../../../db/schema/index.ts";
+import { ROLE_KEYS } from "../../../db/schema/people.ts";
 import type { AppEnv, CurrentUser, Database } from "../env.ts";
 import { toBase64Url } from "../security/password.ts";
 
@@ -81,6 +82,27 @@ export async function loadRoles(db: Database, userId: string) {
 	return rows;
 }
 
+type Grant = Awaited<ReturnType<typeof loadRoles>>[number];
+
+/**
+ * Roles con los que actúa el usuario (ADR 0026): el Administrador puede hacer
+ * lo de todos los roles, con el mismo alcance de su rol de Administrador.
+ * Las pantallas de Usuarios siguen mostrando y editando los roles asignados.
+ */
+export function effectiveRoles(grants: Grant[]): Grant[] {
+	const admins = grants.filter((g) => g.role === "admin");
+	if (admins.length === 0) return grants;
+	const out = [...grants];
+	for (const role of ROLE_KEYS) {
+		if (role === "admin") continue;
+		for (const a of admins) {
+			if (!out.some((g) => g.role === role && g.siteId === a.siteId && g.unitId === a.unitId))
+				out.push({ role, siteId: a.siteId, unitId: a.unitId });
+		}
+	}
+	return out;
+}
+
 /**
  * Resuelve el usuario de la cookie. Devuelve null si no hay sesión, si venció
  * por tiempo total o por inactividad, o si el usuario está inactivo.
@@ -129,7 +151,7 @@ export async function resolveSession(
 		username: row.user.username,
 		fullName: row.user.fullName,
 		mustChangePassword: row.user.mustChangePassword,
-		roles: await loadRoles(db, row.user.id),
+		roles: effectiveRoles(await loadRoles(db, row.user.id)),
 		sessionId: id,
 	};
 }

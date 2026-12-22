@@ -22,7 +22,7 @@ import { uuidv7 } from "../../shared/ids.ts";
 import { transition } from "../../shared/work-order/state-machine.ts";
 import { audit } from "../audit.ts";
 import { canAccessScope, requireAuth, requireRole } from "../auth/middleware.ts";
-import { loadRoles } from "../auth/session.ts";
+import { effectiveRoles, loadRoles } from "../auth/session.ts";
 import type { AppEnv, CurrentUser } from "../env.ts";
 import { generateCertificate, verificationUrl } from "../handover/certificate.ts";
 import {
@@ -219,7 +219,7 @@ async function checkReceiverPin(c: C, head: OrderHead, userId: string, pin: stri
 			lockedUntil: string | null;
 			active: number;
 		}>();
-	const roles = target?.active ? await loadRoles(c.get("db"), target.id) : [];
+	const roles = target?.active ? effectiveRoles(await loadRoles(c.get("db"), target.id)) : [];
 	if (!target || !canAccessScope(roles, "receiver", { siteId: head.siteId, unitId: head.unitId })) {
 		throw new ApiError(422, "validation_failed", "Hay datos por corregir", undefined, {
 			"receiver.userId": ["Esa persona no puede recibir entregas de este servicio."],

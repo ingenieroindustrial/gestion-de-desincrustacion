@@ -62,6 +62,14 @@ function DeskShell() {
 	const roles = rolesOf(session);
 	const signOut = useSignOut();
 	const nav = navFor(roles);
+	const client = useQueryClient();
+	const fieldWork = roles.includes("biomedical");
+	// Si también registra en campo, la cola sin conexión se envía al volver la señal (§4.3).
+	useEffect(() => (fieldWork ? startOutboxSync(client) : undefined), [client, fieldWork]);
+	// El Administrador actúa con todos los roles (ADR 0026); la barra muestra solo su cargo.
+	const context = roles.includes("admin")
+		? ROLE_LABELS.admin
+		: roles.map((r) => ROLE_LABELS[r]).join(" · ");
 
 	return (
 		<div className="flex min-h-dvh flex-col">
@@ -71,7 +79,7 @@ function DeskShell() {
 			>
 				Saltar al contenido
 			</a>
-			<AppBar glass context={roles.map((r) => ROLE_LABELS[r]).join(" · ")}>
+			<AppBar glass context={context}>
 				<NotificationBell />
 				<span className="hidden text-sm md:inline">{session.fullName}</span>
 				<Button variant="secondary" icon={<SignOutIcon size={16} />} onClick={signOut}>

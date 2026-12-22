@@ -11,6 +11,8 @@ Cada rol ve solo su menú. Empiece por la guía de su rol.
 | Receptor | Recibe la habitación o el equipo y firma la entrega | [Solicitudes y recepción](solicitudes-y-recepcion.md) · [Entrega y acta](entrega-y-acta.md) |
 | Calidad, Gerencia | Consultan el tablero, los informes y las órdenes | [Tablero e informes](tablero-e-informes.md) |
 
+La tabla completa de permisos está en [Roles y permisos](roles.md).
+
 El operario hace la limpieza física y no usa la aplicación.
 
 Para el equipo técnico: [Usuarios de staging y previews](usuarios-entorno.md) · [Guía de salida a producción](guia-produccion.md).

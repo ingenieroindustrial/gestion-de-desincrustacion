@@ -27,7 +27,8 @@ const MATRIX: { path: string; allowed: Role[] }[] = [
 	{ path: "/dashboard", allowed: ["coordinator", "quality", "management", "admin"] },
 	{ path: "/reports/monthly", allowed: ["coordinator", "quality", "management", "admin"] },
 	{ path: "/orders/no-existe", allowed: ["coordinator", "quality", "management", "admin"] },
-	{ path: "/field/shift", allowed: ["biomedical"] },
+	// ADR 0026: el Administrador también actúa como Biomédico.
+	{ path: "/field/shift", allowed: ["biomedical", "admin"] },
 	{ path: "/handover/pending", allowed: ["biomedical", "receiver", "coordinator", "admin"] },
 	{ path: "/work-orders", allowed: ["coordinator", "quality", "admin"] },
 	{ path: "/schedule-plans", allowed: ["coordinator", "quality", "admin"] },
