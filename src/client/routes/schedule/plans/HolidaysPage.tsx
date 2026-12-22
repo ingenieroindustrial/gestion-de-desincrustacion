@@ -4,7 +4,7 @@ import { useState } from "react";
 import type { Role } from "../../../../shared/auth/roles.ts";
 import { formatIsoDay } from "../../../../shared/format.ts";
 import type { Holiday } from "../../../../shared/scheduling/holidays.ts";
-import { isoWeekday, WEEKDAY_LABELS } from "../../../../shared/scheduling/recurrence.ts";
+import { isoWeekday, WEEKDAY_LABELS } from "../../../../shared/scheduling/days.ts";
 import { queryClient } from "../../../auth/session.ts";
 import { api, ApiProblem } from "../../../lib/api.ts";
 import { Button } from "../../../ui/Button.tsx";
@@ -47,8 +47,8 @@ export function HolidaysPage({ roles }: { roles: Role[] }) {
 	return (
 		<>
 			<PageHeader title="Festivos" eyebrow="Configuración">
-				Se calculan cada año con la Ley Emiliani y la Semana Santa. Los servicios que no programan
-				en festivos los saltan en los planes masivos.
+				Se calculan cada año con la Ley Emiliani y la Semana Santa. La programación mensual los
+				salta.
 			</PageHeader>
 			<div className="grid gap-8 px-4 py-6 md:px-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,20rem)]">
 				<section className="flex flex-col gap-3">

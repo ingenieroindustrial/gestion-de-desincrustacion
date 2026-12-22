@@ -8,7 +8,7 @@ import { Link } from "@tanstack/react-router";
 import { type ChangeEvent, useId, useMemo, useState } from "react";
 import type { Role } from "../../../../shared/auth/roles.ts";
 import { formatInteger, formatIsoDay, formatPercent } from "../../../../shared/format.ts";
-import { writeBudget } from "../../../../shared/scheduling/plan.ts";
+import { writeBudget } from "../../../../shared/scheduling/budget.ts";
 import {
 	duplicateOrderErrors,
 	mapScheduleHeaders,
@@ -27,7 +27,7 @@ import { EmptyState, Message } from "../../../ui/Message.tsx";
 import { Segmented } from "../../../ui/Segmented.tsx";
 import { Select } from "../../../ui/Select.tsx";
 import { download, readRows } from "../../catalog/import/excel.ts";
-import { type Crew, type Site, useCatalogList } from "../../catalog/api.ts";
+import { type Site, useCatalogList } from "../../catalog/api.ts";
 import { PageHeader } from "../../common/PageHeader.tsx";
 import { ORDERS_KEY } from "../api.ts";
 import { type Batch, BATCHES_KEY } from "../plans/api.ts";
@@ -54,22 +54,17 @@ const chunks = <T,>(xs: T[], size: number) =>
 
 /** Importación de la programación desde Excel o CSV (§4.2): plantilla, errores por fila y lote. */
 export function ScheduleImportPage({ roles }: { roles: Role[] }) {
-	const canWrite = roles.some((r) => r === "coordinator" || r === "admin");
+	const canWrite = roles.some((r) => r === "coordinator" || r === "biomedical" || r === "admin");
 	const sites = useCatalogList<Site>("sites", "/catalog/sites");
-	const crews = useCatalogList<Crew>("crews", "/catalog/crews");
 	const [siteId, setSiteId] = useState("");
 	const [stage, setStage] = useState<Stage>({ kind: "idle" });
 	const [filter, setFilter] = useState<"issues" | "all">("issues");
 	const [progress, setProgress] = useState<Progress>({ batchId: null, done: [] });
 	const [commitError, setCommitError] = useState<string | null>(null);
 	const inputId = useId();
-	const siteCrews = (crews.data ?? []).filter((c) => c.active && c.siteId === siteId);
 
 	async function getTemplate() {
-		download(
-			await buildScheduleTemplate(siteCrews.map((c) => c.name)),
-			"plantilla-programacion.xlsx",
-		);
+		download(await buildScheduleTemplate(), "plantilla-programacion.xlsx");
 	}
 
 	async function onFile(event: ChangeEvent<HTMLInputElement>) {
@@ -231,7 +226,7 @@ export function ScheduleImportPage({ roles }: { roles: Role[] }) {
 				eyebrow="Programación"
 				actions={
 					<Link to="/programacion/lotes" className={buttonClasses("quiet")}>
-						Ver lotes
+						Ver historial
 					</Link>
 				}
 			>
@@ -240,8 +235,8 @@ export function ScheduleImportPage({ roles }: { roles: Role[] }) {
 			</PageHeader>
 			<div className="flex max-w-6xl flex-col gap-6 px-4 py-6 md:px-8">
 				{!canWrite ? (
-					<Message title="Solo Coordinación importa la programación">
-						Pida a la coordinación que cargue el archivo.
+					<Message title="Su rol no importa la programación">
+						Pida a Coordinación o a Biomédica que cargue el archivo.
 					</Message>
 				) : (
 					<ol className="grid gap-4 md:grid-cols-2">
@@ -261,8 +256,7 @@ export function ScheduleImportPage({ roles }: { roles: Role[] }) {
 									.map((s) => ({ value: s.id, label: s.name }))}
 							/>
 							<p className="text-sm text-graphite">
-								Trae listas de tipo, prioridad y las cuadrillas de la sede, y una hoja de
-								instrucciones.
+								Trae las listas de tipo y prioridad, y una hoja de instrucciones.
 							</p>
 							<div>
 								<Button variant="secondary" onClick={() => void getTemplate()} disabled={!siteId}>
@@ -323,7 +317,7 @@ export function ScheduleImportPage({ roles }: { roles: Role[] }) {
 										Ver programación
 									</Link>
 									<Link to="/programacion/lotes" className={buttonClasses("secondary")}>
-										Ver lotes
+										Ver historial
 									</Link>
 								</div>
 							}
@@ -515,9 +509,6 @@ function Preview({
 									<th scope="col" className="py-2 pr-4">
 										Tipo
 									</th>
-									<th scope="col" className="py-2 pr-4">
-										Cuadrilla
-									</th>
 									<th scope="col" className="py-2">
 										Resultado
 									</th>
@@ -539,7 +530,6 @@ function Preview({
 										<td className="py-3 pr-4">
 											{r.data ? WORK_ORDER_KIND_LABELS[r.data.kind] : "—"}
 										</td>
-										<td className="py-3 pr-4">{r.crewName ?? (r.data?.crew || "Sin asignar")}</td>
 										<td className="py-3">
 											{r.errors.length > 0 ? (
 												<ul className="flex flex-col gap-1">

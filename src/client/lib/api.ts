@@ -38,14 +38,17 @@ const OFFLINE: ProblemBody = {
 
 export async function api<T>(
 	path: string,
-	init: { method?: string; body?: unknown } = {},
+	init: { method?: string; body?: unknown; headers?: Record<string, string> } = {},
 ): Promise<T> {
 	let response: Response;
 	try {
 		response = await fetch(`/api/v1${path}`, {
 			method: init.method ?? "GET",
 			credentials: "same-origin",
-			headers: init.body === undefined ? {} : { "content-type": "application/json" },
+			headers: {
+				...(init.body === undefined ? {} : { "content-type": "application/json" }),
+				...init.headers,
+			},
 			...(init.body === undefined ? {} : { body: JSON.stringify(init.body) }),
 		});
 	} catch {

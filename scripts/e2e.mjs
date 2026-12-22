@@ -12,7 +12,6 @@ const run = (cmd, args, env = process.env) => {
 run("npm", ["run", "db:seed:generate", "--silent"]);
 run("npm", ["run", "db:reset", "--silent"]);
 
-// Browser Run local lanza Chrome con --no-sandbox solo si CI está definido.
 const dev = spawn("npx", ["cf", "dev", "--port", String(PORT)], {
 	stdio: ["ignore", "pipe", "pipe"],
 	detached: true,

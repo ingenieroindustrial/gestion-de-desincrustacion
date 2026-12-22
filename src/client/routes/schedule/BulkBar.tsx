@@ -8,8 +8,7 @@ import { Button } from "../../ui/Button.tsx";
 import { Field } from "../../ui/Field.tsx";
 import { Message } from "../../ui/Message.tsx";
 import { Segmented } from "../../ui/Segmented.tsx";
-import { Select } from "../../ui/Select.tsx";
-import { type OrderItem, ORDERS_KEY, useAssignees } from "./api.ts";
+import { ORDERS_KEY } from "./api.ts";
 
 type Action = BulkRequest["action"];
 
@@ -21,39 +20,22 @@ export interface BulkResult {
 /** Acciones masivas sobre la selección (§4.2). Lo que no se puede cambiar se informa, no se calla. */
 export function BulkBar({
 	ids,
-	items,
 	onDone,
 	onClear,
 }: {
 	ids: string[];
-	items: OrderItem[];
 	onDone: (result: BulkResult) => void;
 	onClear: () => void;
 }) {
-	const [action, setAction] = useState<Action>("reassign");
-	const [crewId, setCrewId] = useState("");
-	const [assigneeId, setAssigneeId] = useState("");
+	const [action, setAction] = useState<Action>("move");
 	const [days, setDays] = useState("1");
-	const [windowStart, setWindowStart] = useState("");
-	const [windowEnd, setWindowEnd] = useState("");
 	const [reason, setReason] = useState("");
 	const [result, setResult] = useState<BulkResult | null>(null);
-	const assignees = useAssignees();
-	const sites = new Set(items.filter((o) => ids.includes(o.id)).map((o) => o.siteId));
-	const crews = (assignees.data?.crews ?? []).filter(
-		(c) => sites.size !== 1 || sites.has(c.siteId),
-	);
-	const operators = (assignees.data?.operators ?? []).filter(
-		(o) => !crewId || o.crewIds.includes(crewId),
-	);
 
 	const run = useMutation({
 		mutationFn: () => {
 			const body: Record<string, unknown> = { ids, action };
-			if (action === "reassign")
-				Object.assign(body, { crewId: crewId || null, assigneeId: assigneeId || null });
 			if (action === "move") body.days = Number(days);
-			if (action === "window") Object.assign(body, { windowStart, windowEnd });
 			if (action === "cancel") body.reason = reason;
 			return api<BulkResult>("/work-orders/bulk", { method: "POST", body });
 		},
@@ -70,7 +52,7 @@ export function BulkBar({
 	return (
 		<section
 			aria-label="Acciones masivas"
-			className="flex flex-col gap-4 rounded-md border border-ink bg-paper p-4"
+			className="flex flex-col gap-4 rise surface border-brand/40 p-4"
 		>
 			<div className="flex flex-wrap items-end justify-between gap-3">
 				<p className="font-semibold">
@@ -101,29 +83,6 @@ export function BulkBar({
 						label: BULK_ACTION_LABELS[a],
 					}))}
 				/>
-				{action === "reassign" && (
-					<>
-						<Select
-							label="Cuadrilla"
-							placeholder="Ninguna"
-							options={crews.map((c) => ({ value: c.id, label: c.name }))}
-							value={crewId}
-							onChange={(e) => {
-								setCrewId(e.target.value);
-								setAssigneeId("");
-							}}
-							error={fieldError("crewId")}
-						/>
-						<Select
-							label="Operario"
-							placeholder="Ninguno"
-							options={operators.map((o) => ({ value: o.id, label: o.fullName }))}
-							value={assigneeId}
-							onChange={(e) => setAssigneeId(e.target.value)}
-							error={fieldError("assigneeId")}
-						/>
-					</>
-				)}
 				{action === "move" && (
 					<Field
 						label="Días"
@@ -135,26 +94,6 @@ export function BulkBar({
 						error={fieldError("days")}
 						className="w-36"
 					/>
-				)}
-				{action === "window" && (
-					<>
-						<Field
-							label="Desde"
-							placeholder="HH:MM"
-							className="w-28"
-							value={windowStart}
-							onChange={(e) => setWindowStart(e.target.value)}
-							error={fieldError("windowStart")}
-						/>
-						<Field
-							label="Hasta"
-							placeholder="HH:MM"
-							className="w-28"
-							value={windowEnd}
-							onChange={(e) => setWindowEnd(e.target.value)}
-							error={fieldError("windowEnd")}
-						/>
-					</>
 				)}
 				{action === "cancel" && (
 					<Field

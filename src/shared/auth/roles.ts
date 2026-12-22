@@ -27,139 +27,127 @@ export const ROLE_LABELS: Record<Role, string> = {
 	requester: "Solicitante",
 };
 
-/** Roles que trabajan en piso con teléfono o tablet (§5.7). */
-export const FIELD_ROLES: ReadonlySet<Role> = new Set([
-	"operator",
-	"atp_verifier",
+/**
+ * Roles que se asignan hoy (ADR 0028). Los demás siguen en la base para no perder el
+ * historial, pero no dan acceso a ninguna sección.
+ */
+export const ACTIVE_ROLES = [
+	"admin",
+	"coordinator",
 	"biomedical",
-	"receiver",
-]);
+	"quality",
+	"management",
+] as const satisfies ReadonlyArray<Role>;
 
 export type NavIcon =
 	| "dashboard"
 	| "calendar"
 	| "orders"
+	| "followUp"
+	| "round"
 	| "catalog"
 	| "reports"
 	| "users"
 	| "settings"
-	| "requests"
-	| "shift"
-	| "biomed"
-	| "handover"
-	| "followUp"
-	| "signature"
 	| "profile";
 
 export interface NavItem {
 	to: string;
 	label: string;
+	/** Texto corto para la barra inferior del teléfono. */
+	short: string;
 	icon: NavIcon;
 	roles: ReadonlyArray<Role>;
-	/** Fase del plan (§12) en la que la sección queda disponible; 0 = ya disponible. */
-	phase: number;
+	/** Orden en la barra inferior del teléfono; menor va primero. */
+	mobile: number;
 }
 
-export const DESK_NAV: ReadonlyArray<NavItem> = [
+export const NAV: ReadonlyArray<NavItem> = [
 	{
 		to: "/tablero",
 		label: "Tablero",
+		short: "Tablero",
 		icon: "dashboard",
-		roles: ["coordinator", "quality", "management", "admin"],
-		phase: 0,
+		roles: ACTIVE_ROLES,
+		mobile: 4,
 	},
 	{
 		to: "/programacion",
 		label: "Programación",
+		short: "Programación",
 		icon: "calendar",
-		roles: ["coordinator", "admin"],
-		phase: 0,
+		roles: ["coordinator", "biomedical", "admin"],
+		mobile: 5,
 	},
 	{
 		to: "/ordenes",
 		label: "Órdenes",
+		short: "Órdenes",
 		icon: "orders",
-		roles: ["coordinator", "quality", "admin"],
-		phase: 0,
+		roles: ["coordinator", "biomedical", "quality", "admin"],
+		mobile: 3,
 	},
 	{
 		to: "/seguimiento",
-		label: "Seguimiento",
+		label: "Seguimiento Biomédica",
+		short: "Seguimiento",
 		icon: "followUp",
-		roles: ["coordinator", "admin"],
-		phase: 0,
+		roles: ["coordinator", "biomedical", "admin"],
+		mobile: 1,
 	},
 	{
-		to: "/catalogo",
-		label: "Catálogo",
-		icon: "catalog",
-		roles: ["coordinator", "quality", "admin"],
-		phase: 0,
-	},
-	{
-		to: "/solicitudes",
-		label: "Solicitudes",
-		icon: "requests",
-		roles: ["requester", "coordinator"],
-		phase: 0,
-	},
-	// Quien tiene un rol de escritorio y también Biomédico (por ejemplo, el Administrador, ADR 0026).
-	{ to: "/campo", label: "Mi turno", icon: "shift", roles: ["biomedical"], phase: 0 },
-	{
-		to: "/campo/entregas",
-		label: "Entregas",
-		icon: "handover",
-		roles: ["receiver", "biomedical"],
-		phase: 0,
+		to: "/ronda",
+		label: "Ronda actividades desincrustación",
+		short: "Ronda",
+		icon: "round",
+		roles: ["coordinator", "biomedical", "quality", "admin"],
+		mobile: 2,
 	},
 	{
 		to: "/informes",
 		label: "Informes",
+		short: "Informes",
 		icon: "reports",
-		roles: ["coordinator", "quality", "management", "admin"],
-		phase: 0,
+		roles: ACTIVE_ROLES,
+		mobile: 6,
 	},
-	{ to: "/admin/usuarios", label: "Usuarios", icon: "users", roles: ["admin"], phase: 0 },
-	{ to: "/admin/firma", label: "Política de firma", icon: "signature", roles: ["admin"], phase: 3 },
+	{
+		to: "/catalogo",
+		label: "Catálogo",
+		short: "Catálogo",
+		icon: "catalog",
+		roles: ["coordinator", "quality", "admin"],
+		mobile: 7,
+	},
+	{
+		to: "/admin/usuarios",
+		label: "Usuarios",
+		short: "Usuarios",
+		icon: "users",
+		roles: ["admin"],
+		mobile: 8,
+	},
 	{
 		to: "/admin/configuracion",
 		label: "Configuración",
+		short: "Configuración",
 		icon: "settings",
 		roles: ["admin", "quality"],
-		phase: 0,
+		mobile: 9,
 	},
-];
-
-export const FIELD_NAV: ReadonlyArray<NavItem> = [
-	// ADR 0022: el responsable de Biomédica hace todo el registro de campo; el operario no usa la app.
-	{ to: "/campo", label: "Mi turno", icon: "shift", roles: ["biomedical"], phase: 2 },
-	{
-		to: "/campo/entregas",
-		label: "Entregas",
-		icon: "handover",
-		roles: ["biomedical", "receiver"],
-		phase: 0,
-	},
-	{ to: "/perfil", label: "Perfil", icon: "profile", roles: ROLES, phase: 0 },
 ];
 
 export function hasAnyRole(userRoles: ReadonlyArray<Role>, allowed: ReadonlyArray<Role>): boolean {
 	return userRoles.some((role) => allowed.includes(role));
 }
 
-/** Escritorio si tiene algún rol de escritorio; campo si solo tiene roles de piso. */
-export function shellFor(userRoles: ReadonlyArray<Role>): "desk" | "field" {
-	return userRoles.length > 0 && userRoles.every((role) => FIELD_ROLES.has(role))
-		? "field"
-		: "desk";
-}
-
 export function navFor(userRoles: ReadonlyArray<Role>): NavItem[] {
-	const items = shellFor(userRoles) === "field" ? FIELD_NAV : DESK_NAV;
-	return items.filter((item) => hasAnyRole(userRoles, item.roles));
+	return NAV.filter((item) => hasAnyRole(userRoles, item.roles));
 }
 
-/** Pantalla de inicio según el rol. */
+/** Pantalla de inicio: Biomédica empieza en su seguimiento; los demás, en la primera sección. */
 export function homePathFor(userRoles: ReadonlyArray<Role>): string {
+	if (userRoles.includes("biomedical") && !hasAnyRole(userRoles, ["admin", "coordinator"]))
+		return "/seguimiento";
 	return navFor(userRoles)[0]?.to ?? "/perfil";
 }

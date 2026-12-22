@@ -1,6 +1,6 @@
 # 0022 · Flujo de campo a cargo del responsable de Biomédica
 
-- **Estado:** aceptada (17/12/2026). Ajusta §2, §3, §4.3, §4.4 y §4.5, y reemplaza la segregación del ADR 0004
+- **Estado:** aceptada (17/12/2026). Ajusta §2, §3, §4.3, §4.4 y §4.5, y reemplaza la segregación del ADR 0004. **Reemplazada por el ADR 0028**
 - **Origen:** mensaje de Andrés del 17/12/2026 sobre el plan de la Fase 2 («El operario no debe hacer nada, el responsable de biomédica sí…»), su elección «Firma también el receptor» en la tarjeta de cierre y su aprobación del plan ajustado («hazlo todo en un solo PR»)
 
 ## Contexto

@@ -1,474 +1,568 @@
 import {
-	CalendarPlusIcon,
-	CheckIcon,
-	ArrowClockwiseIcon,
+	ArrowCounterClockwiseIcon,
+	CalendarBlankIcon,
+	CalendarCheckIcon,
+	HourglassMediumIcon,
+	NotePencilIcon,
+	SignatureIcon,
 	WarningIcon,
 } from "@phosphor-icons/react";
-import { useMutation, useQuery } from "@tanstack/react-query";
-import { useNavigate } from "@tanstack/react-router";
-import { useId, useState } from "react";
-import { formatDateTime, formatInteger, formatIsoDay, formatRlu } from "../../../shared/format.ts";
-import { queryClient } from "../../auth/session.ts";
-import { api, ApiProblem } from "../../lib/api.ts";
-import { Button } from "../../ui/Button.tsx";
+import { useQueryClient } from "@tanstack/react-query";
+import { Link } from "@tanstack/react-router";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { formatDate, formatInteger, formatIsoDay } from "../../../shared/format.ts";
+import {
+	DUE_GROUPS,
+	type DueGroup,
+	dueGroup,
+	dueLabel,
+	todayInBogota,
+} from "../../../shared/work-order/overdue.ts";
+import { ApiProblem } from "../../lib/api.ts";
+import { warmRounds } from "../../offline/cache.ts";
+import { submit } from "../../offline/outbox.ts";
+import { useOutbox } from "../../offline/useOutbox.ts";
+import { Button, buttonClasses } from "../../ui/Button.tsx";
+import { cx } from "../../ui/cx.ts";
 import { Dialog } from "../../ui/Dialog.tsx";
 import { Field } from "../../ui/Field.tsx";
 import { EmptyState, Message } from "../../ui/Message.tsx";
+import { CountUp, DrawnCheck, ProgressRing, SkeletonList, step } from "../../ui/motion.tsx";
+import { OrderStateBadge } from "../../ui/OrderStateBadge.tsx";
+import { OutboxBar } from "../../ui/OutboxBar.tsx";
+import { RoundBadge } from "../../ui/RoundBadge.tsx";
 import { Segmented } from "../../ui/Segmented.tsx";
 import { PageHeader } from "../common/PageHeader.tsx";
-import { ORDERS_KEY } from "../schedule/api.ts";
-import { todayInBogota } from "../schedule/calendar/parts.tsx";
+import { ROUNDS_KEY, roundQuery } from "../round/api.ts";
+import { type OrderItem, ORDERS_KEY, useOrders, useOrderSummary } from "../schedule/api.ts";
+import { ClassPicker, type PlaceFilter, PlaceSelects, TeamTag } from "../schedule/filters.tsx";
 
-type View = "escaladas" | "no-ejecutadas" | "entregas";
-const API_VIEW: Record<View, "escalated" | "not_executed" | "pending_handover"> = {
-	escaladas: "escalated",
-	"no-ejecutadas": "not_executed",
-	entregas: "pending_handover",
-};
-const VIEW_LABELS: Record<View, string> = {
-	escaladas: "Escaladas",
-	"no-ejecutadas": "No ejecutadas",
-	entregas: "Por entregar",
-};
+/** Rondas que se dejan listas para abrir sin señal. */
+const WARM_ROUNDS = 15;
+/** Lo que tarda la fila en salir después de marcarla. */
+const LEAVE_MS = 700;
 
-interface FollowUpOrder {
-	id: string;
-	code: string;
-	scheduledDate: string;
-	attempt: number;
-	reworkCount: number;
-	extraAttempts: number;
-	maxReworkAttempts: number;
-	updatedAt: string;
-	asset: { code: string; name: string; class: string };
-	unit: string;
-	site: string;
-	issue?: {
-		reason: string;
-		detail: string | null;
-		suggestedDate: string;
-		reportedBy: string;
-	} | null;
-	failing?: { name: string; rlu: number }[];
-	acceptedNonconformity?: boolean;
+interface Marked {
+	order: OrderItem;
+	to: "done" | "pending";
+	queued: boolean;
+	doneOn: string | null;
 }
 
-const KEY = ["follow-up"] as const;
-
-function problemText(error: unknown) {
-	return error instanceof ApiProblem ? (error.problem.detail ?? error.problem.title) : null;
-}
-
-/** Bandejas de Coordinación: escalamientos, novedades y OD listas para entregar (ADR 0022). */
-export function FollowUpPage({ view }: { view: View }) {
-	const navigate = useNavigate();
-	const [notice, setNotice] = useState<{ tone: "ok" | "info"; title: string; text: string } | null>(
-		null,
+/** Seguimiento Biomédica (ADR 0028): qué se venció, qué toca hoy y qué ya se realizó. */
+export function FollowUpPage() {
+	const client = useQueryClient();
+	const [view, setView] = useState<"pending" | "done">("pending");
+	const [place, setPlace] = useState<PlaceFilter>({});
+	const [last, setLast] = useState<Marked | null>(null);
+	const [busy, setBusy] = useState<ReadonlySet<string>>(new Set());
+	const [leaving, setLeaving] = useState<ReadonlySet<string>>(new Set());
+	const [error, setError] = useState<{ title: string; detail?: string | undefined } | null>(null);
+	const [dating, setDating] = useState<OrderItem | null>(null);
+	const today = todayInBogota();
+	const summary = useOrderSummary(place);
+	const orders = useOrders(
+		view === "pending"
+			? { ...place, statuses: ["scheduled"], sort: "date", dir: "asc" }
+			: { ...place, statuses: ["done", "closed"], sort: "date", dir: "desc" },
+		{ offline: true },
 	);
-	const [authorizing, setAuthorizing] = useState<FollowUpOrder | null>(null);
-	const [accepting, setAccepting] = useState<FollowUpOrder | null>(null);
-	const [rescheduling, setRescheduling] = useState<FollowUpOrder | null>(null);
-	const counts = useQuery({
-		queryKey: [...KEY, "counts"],
-		queryFn: () =>
-			api<{ escalated: number; not_executed: number; pending_handover: number }>(
-				"/follow-up/counts",
-			),
-	});
-	const list = useQuery({
-		queryKey: [...KEY, view],
-		queryFn: () =>
-			api<{ orders: FollowUpOrder[]; truncated: boolean }>(`/follow-up?view=${API_VIEW[view]}`),
-	});
-	const done = (n: { tone: "ok" | "info"; title: string; text: string }) => {
-		setNotice(n);
-		void queryClient.invalidateQueries({ queryKey: KEY });
-		void queryClient.invalidateQueries({ queryKey: ORDERS_KEY });
+	const { entries: outbox } = useOutbox();
+	const queued = useMemo(() => {
+		const map = new Map<string, "done" | "pending">();
+		for (const e of outbox)
+			if (e.state === "pending" && (e.action === "done" || e.action === "pending"))
+				map.set(e.orderId, e.action);
+		return map;
+	}, [outbox]);
+	const items = useMemo(() => orders.data?.pages.flatMap((p) => p.items) ?? [], [orders.data]);
+	const counts = summary.data?.counts;
+	const offlineCopy = orders.data?.pages[0]?.offlineCopy;
+
+	const timer = useRef<number | undefined>(undefined);
+	useEffect(() => () => window.clearTimeout(timer.current), []);
+	const nextIds = items
+		.slice(0, WARM_ROUNDS)
+		.map((o) => o.id)
+		.join();
+	useEffect(() => {
+		if (view === "pending" && nextIds) void warmRounds(nextIds.split(","));
+	}, [view, nextIds]);
+
+	const settle = () => {
+		window.clearTimeout(timer.current);
+		timer.current = window.setTimeout(() => {
+			void client.invalidateQueries({ queryKey: ORDERS_KEY }).then(() => setLeaving(new Set()));
+		}, LEAVE_MS);
 	};
-	const label = (v: View) => {
-		const n = counts.data?.[API_VIEW[v]];
-		return n === undefined ? VIEW_LABELS[v] : `${VIEW_LABELS[v]} (${formatInteger(n)})`;
+
+	const mark = async (order: OrderItem, to: "done" | "pending", doneOn: string | null = null) => {
+		setError(null);
+		setBusy((s) => new Set(s).add(order.id));
+		try {
+			const send = (action: "done" | "pending", body: object, label: string) =>
+				submit({
+					orderId: order.id,
+					assetCode: order.assetCode,
+					action,
+					label,
+					path: `/work-orders/${order.id}/${action}`,
+					body,
+				});
+			// Corregir la fecha de una realizada: vuelve a pendiente y se marca con el día correcto.
+			if (doneOn && last?.order.id === order.id && last.to === "done")
+				await send("pending", {}, "Devolver a pendiente");
+			const result =
+				to === "done"
+					? await send("done", doneOn ? { doneOn } : {}, "Marcar como realizada")
+					: await send("pending", {}, "Devolver a pendiente");
+			// La ronda y el informe toman la fecha de la marca: lo guardado en memoria ya no sirve.
+			client.removeQueries({ queryKey: roundQuery(order.id).queryKey });
+			void client.invalidateQueries({ queryKey: ROUNDS_KEY });
+			setLast({ order, to, queued: result === "queued", doneOn });
+			setLeaving((s) => new Set(s).add(order.id));
+			settle();
+		} catch (e) {
+			setError(
+				e instanceof ApiProblem
+					? { title: `${order.assetCode}: ${e.problem.title}`, detail: e.problem.detail }
+					: { title: `${order.assetCode}: no se pudo guardar`, detail: "Intente de nuevo." },
+			);
+			void client.invalidateQueries({ queryKey: ORDERS_KEY });
+		} finally {
+			setBusy((s) => {
+				const next = new Set(s);
+				next.delete(order.id);
+				return next;
+			});
+		}
 	};
-	const orders = list.data?.orders ?? [];
+
+	const groups = useMemo(() => {
+		const map = new Map<DueGroup, OrderItem[]>();
+		for (const o of items) {
+			const key = dueGroup(o.scheduledDate, today);
+			map.set(key, [...(map.get(key) ?? []), o]);
+		}
+		return DUE_GROUPS.flatMap((g) => {
+			const list = map.get(g.key);
+			return list ? [{ ...g, list }] : [];
+		});
+	}, [items, today]);
+
+	const row = (o: OrderItem, i: number) => (
+		<FollowRow
+			key={o.id}
+			order={o}
+			index={i}
+			today={today}
+			state={queued.get(o.id) ?? (o.status === "scheduled" ? "pending" : "done")}
+			waiting={queued.has(o.id)}
+			busy={busy.has(o.id)}
+			leaving={leaving.has(o.id)}
+			onMark={(to) => void mark(o, to)}
+		/>
+	);
 
 	return (
 		<>
-			<PageHeader title="Seguimiento" eyebrow="Bandejas de Coordinación">
-				Lo que espera una decisión suya después del registro en campo de Biomédica.
+			<PageHeader title="Seguimiento Biomédica" eyebrow="Realizadas, pendientes y vencimientos">
+				<span className="flex flex-wrap items-center gap-2">
+					Marque cada visita de <TeamTag /> cuando se realice.
+				</span>
 			</PageHeader>
-			<div className="flex flex-col gap-5 px-4 py-5 md:px-8">
-				<div className="w-full max-w-xl">
-					<Segmented
-						legend="Bandeja"
-						options={(["escaladas", "no-ejecutadas", "entregas"] as const).map((v) => ({
-							value: v,
-							label: label(v),
-						}))}
-						value={view}
-						onChange={(v) => {
-							setNotice(null);
-							void navigate({ to: "/seguimiento", search: { vista: v } });
-						}}
-					/>
-				</div>
-				<div aria-live="polite">
-					{notice && (
-						<Message tone={notice.tone} title={notice.title}>
-							{notice.text}
-						</Message>
-					)}
-				</div>
-				{list.isError && (
-					<Message tone="fail" title="No se pudo cargar la bandeja">
-						{problemText(list.error) ?? "Revise la conexión e intente de nuevo."}
+			<div className="flex flex-col gap-6 px-4 py-6 md:px-8">
+				<OutboxBar />
+				{offlineCopy && (
+					<Message tone="info" title="Está viendo la última copia guardada">
+						Se actualiza al volver la señal.
 					</Message>
 				)}
-				{list.isPending && <p className="text-graphite">Cargando…</p>}
-				{list.data && orders.length === 0 && (
+
+				<section
+					aria-label="Resumen"
+					className="grid grid-cols-2 gap-3 lg:grid-cols-[auto_repeat(4,minmax(0,1fr))]"
+				>
+					<div className="surface col-span-2 flex items-center gap-4 p-4 lg:col-span-1 lg:pr-8">
+						<ProgressRing
+							value={counts && counts.month > 0 ? counts.doneMonth / counts.month : 0}
+							size={84}
+							stroke={9}
+							label={`${counts?.doneMonth ?? 0} realizadas de ${counts?.month ?? 0} este mes`}
+						>
+							<CountUp value={counts?.doneMonth ?? 0} className="font-mono text-xl font-semibold" />
+						</ProgressRing>
+						<p className="text-sm">
+							<span className="block font-semibold">Realizadas este mes</span>
+							<span className="text-graphite">
+								de {formatInteger(counts?.month ?? 0)} programadas
+							</span>
+						</p>
+					</div>
+					<Tile
+						label="Vencidas"
+						value={counts?.overdue ?? 0}
+						Icon={WarningIcon}
+						tone={counts?.overdue ? "fail" : "plain"}
+						i={1}
+					/>
+					<Tile label="Para hoy" value={counts?.today ?? 0} Icon={CalendarCheckIcon} i={2} />
+					<Tile
+						label="Próximos 7 días"
+						value={counts?.week ?? 0}
+						Icon={HourglassMediumIcon}
+						i={3}
+					/>
+					<Tile
+						label="Rondas por firmar"
+						value={counts?.unsigned ?? 0}
+						Icon={SignatureIcon}
+						i={4}
+					/>
+				</section>
+
+				<div className="flex flex-wrap items-end gap-3">
+					<Segmented
+						legend="Estado"
+						size="field"
+						hideLegend
+						value={view}
+						onChange={(v) => {
+							setView(v);
+							setLast(null);
+						}}
+						options={[
+							{ value: "pending", label: "Pendientes" },
+							{ value: "done", label: "Realizadas" },
+						]}
+					/>
+					<ClassPicker
+						size="field"
+						value={place.assetClass}
+						onChange={(assetClass) => setPlace((p) => ({ ...p, assetClass }))}
+					/>
+					<div className="grid w-full grid-cols-2 gap-3 sm:grid-cols-3 2xl:w-auto 2xl:flex-1">
+						<PlaceSelects
+							value={place}
+							onChange={(patch) => setPlace((p) => ({ ...p, ...patch }))}
+						/>
+					</div>
+				</div>
+
+				{error && (
+					<Message tone="fail" title={error.title}>
+						{error.detail}
+					</Message>
+				)}
+				{last && (
+					<LastAction
+						key={`${last.order.id}:${last.to}:${last.doneOn}`}
+						marked={last}
+						onUndo={() => void mark(last.order, last.to === "done" ? "pending" : "done")}
+						onDate={() => setDating(last.order)}
+					/>
+				)}
+
+				{orders.isError ? (
+					<Message tone="fail" title="No se pudieron cargar las órdenes">
+						{orders.error instanceof ApiProblem ? orders.error.problem.detail : "Intente de nuevo."}
+					</Message>
+				) : orders.isPending ? (
+					<SkeletonList label="Cargando el seguimiento…" />
+				) : items.length === 0 ? (
 					<EmptyState
 						title={
-							view === "escaladas"
-								? "No hay órdenes escaladas"
-								: view === "no-ejecutadas"
-									? "No hay órdenes sin ejecutar"
-									: "No hay órdenes por entregar"
+							view === "pending" ? "No hay visitas pendientes" : "Aún no hay visitas realizadas"
+						}
+						action={
+							view === "pending" && (
+								<Link to="/programacion" className={buttonClasses("secondary")}>
+									Ver la programación
+								</Link>
+							)
 						}
 					>
-						{view === "escaladas"
-							? "Cuando una orden agote los reprocesos permitidos, aparecerá aquí para que decida."
-							: view === "no-ejecutadas"
-								? "Las novedades que registre Biomédica aparecerán aquí con la fecha sugerida."
-								: "Las órdenes con luminometría conforme esperan aquí la firma del servicio."}
+						{view === "pending"
+							? "Todo lo programado con estos filtros está al día."
+							: "Aparecen aquí cuando se marcan como realizadas."}
 					</EmptyState>
+				) : view === "pending" ? (
+					groups.map((g) => (
+						<section key={g.key} aria-labelledby={`grupo-${g.key}`} className="flex flex-col gap-3">
+							<h2
+								id={`grupo-${g.key}`}
+								className={cx(
+									"flex items-center gap-2 text-lg font-semibold",
+									g.key === "overdue" && "text-fail-strong",
+								)}
+							>
+								{g.key === "overdue" && <WarningIcon aria-hidden="true" size={20} weight="fill" />}
+								{g.label}
+								<span className="tabular font-normal text-graphite">
+									{counts ? formatInteger(counts[g.key]) : g.list.length}
+								</span>
+							</h2>
+							<ul className="flex flex-col gap-2">{g.list.map(row)}</ul>
+						</section>
+					))
+				) : (
+					<ul className="flex flex-col gap-2">{items.map(row)}</ul>
 				)}
-				{view === "entregas" && orders.length > 0 && (
-					<p className="text-sm text-graphite">
-						La firma del receptor y el acta en PDF llegan en la Fase 3; por ahora estas órdenes
-						quedan listas, en orden de llegada.
-					</p>
-				)}
-				<ul className="flex flex-col gap-3">
-					{orders.map((o) => (
-						<OrderCard
-							key={o.id}
-							order={o}
-							view={view}
-							onAuthorize={() => setAuthorizing(o)}
-							onAccept={() => setAccepting(o)}
-							onReschedule={() => setRescheduling(o)}
-						/>
-					))}
-				</ul>
-				{list.data?.truncated && (
-					<p className="text-sm text-graphite">Se muestran las primeras 200 órdenes.</p>
+				{orders.hasNextPage && (
+					<div>
+						<Button
+							size="field"
+							variant="secondary"
+							onClick={() => void orders.fetchNextPage()}
+							disabled={orders.isFetchingNextPage}
+						>
+							{orders.isFetchingNextPage ? "Cargando…" : "Cargar más"}
+						</Button>
+					</div>
 				)}
 			</div>
-			<AuthorizeDialog
-				order={authorizing}
-				onClose={() => setAuthorizing(null)}
-				onDone={(o) => {
-					setAuthorizing(null);
-					done({
-						tone: "ok",
-						title: "Se autorizó un intento adicional",
-						text: `${o.code} vuelve a reproceso: Biomédica registrará la relimpieza y medirá de nuevo.`,
-					});
-				}}
-			/>
-			<AcceptDialog
-				order={accepting}
-				onClose={() => setAccepting(null)}
-				onDone={(o) => {
-					setAccepting(null);
-					done({
-						tone: "info",
-						title: "Se aceptó la no conformidad",
-						text: `${o.code} pasa a la entrega marcada como no conformidad aceptada; cuenta en los indicadores.`,
-					});
-				}}
-			/>
-			<RescheduleDialog
-				order={rescheduling}
-				onClose={() => setRescheduling(null)}
-				onDone={(o, date) => {
-					setRescheduling(null);
-					done({
-						tone: "ok",
-						title: "Se reprogramó",
-						text: `${o.code} quedó programada para el ${formatIsoDay(date)}. Asigne la cuadrilla en Programación.`,
-					});
+			<DoneDateDialog
+				order={dating}
+				today={today}
+				onClose={() => setDating(null)}
+				onSave={(date) => {
+					if (dating) void mark(dating, "done", date);
+					setDating(null);
 				}}
 			/>
 		</>
 	);
 }
 
-function OrderCard({
-	order: o,
-	view,
-	onAuthorize,
-	onAccept,
-	onReschedule,
+function Tile({
+	label,
+	value,
+	Icon,
+	tone = "plain",
+	i,
 }: {
-	order: FollowUpOrder;
-	view: View;
-	onAuthorize: () => void;
-	onAccept: () => void;
-	onReschedule: () => void;
+	label: string;
+	value: number;
+	Icon: typeof WarningIcon;
+	tone?: "plain" | "fail";
+	i: number;
 }) {
-	const titleId = useId();
+	return (
+		<div
+			className={cx(
+				"rise surface flex flex-col justify-between gap-3 p-4",
+				tone === "fail" && "border-fail/40 bg-fail-wash",
+			)}
+			style={step(i)}
+		>
+			<p
+				className={cx(
+					"flex items-center gap-2 text-sm font-semibold",
+					tone === "fail" ? "text-fail-strong" : "text-graphite",
+				)}
+			>
+				<Icon aria-hidden="true" size={18} />
+				{label}
+			</p>
+			<CountUp
+				value={value}
+				className={cx(
+					"font-mono text-3xl font-semibold",
+					tone === "fail" ? "text-fail-strong" : "text-ink",
+				)}
+			/>
+		</div>
+	);
+}
+
+function FollowRow({
+	order: o,
+	index,
+	today,
+	state,
+	waiting,
+	busy,
+	leaving,
+	onMark,
+}: {
+	order: OrderItem;
+	index: number;
+	today: string;
+	state: "pending" | "done";
+	waiting: boolean;
+	busy: boolean;
+	leaving: boolean;
+	onMark: (to: "done" | "pending") => void;
+}) {
+	const overdue = state === "pending" && o.scheduledDate < today;
+	const locked = o.status === "closed" || o.signatures > 0;
+	const shown = leaving ? (state === "done" ? "pending" : "done") : state;
 	return (
 		<li
-			aria-labelledby={titleId}
-			className="flex flex-col gap-3 rounded-md border border-rule bg-paper-raised p-4 shadow-(--shadow-control) md:flex-row md:items-start md:justify-between"
-		>
-			<div className="flex min-w-0 flex-col gap-1.5">
-				<h2 id={titleId} className="font-semibold">
-					{o.asset.name}{" "}
-					<span className="font-mono text-sm font-normal text-graphite">{o.asset.code}</span>
-				</h2>
-				<p className="text-sm text-graphite">
-					<span className="font-mono">{o.code}</span> · {o.site} · {o.unit} · programada el{" "}
-					{formatIsoDay(o.scheduledDate)}
-				</p>
-				{view === "escaladas" && (
-					<>
-						<p className="inline-flex items-center gap-1.5 text-sm font-semibold text-fail">
-							<WarningIcon aria-hidden size={16} weight="fill" />
-							{o.reworkCount} reprocesos de {o.maxReworkAttempts + o.extraAttempts} permitidos
-						</p>
-						{o.failing && o.failing.length > 0 && (
-							<p className="text-sm">
-								No conformes en la última medición:{" "}
-								{o.failing.map((f) => `${f.name} (${formatRlu(f.rlu)})`).join(" · ")}
-							</p>
-						)}
-					</>
-				)}
-				{view === "no-ejecutadas" && o.issue && (
-					<p className="text-sm">
-						<strong>{o.issue.reason}</strong>
-						{o.issue.detail ? `: ${o.issue.detail}` : ""} · sugerida para el{" "}
-						{formatIsoDay(o.issue.suggestedDate)} · registró {o.issue.reportedBy}
-					</p>
-				)}
-				{view === "entregas" && (
-					<p className="text-sm text-graphite">
-						Lista desde el {formatDateTime(o.updatedAt)}
-						{o.acceptedNonconformity && (
-							<strong className="ml-2 font-semibold text-caution">No conformidad aceptada</strong>
-						)}
-					</p>
-				)}
-			</div>
-			{view === "escaladas" && (
-				<div className="flex flex-wrap gap-2 md:shrink-0 md:justify-end">
-					<Button variant="secondary" icon={<ArrowClockwiseIcon size={18} />} onClick={onAuthorize}>
-						Autorizar intento
-					</Button>
-					<Button variant="secondary" icon={<CheckIcon size={18} />} onClick={onAccept}>
-						Aceptar no conformidad
-					</Button>
-				</div>
+			className={cx(
+				"rise surface grid grid-cols-[1fr_auto] items-center gap-x-4 gap-y-3 p-4 lg:grid-cols-[9.5rem_minmax(0,1fr)_auto_auto]",
+				overdue && "border-l-4 border-l-fail",
+				leaving && "leaving [animation-delay:380ms]",
 			)}
-			{view === "no-ejecutadas" && (
-				<div className="flex md:shrink-0">
-					<Button icon={<CalendarPlusIcon size={18} />} onClick={onReschedule}>
-						Reprogramar
-					</Button>
+			style={step(index)}
+		>
+			<div className="flex flex-col max-lg:col-start-2 max-lg:row-start-1 max-lg:items-end">
+				<span
+					className={cx("text-sm font-semibold", overdue ? "text-fail-strong" : "text-graphite")}
+				>
+					{o.status === "scheduled"
+						? dueLabel(o.scheduledDate, today)
+						: o.doneAt && `Hecha ${formatDate(o.doneAt)}`}
+				</span>
+				<time dateTime={o.scheduledDate} className="font-mono text-sm">
+					{formatIsoDay(o.scheduledDate)}
+				</time>
+			</div>
+			<div className="flex min-w-0 flex-col max-lg:col-start-1 max-lg:row-start-1">
+				<span className="font-mono text-lg leading-tight font-semibold">{o.assetCode}</span>
+				<span className="truncate text-sm">{o.assetName}</span>
+				<span className="text-sm text-graphite">
+					{o.unitName} · {o.floorName}
+				</span>
+			</div>
+			<Link
+				to="/ronda/$id"
+				params={{ id: o.id }}
+				className={cx(buttonClasses("quiet"), "min-h-12 max-lg:justify-self-start max-lg:px-0")}
+				aria-label={`Ronda de ${o.assetCode}`}
+			>
+				<RoundBadge round={o.round} signatures={o.signatures} />
+			</Link>
+			{locked ? (
+				<OrderStateBadge status={o.status} />
+			) : (
+				<div className="max-sm:col-span-2">
+					{waiting && <p className="mb-1 text-xs font-semibold text-caution">Por enviar</p>}
+					<fieldset disabled={busy || leaving || waiting} className="disabled:opacity-80">
+						<Segmented
+							legend={`Estado de ${o.assetCode}`}
+							hideLegend
+							size="field"
+							value={shown}
+							onChange={(to) => to !== state && onMark(to)}
+							options={[
+								{ value: "pending", label: "Pendiente" },
+								{ value: "done", label: "Realizada" },
+							]}
+						/>
+					</fieldset>
 				</div>
 			)}
 		</li>
 	);
 }
 
-function AuthorizeDialog({
-	order,
-	onClose,
-	onDone,
+/** Qué se acaba de marcar, con lo que suele seguir: llenar la ronda, corregir el día o deshacer. */
+function LastAction({
+	marked,
+	onUndo,
+	onDate,
 }: {
-	order: FollowUpOrder | null;
-	onClose: () => void;
-	onDone: (o: FollowUpOrder) => void;
+	marked: Marked;
+	onUndo: () => void;
+	onDate: () => void;
 }) {
-	const mutation = useMutation({
-		mutationFn: (o: FollowUpOrder) =>
-			api(`/work-orders/${o.id}/escalation/authorize`, { method: "POST", body: {} }),
-		onSuccess: (_, o) => onDone(o),
-	});
+	const { order, to, queued, doneOn } = marked;
 	return (
-		<Dialog
-			open={order !== null}
-			onClose={() => {
-				mutation.reset();
-				onClose();
-			}}
-			title="Autorizar un intento adicional"
-			description={order ? `${order.asset.name} · ${order.code}` : undefined}
-			footer={
-				<>
-					<Button onClick={() => order && mutation.mutate(order)} disabled={mutation.isPending}>
-						{mutation.isPending ? "Autorizando…" : "Autorizar intento"}
-					</Button>
-					<Button variant="quiet" onClick={onClose}>
-						Cancelar
-					</Button>
-				</>
-			}
+		<div
+			role="status"
+			className="rise surface sticky top-18 z-10 flex flex-wrap items-center gap-3 border-ok/40 bg-ok-wash p-4 shadow-(--shadow-float)"
 		>
-			<div className="flex flex-col gap-4 text-sm">
-				<p>
-					La orden vuelve a reproceso: el operario relimpia los puntos no conformes y Biomédica los
-					mide de nuevo. Si vuelve a fallar, regresará a esta bandeja.
-				</p>
-				{mutation.error && (
-					<Message tone="fail" title="No se pudo autorizar">
-						{problemText(mutation.error)}
-					</Message>
+			<span className="text-ok">
+				<DrawnCheck size={26} />
+			</span>
+			<p className="min-w-48 flex-1">
+				<span className="font-semibold">
+					{order.assetCode}{" "}
+					{to === "done"
+						? `quedó realizada ${doneOn ? `el ${formatIsoDay(doneOn)}` : "hoy"}`
+						: "volvió a pendiente"}
+				</span>
+				<span className="block text-sm">
+					{queued
+						? "Se enviará al volver la señal."
+						: to === "done"
+							? "Ya está en el informe de rondas. Falta la luminometría."
+							: "Salió del informe de rondas."}
+				</span>
+			</p>
+			<div className="flex flex-wrap gap-2">
+				{to === "done" && (
+					<>
+						<Link
+							to="/ronda/$id"
+							params={{ id: order.id }}
+							className={cx(buttonClasses("primary"), "min-h-12")}
+						>
+							<NotePencilIcon aria-hidden="true" size={18} />
+							Registrar ronda y luminometría
+						</Link>
+						<Button
+							variant="secondary"
+							className="min-h-12"
+							icon={<CalendarBlankIcon size={18} />}
+							onClick={onDate}
+						>
+							Fue otro día
+						</Button>
+					</>
 				)}
+				<Button
+					variant="secondary"
+					className="min-h-12"
+					icon={<ArrowCounterClockwiseIcon size={18} />}
+					onClick={onUndo}
+				>
+					Deshacer
+				</Button>
 			</div>
-		</Dialog>
+		</div>
 	);
 }
 
-function AcceptDialog({
+function DoneDateDialog({
 	order,
+	today,
 	onClose,
-	onDone,
+	onSave,
 }: {
-	order: FollowUpOrder | null;
+	order: OrderItem | null;
+	today: string;
 	onClose: () => void;
-	onDone: (o: FollowUpOrder) => void;
+	onSave: (date: string) => void;
 }) {
-	const [justification, setJustification] = useState("");
-	const id = useId();
-	const mutation = useMutation({
-		mutationFn: (o: FollowUpOrder) =>
-			api(`/work-orders/${o.id}/escalation/accept`, { method: "POST", body: { justification } }),
-		onSuccess: (_, o) => {
-			setJustification("");
-			onDone(o);
-		},
-	});
-	const fieldError =
-		mutation.error instanceof ApiProblem ? mutation.error.fieldError("justification") : undefined;
+	const [date, setDate] = useState(today);
 	return (
 		<Dialog
 			open={order !== null}
-			onClose={() => {
-				mutation.reset();
-				onClose();
-			}}
-			title="Aceptar la no conformidad"
-			description={order ? `${order.asset.name} · ${order.code}` : undefined}
-			footer={
-				<>
-					<Button
-						onClick={() => order && mutation.mutate(order)}
-						disabled={mutation.isPending || justification.trim().length < 10}
-					>
-						{mutation.isPending ? "Guardando…" : "Aceptar no conformidad"}
-					</Button>
-					<Button variant="quiet" onClick={onClose}>
-						Cancelar
-					</Button>
-				</>
-			}
+			onClose={onClose}
+			title={order ? `¿Qué día se realizó ${order.assetCode}?` : ""}
 		>
-			<div className="flex flex-col gap-4">
-				<p className="text-sm">
-					La orden pasa a la entrega con la marca de no conformidad aceptada. Queda en la bitácora y
-					cuenta en los indicadores.
-				</p>
-				<div className="flex flex-col gap-1.5">
-					<label htmlFor={id} className="text-sm font-semibold">
-						Justificación
-					</label>
-					<textarea
-						id={id}
-						rows={4}
-						maxLength={1000}
-						value={justification}
-						onChange={(e) => setJustification(e.target.value)}
-						aria-describedby={`${id}-ayuda`}
-						aria-invalid={fieldError ? true : undefined}
-						className="rounded-sm border border-control bg-paper-raised px-3 py-2 text-sm focus:outline-none focus-visible:shadow-[0_0_0_1px_var(--color-paper),0_0_0_4px_var(--color-highlight),0_0_0_5px_var(--color-ink)]"
-					/>
-					<p id={`${id}-ayuda`} className="text-xs text-graphite">
-						Obligatoria, al menos 10 caracteres. Por ejemplo: necesidad clínica de la cama.
-					</p>
-					{fieldError && <p className="text-xs font-semibold text-fail">{fieldError}</p>}
-				</div>
-				{mutation.error && !fieldError && (
-					<Message tone="fail" title="No se pudo aceptar">
-						{problemText(mutation.error)}
-					</Message>
-				)}
-			</div>
-		</Dialog>
-	);
-}
-
-function RescheduleDialog({
-	order,
-	onClose,
-	onDone,
-}: {
-	order: FollowUpOrder | null;
-	onClose: () => void;
-	onDone: (o: FollowUpOrder, date: string) => void;
-}) {
-	const today = todayInBogota();
-	const suggested = order?.issue?.suggestedDate;
-	const [date, setDate] = useState<string | null>(null);
-	const value = date ?? (suggested && suggested >= today ? suggested : today);
-	const mutation = useMutation({
-		mutationFn: (o: FollowUpOrder) =>
-			api(`/work-orders/${o.id}/reschedule`, { method: "POST", body: { scheduledDate: value } }),
-		onSuccess: (_, o) => {
-			setDate(null);
-			onDone(o, value);
-		},
-	});
-	return (
-		<Dialog
-			open={order !== null}
-			onClose={() => {
-				mutation.reset();
-				setDate(null);
-				onClose();
-			}}
-			title="Reprogramar la orden"
-			description={order ? `${order.asset.name} · ${order.code}` : undefined}
-			footer={
-				<>
-					<Button onClick={() => order && mutation.mutate(order)} disabled={mutation.isPending}>
-						{mutation.isPending ? "Reprogramando…" : "Reprogramar"}
-					</Button>
-					<Button variant="quiet" onClick={onClose}>
-						Cancelar
-					</Button>
-				</>
-			}
-		>
-			<div className="flex flex-col gap-4">
+			<form
+				className="flex flex-col gap-4"
+				onSubmit={(e) => {
+					e.preventDefault();
+					if (date && date <= today) onSave(date);
+				}}
+			>
 				<Field
-					label="Nueva fecha"
+					label="Fecha de la visita"
 					type="date"
-					min={today}
-					value={value}
+					size="field"
+					max={today}
+					value={date}
 					onChange={(e) => setDate(e.target.value)}
-					hint={suggested ? `Biomédica sugirió el ${formatIsoDay(suggested)}.` : undefined}
+					error={date > today ? "La fecha no puede ser posterior a hoy." : undefined}
 				/>
-				<p className="text-sm text-graphite">
-					Conserva la ventana horaria. La orden queda programada sin cuadrilla.
-				</p>
-				{mutation.error && (
-					<Message tone="fail" title="No se pudo reprogramar">
-						{problemText(mutation.error)}
-					</Message>
-				)}
-			</div>
+				<Button type="submit" size="field" block disabled={!date || date > today}>
+					Guardar fecha
+				</Button>
+			</form>
 		</Dialog>
 	);
 }

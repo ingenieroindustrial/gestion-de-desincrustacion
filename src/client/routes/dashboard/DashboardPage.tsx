@@ -5,8 +5,8 @@ import type { ReactNode } from "react";
 import {
 	formatDate,
 	formatInteger,
+	formatMonth,
 	formatPercent,
-	formatRlu,
 	formatTime,
 } from "../../../shared/format.ts";
 import { ApiProblem } from "../../lib/api.ts";
@@ -15,6 +15,7 @@ import { ControlChart } from "../../ui/ControlChart.tsx";
 import { cx } from "../../ui/cx.ts";
 import { Indicator } from "../../ui/Indicator.tsx";
 import { EmptyState, Message } from "../../ui/Message.tsx";
+import { CountUp, ProgressRing, SkeletonList } from "../../ui/motion.tsx";
 import { Segmented } from "../../ui/Segmented.tsx";
 import { PageHeader } from "../common/PageHeader.tsx";
 import {
@@ -23,9 +24,8 @@ import {
 	dashboardQuery,
 	floorPlanQuery,
 	type PendingCount,
-	rluQuery,
 } from "./api.ts";
-import { FloorPlan, Heatmap, IssuesPareto, RankedBars, RluDistribution } from "./charts.tsx";
+import { FloorPlan, Heatmap, MonthProgress, RankedBars } from "./charts.tsx";
 
 type Weeks = "4" | "8" | "13" | "26";
 const PERIODS: ReadonlyArray<{ value: Weeks; label: string }> = [
@@ -104,7 +104,7 @@ export function DrillLink({
 	search: DashboardSearch;
 	metric: string;
 	label?: string;
-	extra?: { tramo?: "lt24h" | "d1to3" | "gt3d" };
+	extra?: { tramo?: "d1to3" | "d4to7" | "gt7d" };
 }) {
 	return (
 		<Link
@@ -123,43 +123,60 @@ function hours(h: number | null) {
 	return h < 48 ? `${formatInteger(Math.round(h))} h` : `${formatInteger(Math.floor(h / 24))} d`;
 }
 
-function LiveCount({
-	title,
-	data,
-	threshold,
-	metric,
-	search,
-}: {
-	title: string;
-	data: PendingCount;
-	threshold: string;
-	metric?: string;
-	search: DashboardSearch;
-}) {
+function Unsigned({ data, search }: { data: PendingCount; search: DashboardSearch }) {
 	return (
-		<section className="surface flex flex-col gap-2 p-4" aria-label={title}>
-			<h3 className="eyebrow">{title}</h3>
-			<data value={data.n} className="font-mono text-2xl font-semibold tabular xl:text-3xl">
-				{formatInteger(data.n)}
-			</data>
+		<section className="lift surface flex flex-col gap-2 p-4" aria-label="Rondas sin firmar">
+			<h3 className="eyebrow">Rondas sin firmar</h3>
+			<CountUp value={data.n} className="font-mono text-2xl font-semibold xl:text-3xl" />
 			<p className="text-xs text-graphite">
 				{data.n === 0 ? (
-					"Ninguna abierta"
+					"Todas las visitas realizadas tienen firma"
 				) : (
 					<>
-						<span className={cx("font-semibold", data.overThreshold > 0 && "text-fail")}>
+						<span className={cx("font-semibold", data.overThreshold > 0 && "text-fail-strong")}>
 							{formatInteger(data.overThreshold)}
 						</span>{" "}
-						{threshold} · la más antigua lleva {hours(data.oldestHours)}
+						pasan del plazo configurado · la más antigua lleva {hours(data.oldestHours)}
 					</>
 				)}
 			</p>
-			{metric && data.n > 0 && (
+			{data.n > 0 && (
 				<div className="mt-auto">
-					<DrillLink search={search} metric={metric} />
+					<DrillLink search={search} metric="signature_pending" />
 				</div>
 			)}
 		</section>
+	);
+}
+
+/** Avance del mes en curso: la primera respuesta del tablero. */
+function MonthPanel({ data }: { data: DashboardData["month"] }) {
+	const scheduled = data.days.reduce((n, d) => n + d.scheduled, 0);
+	const done = data.days.reduce((n, d) => n + d.done, 0);
+	return (
+		<Panel
+			title={`Avance de ${formatMonth(data.month)}`}
+			actions={
+				<Link to="/seguimiento" className="text-sm font-semibold">
+					Abrir seguimiento
+				</Link>
+			}
+		>
+			<div className="my-auto grid items-center gap-6 max-md:justify-items-center md:grid-cols-[auto_minmax(0,1fr)]">
+				<ProgressRing
+					value={scheduled ? done / scheduled : 0}
+					size={148}
+					stroke={13}
+					label={`${formatInteger(done)} realizadas de ${formatInteger(scheduled)} programadas`}
+				>
+					<span className="flex flex-col">
+						<CountUp value={done} className="font-mono text-3xl font-semibold" />
+						<span className="text-xs text-graphite">de {formatInteger(scheduled)}</span>
+					</span>
+				</ProgressRing>
+				<MonthProgress data={data} />
+			</div>
+		</Panel>
 	);
 }
 
@@ -172,11 +189,9 @@ function Overdue({
 }) {
 	const max = Math.max(1, ...data.buckets.map((b) => b.n));
 	return (
-		<section className="surface flex flex-col gap-2 p-4" aria-label="Vencidas abiertas">
-			<h3 className="eyebrow">Vencidas abiertas</h3>
-			<data value={data.total} className="font-mono text-2xl font-semibold tabular xl:text-3xl">
-				{formatInteger(data.total)}
-			</data>
+		<section className="surface flex flex-col gap-2 p-4" aria-label="Órdenes vencidas">
+			<h3 className="eyebrow">Órdenes vencidas</h3>
+			<CountUp value={data.total} className="font-mono text-2xl font-semibold xl:text-3xl" />
 			<dl className="flex flex-col gap-1.5">
 				{data.buckets.map((b) => (
 					<div
@@ -198,8 +213,8 @@ function Overdue({
 						<span className="h-2 bg-paper-sunk" aria-hidden="true">
 							<span
 								className={cx(
-									"block h-full",
-									b.key === "gt3d" ? "bg-fail" : b.key === "d1to3" ? "bg-caution" : "bg-control",
+									"grow-x block h-full",
+									b.key === "gt7d" ? "bg-fail" : b.key === "d4to7" ? "bg-caution" : "bg-control",
 								)}
 								style={{ width: `${(b.n / max) * 100}%` }}
 							/>
@@ -221,16 +236,16 @@ function Coverage({
 }) {
 	return (
 		<Indicator
-			label="Cobertura"
+			label="Cobertura del mes"
 			value={data.value}
 			previous={null}
 			target={data.target}
 			trend={[]}
 			targetIsExample={data.targetIsExample}
-			detail={`${formatInteger(data.covered)} de ${formatInteger(data.total)} activos al día`}
+			detail={`${formatInteger(data.covered)} de ${formatInteger(data.total)} habitaciones y equipos visitados`}
 			action={
 				data.total > data.covered ? (
-					<DrillLink search={search} metric="coverage" label="Ver pendientes" />
+					<DrillLink search={search} metric="coverage" label="Ver los que faltan" />
 				) : null
 			}
 		/>
@@ -246,19 +261,6 @@ function FloorPlanPanel({ siteId }: { siteId: string | undefined }) {
 		>
 			{plan.isPending && <p className="text-sm text-graphite">Cargando plano…</p>}
 			{plan.data && <FloorPlan data={plan.data} />}
-		</Panel>
-	);
-}
-
-function RluPanel({ search }: { search: DashboardSearch }) {
-	const rlu = useQuery(rluQuery(search));
-	return (
-		<Panel
-			title="Distribución de RLU por punto"
-			note="12 puntos con más lecturas · cada modelo por separado"
-		>
-			{rlu.isPending && <p className="text-sm text-graphite">Calculando distribución…</p>}
-			{rlu.data && <RluDistribution data={rlu.data.items} />}
 		</Panel>
 	);
 }
@@ -279,7 +281,6 @@ export function DashboardPage({ search }: { search: DashboardSearch }) {
 	const firstPass = data?.indicators.find((i) => i.key === "atp_first_pass");
 	const siteId = search.sede ?? data?.filters.siteId ?? undefined;
 	const units = data?.filters.units.filter((u) => !siteId || u.siteId === siteId) ?? [];
-	const crews = data?.filters.crews.filter((c) => !siteId || c.siteId === siteId) ?? [];
 	const heat = data?.indicators.find((i) => i.key === data.filters.heat);
 
 	return (
@@ -327,9 +328,7 @@ export function DashboardPage({ search }: { search: DashboardSearch }) {
 						value={search.sede ?? ""}
 						all="Todas las sedes"
 						options={data?.filters.sites ?? []}
-						onChange={(v) =>
-							setSearch({ sede: v || undefined, servicio: undefined, cuadrilla: undefined })
-						}
+						onChange={(v) => setSearch({ sede: v || undefined, servicio: undefined })}
 					/>
 				)}
 				<FilterSelect
@@ -349,16 +348,13 @@ export function DashboardPage({ search }: { search: DashboardSearch }) {
 					options={data?.filters.assetTypes ?? []}
 					onChange={(v) => setSearch({ tipo: v || undefined })}
 				/>
-				<FilterSelect
-					label="Cuadrilla"
-					value={search.cuadrilla ?? ""}
-					all="Todas las cuadrillas"
-					options={crews}
-					onChange={(v) => setSearch({ cuadrilla: v || undefined })}
-				/>
 			</div>
 
-			{isPending && <p className="px-4 py-6 text-graphite md:px-8">Calculando indicadores…</p>}
+			{isPending && (
+				<div className="px-4 py-6 md:px-8">
+					<SkeletonList label="Calculando indicadores…" />
+				</div>
+			)}
 			{error && !data && (
 				<div className="p-4 md:px-8">
 					<Message
@@ -384,11 +380,22 @@ export function DashboardPage({ search }: { search: DashboardSearch }) {
 						</Message>
 					)}
 
+					<div className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1fr)_22rem]">
+						<MonthPanel data={data.month} />
+						<section
+							aria-label="Situación actual"
+							className="grid gap-4 sm:grid-cols-2 xl:grid-cols-1"
+						>
+							<Overdue data={data.live.overdue} search={search} />
+							<Unsigned data={data.live.unsigned} search={search} />
+						</section>
+					</div>
+
 					<section aria-labelledby="indicadores" className="flex flex-col gap-3">
 						<h2 id="indicadores" className="text-lg font-semibold">
 							Indicadores del periodo
 						</h2>
-						<div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-5">
+						<div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
 							{data.indicators.map((ind) => (
 								<Indicator
 									key={ind.key}
@@ -414,71 +421,10 @@ export function DashboardPage({ search }: { search: DashboardSearch }) {
 						</div>
 					</section>
 
-					<section aria-labelledby="ahora" className="flex flex-col gap-3">
-						<h2 id="ahora" className="text-lg font-semibold">
-							Situación actual
-						</h2>
-						<div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-5">
-							<Overdue data={data.live.overdue} search={search} />
-							<LiveCount
-								title="Firmas de entrega pendientes"
-								data={data.live.signaturePending}
-								threshold="pasan del plazo configurado"
-								metric="signature_pending"
-								search={search}
-							/>
-							<LiveCount
-								title="Equipos no aptos abiertos"
-								data={data.live.unfitOpen}
-								threshold="pasan del plazo configurado"
-								metric="unfit_open"
-								search={search}
-							/>
-							<LiveCount
-								title="Escaladas a Coordinación"
-								data={data.live.escalated}
-								threshold="esperan decisión"
-								search={search}
-							/>
-							<section className="surface flex flex-col gap-2 p-4" aria-label="Tiempo de ciclo">
-								<h3 className="eyebrow">Tiempo de ciclo</h3>
-								<data
-									value={data.live.cycleHours.median ?? ""}
-									className="font-mono text-2xl font-semibold tabular xl:text-3xl"
-								>
-									{data.live.cycleHours.median === null
-										? "Sin datos"
-										: `${data.live.cycleHours.median.toLocaleString("es-CO", { maximumFractionDigits: 1 })} h`}
-								</data>
-								<p className="text-xs text-graphite">
-									Mediana del registro de la ejecución al cierre con firma · P90{" "}
-									<span className="font-mono tabular">
-										{data.live.cycleHours.p90 === null
-											? "–"
-											: `${data.live.cycleHours.p90.toLocaleString("es-CO", { maximumFractionDigits: 1 })} h`}
-									</span>{" "}
-									· n {formatInteger(data.live.cycleHours.n)}
-								</p>
-								{data.live.cycleHours.n > 0 && (
-									<div className="mt-auto">
-										<DrillLink search={search} metric="cycle_hours" label="Ver las más lentas" />
-									</div>
-								)}
-							</section>
-						</div>
-						<p className="text-xs text-graphite">
-							No conformidades aceptadas por Coordinación en el periodo:{" "}
-							<span className="font-mono font-semibold tabular">
-								{formatInteger(data.live.acceptedNonconformities)}
-							</span>
-							.
-						</p>
-					</section>
-
 					<div className="grid grid-cols-1 gap-8 xl:grid-cols-[minmax(0,2fr)_minmax(18rem,1fr)]">
 						<Panel
-							title="Conformidad ATP al primer intento · gráfico de control p"
-							note="Semanal, límites a 3 sigmas según el n de cada semana"
+							title="Luminometría conforme a la primera, por semana"
+							note="Gráfico de control p, límites a 3 sigmas"
 						>
 							<ControlChart
 								data={data.pChart}
@@ -492,52 +438,30 @@ export function DashboardPage({ search }: { search: DashboardSearch }) {
 								<span>◆ semana fuera de control</span>
 							</p>
 						</Panel>
-						<Panel title="RLU por modelo de luminómetro" note="Nunca se mezclan marcas ni modelos">
-							{data.rluByModel.length === 0 ? (
-								<EmptyState title="Sin lecturas en el periodo">
-									No hay lecturas para estos filtros.
-								</EmptyState>
-							) : (
-								<table className="w-full text-sm">
-									<thead>
-										<tr className="text-left text-2xs text-graphite">
-											<th scope="col" className="pb-1 font-semibold">
-												Modelo
-											</th>
-											<th scope="col" className="pb-1 text-right font-semibold">
-												Mediana
-											</th>
-											<th scope="col" className="pb-1 text-right font-semibold">
-												P90
-											</th>
-											<th scope="col" className="pb-1 text-right font-semibold">
-												Lecturas
-											</th>
-										</tr>
-									</thead>
-									<tbody>
-										{data.rluByModel.map((r) => (
-											<tr key={r.model} className="border-t border-rule">
-												<th scope="row" className="py-1.5 text-left font-semibold">
-													{r.model}
-												</th>
-												<td className="py-1.5 text-right font-mono tabular">
-													{formatRlu(r.median)}
-												</td>
-												<td className="py-1.5 text-right font-mono tabular">{formatRlu(r.p90)}</td>
-												<td className="py-1.5 text-right font-mono text-graphite tabular">
-													{formatInteger(r.n)}
-												</td>
-											</tr>
-										))}
-									</tbody>
-								</table>
-							)}
+						<Panel
+							title="Superficies que más fallan"
+							note={`Desde ${data.hotspotMinReadings} mediciones`}
+						>
+							<RankedBars
+								rows={data.hotspots.map((h) => ({
+									key: h.surface,
+									label: h.surface,
+									share: h.failRate,
+									value: formatPercent(h.failRate),
+									base: `${h.fails} de ${formatInteger(h.n)}`,
+								}))}
+								empty={
+									<EmptyState title="Sin superficies críticas en el periodo">
+										Ninguna superficie reúne {data.hotspotMinReadings} mediciones o más. Amplíe el
+										periodo o quite filtros.
+									</EmptyState>
+								}
+							/>
 						</Panel>
 					</div>
 
 					<Panel
-						title="Mapa de calor · servicio × semana"
+						title="Servicio por semana"
 						actions={
 							<label className="flex items-center gap-2 text-sm">
 								<span className="font-semibold">Indicador</span>
@@ -571,34 +495,6 @@ export function DashboardPage({ search }: { search: DashboardSearch }) {
 						)}
 					</Panel>
 
-					<div className="grid grid-cols-1 gap-8 xl:grid-cols-2">
-						<Panel title="Pareto de novedades" note="Órdenes no ejecutadas por motivo">
-							<IssuesPareto data={data.issuesPareto} />
-						</Panel>
-						<Panel
-							title="Puntos calientes"
-							note={`Top 10 por no conformidad · n ≥ ${data.hotspotMinReadings} lecturas`}
-						>
-							<RankedBars
-								rows={data.hotspots.map((h) => ({
-									key: h.checkpointId,
-									label: h.checkpoint,
-									sub: h.assetType,
-									share: h.failRate,
-									value: formatPercent(h.failRate),
-									base: `${h.fails} de ${formatInteger(h.n)}`,
-								}))}
-								empty={
-									<EmptyState title="Sin puntos calientes en el periodo">
-										Ningún punto de control reúne {data.hotspotMinReadings} lecturas o más con no
-										conformidades. Amplíe el periodo o quite filtros.
-									</EmptyState>
-								}
-							/>
-						</Panel>
-					</div>
-
-					<RluPanel search={search} />
 					<FloorPlanPanel siteId={siteId} />
 				</div>
 			)}

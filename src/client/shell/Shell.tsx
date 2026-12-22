@@ -1,5 +1,3 @@
-import { ScreenSuspense } from "../app/lazy.tsx";
-import { cx } from "../ui/cx.ts";
 import {
 	BookOpenIcon,
 	CalendarDotsIcon,
@@ -8,25 +6,31 @@ import {
 	DotsThreeOutlineIcon,
 	FileTextIcon,
 	GearSixIcon,
-	HandshakeIcon,
 	ListChecksIcon,
-	ListMagnifyingGlassIcon,
-	PaperPlaneTiltIcon,
-	SignatureIcon,
+	NotePencilIcon,
 	SignOutIcon,
-	StethoscopeIcon,
 	UserCircleIcon,
 	UsersThreeIcon,
 } from "@phosphor-icons/react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Link, Outlet, useNavigate, useRouterState } from "@tanstack/react-router";
-import { type ComponentType, useEffect, useId, useState } from "react";
-import { startOutboxSync } from "../offline/outbox.ts";
-import { type NavIcon, navFor, ROLE_LABELS, shellFor } from "../../shared/auth/roles.ts";
+import {
+	type ComponentType,
+	useEffect,
+	useId,
+	useLayoutEffect,
+	useMemo,
+	useRef,
+	useState,
+} from "react";
+import { type NavIcon, type NavItem, navFor, ROLE_LABELS } from "../../shared/auth/roles.ts";
+import { ScreenSuspense } from "../app/lazy.tsx";
 import { logout, rolesOf, useSession } from "../auth/session.ts";
+import { startOutboxSync } from "../offline/outbox.ts";
+import { NotificationBell } from "../routes/notifications/NotificationBell.tsx";
 import { AppBar } from "../ui/AppBar.tsx";
 import { Button } from "../ui/Button.tsx";
-import { NotificationBell } from "../routes/notifications/NotificationBell.tsx";
+import { cx } from "../ui/cx.ts";
 
 const ICONS: Record<
 	NavIcon,
@@ -35,20 +39,16 @@ const ICONS: Record<
 	dashboard: ChartLineIcon,
 	calendar: CalendarDotsIcon,
 	orders: ClipboardTextIcon,
+	followUp: ListChecksIcon,
+	round: NotePencilIcon,
 	catalog: BookOpenIcon,
 	reports: FileTextIcon,
 	users: UsersThreeIcon,
 	settings: GearSixIcon,
-	requests: PaperPlaneTiltIcon,
-	shift: ListChecksIcon,
-	biomed: StethoscopeIcon,
-	handover: HandshakeIcon,
-	followUp: ListMagnifyingGlassIcon,
 	profile: UserCircleIcon,
-	signature: SignatureIcon,
 };
 
-function useSignOut() {
+export function useSignOut() {
 	const navigate = useNavigate();
 	return async () => {
 		await logout();
@@ -56,16 +56,20 @@ function useSignOut() {
 	};
 }
 
-/** Escritorio: navegación lateral densa, pensada para teclado (§5.7). */
-function DeskShell() {
+const isActive = (pathname: string, to: string) => pathname === to || pathname.startsWith(`${to}/`);
+
+/**
+ * Una sola estructura para todos (ADR 0028): menú lateral en escritorio y barra inferior
+ * en el teléfono, con Seguimiento y Ronda primero.
+ */
+export function Shell() {
 	const session = useSession();
 	const roles = rolesOf(session);
 	const signOut = useSignOut();
 	const nav = navFor(roles);
 	const client = useQueryClient();
-	const fieldWork = roles.includes("biomedical");
-	// Si también registra en campo, la cola sin conexión se envía al volver la señal (§4.3).
-	useEffect(() => (fieldWork ? startOutboxSync(client) : undefined), [client, fieldWork]);
+	// Lo registrado sin conexión se envía al volver la señal (§4.3).
+	useEffect(() => startOutboxSync(client), [client]);
 	// El Administrador actúa con todos los roles (ADR 0026); la barra muestra solo su cargo.
 	const context = roles.includes("admin")
 		? ROLE_LABELS.admin
@@ -81,49 +85,83 @@ function DeskShell() {
 			</a>
 			<AppBar glass context={context}>
 				<NotificationBell />
-				<span className="hidden text-sm md:inline">{session.fullName}</span>
-				<Button variant="secondary" icon={<SignOutIcon size={16} />} onClick={signOut}>
+				<Link
+					to="/perfil"
+					className="inline-flex min-h-10 items-center gap-2 rounded-sm px-2 text-sm text-ink no-underline transition-colors hover:bg-paper-sunk"
+				>
+					<UserCircleIcon aria-hidden="true" size={22} />
+					<span className="max-md:sr-only">{session.fullName}</span>
+				</Link>
+				<Button
+					variant="secondary"
+					className="max-md:hidden"
+					icon={<SignOutIcon size={16} />}
+					onClick={signOut}
+				>
 					Salir
 				</Button>
 			</AppBar>
 			<div className="flex flex-1">
-				<nav
-					aria-label="Principal"
-					className="hidden w-56 shrink-0 border-r border-rule bg-paper-raised md:block"
-				>
-					<ul className="sticky top-16 flex flex-col gap-px py-3">
-						{nav.map((item) => {
-							const Icon = ICONS[item.icon];
-							return (
-								<li key={item.to}>
-									<Link
-										to={item.to}
-										className="mx-2 flex min-h-10 items-center gap-3 rounded-sm px-3 text-sm text-graphite no-underline hover:bg-paper-sunk hover:text-ink"
-										activeProps={{
-											className: "bg-highlight font-semibold text-ink hover:bg-highlight",
-											"aria-current": "page",
-										}}
-									>
-										<Icon aria-hidden size={20} />
-										<span className="flex-1">{item.label}</span>
-										{item.phase > 0 && (
-											<span className="font-mono text-2xs text-graphite">F{item.phase}</span>
-										)}
-									</Link>
-								</li>
-							);
-						})}
-					</ul>
-				</nav>
-				<main id="contenido" className="min-w-0 flex-1">
+				<SideNav items={nav} />
+				<main id="contenido" className="min-w-0 flex-1 pb-6">
 					<ScreenSuspense>
 						<Outlet />
 					</ScreenSuspense>
 				</main>
 			</div>
-			{/* En pantallas angostas, la navegación de escritorio pasa abajo. */}
-			<BottomNav items={nav} className="md:hidden" />
+			<BottomNav items={nav} />
 		</div>
+	);
+}
+
+/** Menú lateral: la marca de sección se desliza hasta la opción elegida. */
+function SideNav({ items }: { items: NavItem[] }) {
+	const pathname = useRouterState({ select: (s) => s.location.pathname });
+	const list = useRef<HTMLUListElement>(null);
+	const [mark, setMark] = useState<{ y: number; h: number } | null>(null);
+	useLayoutEffect(() => {
+		const on = list.current?.querySelector<HTMLElement>('[aria-current="page"]')?.parentElement;
+		setMark(on ? { y: on.offsetTop, h: on.offsetHeight } : null);
+	}, [pathname, items.length]);
+	return (
+		<nav
+			aria-label="Principal"
+			className="hidden w-60 shrink-0 border-r border-rule bg-paper-raised md:block print:hidden"
+		>
+			<ul ref={list} className="sticky top-16 relative flex flex-col gap-1 px-2 py-4">
+				{mark && (
+					<li
+						aria-hidden="true"
+						role="presentation"
+						className="absolute inset-x-2 top-0 rounded-md bg-highlight transition-[transform,height] duration-300 ease-(--ease-settle) before:absolute before:inset-y-2 before:left-0 before:w-1 before:rounded-full before:bg-brand"
+						style={{ transform: `translateY(${mark.y}px)`, height: mark.h }}
+					/>
+				)}
+				{items.map((item) => {
+					const Icon = ICONS[item.icon];
+					const on = isActive(pathname, item.to);
+					return (
+						<li key={item.to} className="relative">
+							<Link
+								to={item.to}
+								aria-current={on ? "page" : undefined}
+								className={cx(
+									"group flex min-h-11 items-center gap-3 rounded-md py-2 pr-2 pl-4 text-sm leading-tight no-underline transition-colors duration-(--duration-base)",
+									on
+										? "font-semibold text-ink"
+										: "text-graphite hover:bg-paper-sunk hover:text-ink",
+								)}
+							>
+								<span className="shrink-0 transition-transform duration-(--duration-base) ease-(--ease-settle) group-hover:scale-110">
+									<Icon aria-hidden size={20} weight={on ? "fill" : "regular"} />
+								</span>
+								{item.label}
+							</Link>
+						</li>
+					);
+				})}
+			</ul>
+		</nav>
 	);
 }
 
@@ -131,38 +169,49 @@ function DeskShell() {
 const BOTTOM_VISIBLE = 4;
 
 const tabClasses =
-	"flex min-h-16 w-full flex-col items-center justify-center gap-1 px-2 text-xs font-semibold whitespace-nowrap text-graphite no-underline";
+	"relative flex min-h-16 w-full flex-col items-center justify-center gap-1 px-1 text-2xs font-semibold whitespace-nowrap no-underline transition-colors duration-(--duration-base)";
 
-function BottomNav({ items, className }: { items: ReturnType<typeof navFor>; className?: string }) {
+function BottomNav({ items }: { items: NavItem[] }) {
 	const pathname = useRouterState({ select: (s) => s.location.pathname });
 	const [open, setOpen] = useState(false);
 	const panelId = useId();
 	useEffect(() => setOpen(false), [pathname]);
-	const overflow = items.length > BOTTOM_VISIBLE + 1;
-	const visible = overflow ? items.slice(0, BOTTOM_VISIBLE) : items;
-	const rest = overflow ? items.slice(BOTTOM_VISIBLE) : [];
-	const restActive = rest.some((i) => pathname === i.to || pathname.startsWith(`${i.to}/`));
+	const ordered = useMemo(() => [...items].sort((a, b) => a.mobile - b.mobile), [items]);
+	const overflow = ordered.length > BOTTOM_VISIBLE + 1;
+	const visible = overflow ? ordered.slice(0, BOTTOM_VISIBLE) : ordered;
+	const rest = overflow ? ordered.slice(BOTTOM_VISIBLE) : [];
+	const restActive = rest.some((i) => isActive(pathname, i.to));
+	const mark = (
+		<span
+			aria-hidden="true"
+			className="pop absolute top-0 left-1/2 h-1 w-10 -translate-x-1/2 rounded-b-full bg-brand"
+		/>
+	);
 	return (
 		<nav
 			aria-label="Principal"
-			className={`sticky bottom-0 z-10 border-t border-rule bg-paper-raised pb-[env(safe-area-inset-bottom)] ${className ?? ""}`}
+			className="sticky bottom-0 z-20 border-t border-rule bg-paper-raised pb-[env(safe-area-inset-bottom)] md:hidden print:hidden"
 		>
 			{open && (
 				<ul
 					id={panelId}
-					className="grid grid-cols-2 gap-px border-b border-rule bg-rule [&>li:last-child:nth-child(odd)]:col-span-2"
+					className="rise grid grid-cols-2 gap-px border-b border-rule bg-rule [&>li:last-child:nth-child(odd)]:col-span-2"
 				>
 					{rest.map((item) => {
 						const Icon = ICONS[item.icon];
+						const on = isActive(pathname, item.to);
 						return (
 							<li key={item.to} className="bg-paper-raised">
 								<Link
 									to={item.to}
-									className="flex min-h-14 items-center gap-3 px-4 text-sm font-semibold text-graphite no-underline"
-									activeProps={{ className: "text-ink bg-highlight", "aria-current": "page" }}
+									aria-current={on ? "page" : undefined}
+									className={cx(
+										"flex min-h-14 items-center gap-3 px-4 text-sm font-semibold no-underline",
+										on ? "bg-highlight text-ink" : "text-graphite",
+									)}
 								>
 									<Icon aria-hidden size={22} />
-									{item.label}
+									{item.short}
 								</Link>
 							</li>
 						);
@@ -172,22 +221,23 @@ function BottomNav({ items, className }: { items: ReturnType<typeof navFor>; cla
 			<ul className="flex">
 				{visible.map((item) => {
 					const Icon = ICONS[item.icon];
+					const on = isActive(pathname, item.to);
 					return (
-						<li key={item.to} className="flex-1">
+						<li key={item.to} className="min-w-0 flex-1">
 							<Link
 								to={item.to}
-								activeOptions={{ exact: item.to === "/campo" }}
-								className={tabClasses}
-								activeProps={{ className: "text-ink bg-highlight", "aria-current": "page" }}
+								aria-current={on ? "page" : undefined}
+								className={cx(tabClasses, on ? "bg-highlight text-ink" : "text-graphite")}
 							>
-								<Icon aria-hidden size={26} />
-								{item.label}
+								{on && mark}
+								<Icon aria-hidden size={26} weight={on ? "fill" : "regular"} />
+								{item.short}
 							</Link>
 						</li>
 					);
 				})}
 				{overflow && (
-					<li className="flex-1">
+					<li className="min-w-0 flex-1">
 						<button
 							type="button"
 							aria-expanded={open}
@@ -196,9 +246,10 @@ function BottomNav({ items, className }: { items: ReturnType<typeof navFor>; cla
 							className={cx(
 								tabClasses,
 								"cursor-pointer",
-								(open || restActive) && "bg-highlight text-ink",
+								open || restActive ? "bg-highlight text-ink" : "text-graphite",
 							)}
 						>
+							{restActive && mark}
 							<DotsThreeOutlineIcon aria-hidden size={26} />
 							Más
 						</button>
@@ -208,35 +259,3 @@ function BottomNav({ items, className }: { items: ReturnType<typeof navFor>; cla
 		</nav>
 	);
 }
-
-/**
- * Campo: teléfono o tablet con guantes. Navegación abajo, en la zona del
- * pulgar, con objetivos de 64 px (§5.7).
- */
-function FieldShell() {
-	const session = useSession();
-	const nav = navFor(rolesOf(session));
-	const client = useQueryClient();
-	// La cola sin conexión se envía al volver la señal (§4.3).
-	useEffect(() => startOutboxSync(client), [client]);
-	return (
-		<div className="flex min-h-dvh flex-col">
-			<AppBar context={session.fullName}>
-				<NotificationBell size="field" />
-			</AppBar>
-			<main id="contenido" className="flex-1">
-				<ScreenSuspense>
-					<Outlet />
-				</ScreenSuspense>
-			</main>
-			<BottomNav items={nav} />
-		</div>
-	);
-}
-
-export function Shell() {
-	const session = useSession();
-	return shellFor(rolesOf(session)) === "field" ? <FieldShell /> : <DeskShell />;
-}
-
-export { useSignOut };

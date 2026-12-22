@@ -10,7 +10,6 @@ export const dashboardSearchSchema = z.object({
 	sede: z.string().max(64).optional().catch(undefined),
 	servicio: z.string().max(64).optional().catch(undefined),
 	tipo: z.string().max(64).optional().catch(undefined),
-	cuadrilla: z.string().max(64).optional().catch(undefined),
 	calor: z.string().max(40).optional().catch(undefined),
 });
 export type DashboardSearch = z.infer<typeof dashboardSearchSchema>;
@@ -22,7 +21,7 @@ export const drillSearchSchema = dashboardSearchSchema.extend({
 		.regex(/^\d{4}-\d{2}-\d{2}$/)
 		.optional()
 		.catch(undefined),
-	tramo: z.enum(["lt24h", "d1to3", "gt3d"]).optional().catch(undefined),
+	tramo: z.enum(["d1to3", "d4to7", "gt7d"]).optional().catch(undefined),
 });
 export type DrillSearch = z.infer<typeof drillSearchSchema>;
 
@@ -31,7 +30,6 @@ export function apiParams(s: DashboardSearch & Partial<DrillSearch>): URLSearchP
 	if (s.sede) p.set("siteId", s.sede);
 	if (s.servicio) p.set("unitId", s.servicio);
 	if (s.tipo) p.set("assetTypeId", s.tipo);
-	if (s.cuadrilla) p.set("crewId", s.cuadrilla);
 	if (s.calor) p.set("heat", s.calor);
 	if (s.indicador) p.set("metric", s.indicador);
 	if (s.semana) p.set("week", s.semana);
@@ -75,24 +73,19 @@ export interface DashboardData {
 		siteId: string | null;
 		unitId: string | null;
 		assetTypeId: string | null;
-		crewId: string | null;
 		heat: string;
 		sites: { id: string; name: string }[];
 		units: { id: string; name: string; siteId: string; floor: string }[];
 		assetTypes: { id: string; name: string; class: "room" | "equipment" }[];
-		crews: { id: string; name: string; siteId: string }[];
 		heatOptions: { key: string; label: string }[];
 	};
 	indicators: IndicatorData[];
 	live: {
 		overdue: {
 			total: number;
-			buckets: { key: "lt24h" | "d1to3" | "gt3d"; label: string; n: number }[];
+			buckets: { key: "d1to3" | "d4to7" | "gt7d"; label: string; n: number }[];
 		};
-		signaturePending: PendingCount;
-		unfitOpen: PendingCount;
-		escalated: PendingCount;
-		cycleHours: { n: number; median: number | null; p90: number | null };
+		unsigned: PendingCount;
 		coverage: {
 			total: number;
 			covered: number;
@@ -100,9 +93,13 @@ export interface DashboardData {
 			target: number | null;
 			targetIsExample: boolean;
 		};
-		acceptedNonconformities: number;
 	};
-	rluByModel: { model: string; n: number; median: number; p90: number }[];
+	/** Mes en curso, día por día. */
+	month: {
+		month: string;
+		today: string;
+		days: { date: string; scheduled: number; done: number }[];
+	};
 	pChart: PChartResult;
 	heatmap: Array<{
 		unitId: string;
@@ -110,17 +107,8 @@ export interface DashboardData {
 		site: string;
 		cells: Array<{ p: number | null; n: number }>;
 	}>;
-	issuesPareto: Array<{
-		code: string;
-		label: string;
-		n: number;
-		share: number;
-		cumulative: number;
-	}>;
 	hotspots: Array<{
-		checkpointId: string;
-		checkpoint: string;
-		assetType: string;
+		surface: string;
 		fails: number;
 		n: number;
 		failRate: number;
@@ -134,16 +122,15 @@ export interface DrillItem {
 	code?: string;
 	status?: WorkOrderStatus;
 	scheduledDate?: string;
-	windowEnd?: string;
-	closedAt?: string | null;
+	doneAt?: string | null;
 	assetCode: string;
 	assetName: string;
 	unitName: string;
 	meets: boolean;
 	detail?: string;
-	hours?: number;
-	everyDays?: number;
-	lastClosed?: string | null;
+	/** Días de atraso o de espera, según el indicador. */
+	days?: number;
+	lastVisit?: string | null;
 }
 
 export interface DrillData {
@@ -166,7 +153,7 @@ export interface FloorRoom {
 	status: WorkOrderStatus | null;
 	scheduledDate: string | null;
 	overdue: boolean;
-	atp: "pass" | "caution" | "fail" | null;
+	atp: "pass" | "fail" | null;
 }
 
 export interface FloorPlanData {
@@ -178,23 +165,6 @@ export interface FloorPlanData {
 		units: Array<{ id: string; name: string; rooms: FloorRoom[] }>;
 	}>;
 	generatedAt: string;
-}
-
-export interface RluBox {
-	checkpointId: string;
-	checkpoint: string;
-	surface: string;
-	model: string;
-	n: number;
-	min: number;
-	max: number;
-	p10: number;
-	p25: number;
-	p50: number;
-	p75: number;
-	p90: number;
-	passMax: number | null;
-	cautionMax: number | null;
 }
 
 /** Refresco cada 60 s en el escritorio; la sala de situación usa el mismo intervalo. */
@@ -222,12 +192,5 @@ export const floorPlanQuery = (siteId: string | undefined) =>
 				`/dashboard/floor-plan${siteId ? `?siteId=${encodeURIComponent(siteId)}` : ""}`,
 			),
 		refetchInterval: REFRESH_MS,
-		placeholderData: keepPreviousData,
-	});
-
-export const rluQuery = (s: DashboardSearch) =>
-	queryOptions({
-		queryKey: ["dashboard", "rlu", apiParams(s).toString()],
-		queryFn: () => api<{ items: RluBox[] }>(`/dashboard/rlu-distribution?${apiParams(s)}`),
 		placeholderData: keepPreviousData,
 	});

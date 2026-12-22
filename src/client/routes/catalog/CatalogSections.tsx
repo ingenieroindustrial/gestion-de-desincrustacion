@@ -1,6 +1,6 @@
-import { FileArrowUpIcon, QrCodeIcon, UsersThreeIcon } from "@phosphor-icons/react";
+import { FileArrowUpIcon, QrCodeIcon } from "@phosphor-icons/react";
 import { Link } from "@tanstack/react-router";
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import type { Role } from "../../../shared/auth/roles.ts";
 import { formatDate, formatInteger } from "../../../shared/format.ts";
@@ -11,18 +11,15 @@ import {
 	ROOM_KIND_VALUES,
 	RISK_LEVELS,
 } from "../../../shared/schemas/catalog-input.ts";
-import { queryClient } from "../../auth/session.ts";
-import { api, ApiProblem } from "../../lib/api.ts";
-import { Button, buttonClasses } from "../../ui/Button.tsx";
+import { api } from "../../lib/api.ts";
+import { buttonClasses } from "../../ui/Button.tsx";
 import { cx } from "../../ui/cx.ts";
-import { Message } from "../../ui/Message.tsx";
 import { Segmented } from "../../ui/Segmented.tsx";
-import { Checkbox, Select } from "../../ui/Select.tsx";
+import { Select } from "../../ui/Select.tsx";
 import {
 	type Asset,
 	type AssetType,
 	byId,
-	type Crew,
 	type Floor,
 	type Luminometer,
 	type Product,
@@ -33,7 +30,6 @@ import {
 	type Unit,
 	useCatalogList,
 } from "./api.ts";
-import { formatWorkDays } from "./format.ts";
 import { type Option, ResourceSection } from "./ResourceSection.tsx";
 
 const can = (roles: Role[], allowed: Role[]) => roles.some((r) => allowed.includes(r));
@@ -342,7 +338,7 @@ export function TypesSection({ roles }: { roles: Role[] }) {
 		<ResourceSection<AssetType>
 			title="Tipos de activo"
 			noun="tipo"
-			description="Cada tipo define su plantilla de puntos de control, su protocolo, la duración estándar y si requiere verificación biomédica."
+			description="Cada tipo define su plantilla de puntos de control, su protocolo y la duración estándar."
 			path="/catalog/asset-types"
 			queryKey="asset-types"
 			canWrite={canWrite}
@@ -364,7 +360,6 @@ export function TypesSection({ roles }: { roles: Role[] }) {
 					cell: (r) => `${r.standardMinutes} min`,
 					className: "font-mono tabular-nums",
 				},
-				{ header: "Biomédico", cell: (r) => (r.requiresBiomedCheck ? "Sí" : "No") },
 				{
 					header: "Activos",
 					cell: (r) => formatInteger(r.assetCount),
@@ -399,12 +394,6 @@ export function TypesSection({ roles }: { roles: Role[] }) {
 					options: opts(protocols.data, (p) => p.name),
 				},
 				{ name: "standardMinutes", label: "Duración estándar", kind: "number", suffix: "min" },
-				{
-					name: "requiresBiomedCheck",
-					label: "Requiere verificación biomédica",
-					kind: "checkbox",
-					hint: "Por defecto sí, también en habitaciones (ADR 0005).",
-				},
 			]}
 		/>
 	);
@@ -540,129 +529,5 @@ export function SuppliesSection({ roles }: { roles: Role[] }) {
 				]}
 			/>
 		</div>
-	);
-}
-
-/** Miembros de una cuadrilla: operarios activos. */
-function CrewMembers({ crew }: { crew: Crew }) {
-	const candidates = useQuery({
-		queryKey: ["catalog", "crew-candidates"],
-		queryFn: () => api<Array<{ id: string; fullName: string }>>("/catalog/crews/candidates"),
-	});
-	const [selected, setSelected] = useState(
-		() => new Set((crew.memberIds ?? "").split(",").filter(Boolean)),
-	);
-	const save = useMutation({
-		mutationFn: () =>
-			api<{ memberIds: string[] }>(`/catalog/crews/${crew.id}/members`, {
-				method: "PUT",
-				body: { userIds: [...selected] },
-			}),
-		onSuccess: () => queryClient.invalidateQueries({ queryKey: ["catalog", "crews"] }),
-	});
-	return (
-		<fieldset className="flex flex-col gap-2 border-t border-rule pt-4">
-			<legend className="text-sm font-semibold">Miembros de la cuadrilla</legend>
-			<div className="grid gap-x-4 sm:grid-cols-2">
-				{(candidates.data ?? []).map((p) => (
-					<Checkbox
-						key={p.id}
-						label={p.fullName}
-						checked={selected.has(p.id)}
-						onChange={(on) => {
-							const next = new Set(selected);
-							if (on) next.add(p.id);
-							else next.delete(p.id);
-							setSelected(next);
-						}}
-					/>
-				))}
-			</div>
-			{save.error instanceof ApiProblem && (
-				<Message tone="fail" title={save.error.problem.title}>
-					{save.error.fieldError("userIds") ?? save.error.problem.detail}
-				</Message>
-			)}
-			{save.isSuccess && <p className="text-sm text-ok">Miembros guardados.</p>}
-			<div>
-				<Button
-					variant="secondary"
-					icon={<UsersThreeIcon size={16} />}
-					onClick={() => save.mutate()}
-					disabled={save.isPending}
-				>
-					{save.isPending ? "Guardando…" : "Guardar miembros"}
-				</Button>
-			</div>
-		</fieldset>
-	);
-}
-
-export function CrewsSection({ roles }: { roles: Role[] }) {
-	const canWrite = can(roles, ["admin", "coordinator"]);
-	const sites = useCatalogList<Site>("sites", "/catalog/sites");
-	const siteName = byId(sites.data);
-	return (
-		<ResourceSection<Crew>
-			title="Cuadrillas y turnos"
-			noun="cuadrilla"
-			description="La capacidad en minutos por turno es la que usa el plan masivo para repartir la carga."
-			path="/catalog/crews"
-			queryKey="crews"
-			canWrite={canWrite}
-			rowName={(r) => r.name}
-			defaults={{
-				shift: "Día",
-				shiftStart: "07:00",
-				shiftEnd: "19:00",
-				workDays: "1,2,3,4,5,6",
-				capacityMinutes: 660,
-			}}
-			columns={[
-				{ header: "Cuadrilla", cell: (r) => <span className="font-semibold">{r.name}</span> },
-				{ header: "Sede", cell: (r) => siteName.get(r.siteId)?.name ?? "—" },
-				{
-					header: "Turno",
-					cell: (r) => (
-						<>
-							{r.shift}{" "}
-							<span className="font-mono tabular-nums">{`${r.shiftStart}–${r.shiftEnd}`}</span>
-						</>
-					),
-				},
-				{ header: "Días", cell: (r) => formatWorkDays(r.workDays) },
-				{
-					header: "Capacidad",
-					cell: (r) => `${formatInteger(r.capacityMinutes)} min`,
-					className: "font-mono tabular-nums",
-				},
-				{
-					header: "Miembros",
-					cell: (r) => formatInteger((r.memberIds ?? "").split(",").filter(Boolean).length),
-					className: "font-mono tabular-nums",
-				},
-			]}
-			fields={[
-				{ name: "name", label: "Nombre", kind: "text" },
-				{ name: "siteId", label: "Sede", kind: "select", options: opts(sites.data, (s) => s.name) },
-				{
-					name: "shift",
-					label: "Nombre del turno",
-					kind: "text",
-					hint: "Por ejemplo, Día o Noche.",
-				},
-				{
-					name: "capacityMinutes",
-					label: "Capacidad por turno",
-					kind: "number",
-					suffix: "min",
-					hint: "Suma de minutos de trabajo de la cuadrilla.",
-				},
-				{ name: "shiftStart", label: "Desde", kind: "time", hint: "Hora de 24 h." },
-				{ name: "shiftEnd", label: "Hasta", kind: "time", hint: "Hora de 24 h." },
-				{ name: "workDays", label: "Días de trabajo", kind: "days" },
-			]}
-			editExtra={(crew) => <CrewMembers crew={crew} />}
-		/>
 	);
 }

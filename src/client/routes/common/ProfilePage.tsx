@@ -1,16 +1,18 @@
 import { KeyIcon, SignOutIcon } from "@phosphor-icons/react";
 import { Link } from "@tanstack/react-router";
-import { ROLE_LABELS } from "../../../shared/auth/roles.ts";
+import { ACTIVE_ROLES, ROLE_LABELS } from "../../../shared/auth/roles.ts";
 import { useSession } from "../../auth/session.ts";
 import { useSignOut } from "../../shell/Shell.tsx";
 import { Button, buttonClasses } from "../../ui/Button.tsx";
 import { PageHeader } from "./PageHeader.tsx";
-import { PinSection } from "./PinSection.tsx";
 import { NotificationPreferences } from "../notifications/NotificationPreferences.tsx";
 
 export function ProfilePage() {
 	const session = useSession();
 	const signOut = useSignOut();
+	// Los roles retirados (ADR 0028) solo se nombran si la persona no tiene otro.
+	const current = session.roles.filter((g) => ACTIVE_ROLES.some((r) => r === g.role));
+	const shown = current.length > 0 ? current : session.roles;
 	return (
 		<>
 			<PageHeader title={session.fullName} eyebrow="Perfil" />
@@ -21,7 +23,7 @@ export function ProfilePage() {
 					<dt className="text-graphite">Roles</dt>
 					<dd>
 						<ul className="flex flex-col gap-1">
-							{session.roles.map((g) => (
+							{shown.map((g) => (
 								<li key={`${g.role}-${g.siteId ?? ""}-${g.unitId ?? ""}`}>
 									{ROLE_LABELS[g.role]}
 									{(g.siteId || g.unitId) && (
@@ -41,7 +43,6 @@ export function ProfilePage() {
 						Salir
 					</Button>
 				</div>
-				{session.roles.some((g) => g.role === "receiver") && <PinSection />}
 				<NotificationPreferences />
 			</div>
 		</>

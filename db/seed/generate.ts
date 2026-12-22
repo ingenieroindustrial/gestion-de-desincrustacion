@@ -1,33 +1,39 @@
 /// <reference types="node" />
 /**
- * Genera `db/seed/out/seed.sql` con el catálogo de demostración y seis meses de
- * historia sintética (§11). Determinista: la misma semilla produce los mismos datos.
+ * Genera `db/seed/out/seed.sql` con el catálogo de demostración y varios meses de
+ * historia sintética (§11). Determinista: la misma semilla y la misma fecha producen los
+ * mismos datos.
  *
  * Uso: node db/seed/generate.ts [--today 2026-12-16] [--months 6] [--seed 20261216]
  *
- * La historia es inventada a propósito para que el tablero se vea vivo:
- * RLU log-normal, puntos calientes persistentes, mejora tras una "capacitación",
- * novedades, reprocesos y escalamientos. No representa datos reales de la clínica.
+ * La historia es inventada a propósito para que el tablero se vea vivo: una visita al mes
+ * por habitación y equipo, luminometría log-normal con superficies críticas persistentes,
+ * mejora tras una "capacitación" y algunas visitas vencidas. No representa datos reales.
  */
 import { mkdirSync, writeFileSync } from "node:fs";
 import { parseArgs } from "node:util";
 import { generatePassword } from "../../src/shared/auth/credentials.ts";
-import { evaluateReading } from "../../src/shared/bands/evaluate.ts";
 import { DEFAULT_ITERATIONS, hashSecret } from "../../src/worker/security/password.ts";
-import { weakPin } from "../../src/shared/handover/schemas.ts";
 import { workOrderCode } from "../../src/shared/ids.ts";
 import { clearDailySql, rebuildDailySql } from "../../src/shared/kpi/aggregate.ts";
-import { DEFAULT_ISSUE_REASONS, FIELD_SETTING_KEYS } from "../../src/shared/field/settings.ts";
 import {
-	type ProtocolStep,
-	SCHEDULING_SETTING_KEYS,
-	protocolStepsSchema,
-} from "../../src/shared/schemas/catalog.ts";
+	type RoundContent,
+	type RoundReading,
+	roundHashInput,
+	SIGNATURE_ROLES,
+	type SignatureRole,
+} from "../../src/shared/round/schemas.ts";
+import { holidaysForYear } from "../../src/shared/scheduling/holidays.ts";
+import { proposeMonth, workingDays } from "../../src/shared/scheduling/monthly.ts";
+import { SETTINGS } from "../../src/shared/settings/registry.ts";
+import { canonicalJson, sha256Hex } from "../../src/shared/signature/canonical.ts";
+import { CARRIED_OVER } from "../../src/shared/work-order/states.ts";
+import { todayInBogota } from "../../src/shared/work-order/overdue.ts";
+import { type ProtocolStep, protocolStepsSchema } from "../../src/shared/schemas/catalog.ts";
 import {
 	DEMO_USERS,
 	EQUIPMENT_TYPES,
 	EXAMPLE_KPI_TARGETS,
-	EXAMPLE_THRESHOLDS,
 	ROLE_NAMES,
 	ROOM_CHECKPOINTS,
 	ROOM_TYPES,
@@ -39,7 +45,7 @@ import {
 
 const { values: args } = parseArgs({
 	options: {
-		today: { type: "string", default: "2026-12-16" },
+		today: { type: "string", default: todayInBogota() },
 		months: { type: "string", default: "6" },
 		seed: { type: "string", default: "20261216" },
 		out: { type: "string", default: "db/seed/out/seed.sql" },
@@ -49,7 +55,8 @@ const { values: args } = parseArgs({
 const TODAY = args.today as string;
 const MONTHS = Number(args.months);
 const TRAINING_DATE = addDays(TODAY, -Math.round(MONTHS * 30 * 0.45)); // "capacitación" a mitad del periodo
-const MAX_REWORK = 2; // ADR 0011 (configurable)
+/** Límite de EJEMPLO con el que se inventa el «Cumple» de la historia; la app no lo aplica. */
+const DEMO_RLU_LIMIT = 250;
 const NEOGEN = "Neogen Clean-Trace";
 
 // ---------- utilidades deterministas ----------
@@ -63,7 +70,6 @@ function rand(): number {
 	return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
 }
 const chance = (p: number) => rand() < p;
-const pick = <T>(xs: readonly T[]): T => xs[Math.floor(rand() * xs.length)] as T;
 function normal(): number {
 	const u = 1 - rand();
 	const v = rand();
@@ -117,14 +123,6 @@ for (const [key, name] of Object.entries(ROLE_NAMES)) {
 		`INSERT OR IGNORE INTO roles (id, key, name) VALUES (${q(`role-${key}`)}, ${q(key)}, ${q(name)});`,
 	);
 }
-/** PIN de 6 dígitos aleatorio que no sea obvio. */
-function generatePin(): string {
-	for (;;) {
-		const n = crypto.getRandomValues(new Uint32Array(1))[0] ?? 0;
-		const pin = String(n % 1_000_000).padStart(6, "0");
-		if (!weakPin(pin)) return pin;
-	}
-}
 // Contraseñas de demostración: aleatorias en cada generación (o la de
 // SEED_DEMO_PASSWORD) y escritas solo en db/seed/out, que no se versiona.
 const demoCredentials: string[] = [];
@@ -132,16 +130,13 @@ const userIds: Record<string, string> = {};
 for (const u of DEMO_USERS) {
 	userIds[u.username] = id();
 	const password = process.env.SEED_DEMO_PASSWORD ?? generatePassword();
-	// PIN de firma solo para receptores (ADR 0023), también aleatorio y fuera del repositorio.
-	const pin = u.roles.includes("receiver") ? generatePin() : "";
-	demoCredentials.push(`${u.username}\t${password}\t${u.roles.join(", ")}\t${pin}`);
+	demoCredentials.push(`${u.username}\t${password}\t${u.roles.join(", ")}`);
 	insert("users", {
 		id: userIds[u.username],
 		username: u.username,
 		full_name: u.fullName,
 		job_title: u.jobTitle,
 		password_hash: await hashSecret(password, DEFAULT_ITERATIONS),
-		pin_hash: pin ? await hashSecret(pin, DEFAULT_ITERATIONS) : null,
 		must_change_password: false,
 		active: true,
 		created_at: createdAt,
@@ -152,11 +147,7 @@ for (const u of DEMO_USERS) {
 			`INSERT INTO user_roles (id, user_id, role_id) SELECT ${q(id())}, ${q(userIds[u.username])}, id FROM roles WHERE key = ${q(role)};`,
 		);
 }
-const operators = DEMO_USERS.filter((u) => u.roles.includes("operator")).map(
-	(u) => userIds[u.username] as string,
-);
 const biomedId = userIds["andres.castro"] as string;
-const coordinatorId = userIds["laura.gomez"] as string;
 
 // ---------- estructura física ----------
 /** Servicios que se programan también domingos y festivos (EJEMPLO, configurable). */
@@ -203,27 +194,6 @@ for (const u of UNITS) {
 		updated_at: createdAt,
 	});
 }
-
-// ---------- cuadrillas ----------
-const crewIds: Record<string, string> = {};
-for (const [key, site] of Object.entries(SITES)) {
-	crewIds[key] = id();
-	insert("crews", {
-		id: crewIds[key],
-		name: `Cuadrilla ${site.name.replace("Sede ", "")}`,
-		site_id: siteIds[key],
-		shift: "Día 07:00–19:00",
-		shift_start: "07:00",
-		shift_end: "19:00",
-		work_days: "1,2,3,4,5,6,7",
-		capacity_minutes: 1320,
-		created_at: createdAt,
-		updated_at: createdAt,
-	});
-}
-operators.forEach((op, i) =>
-	insert("crew_members", { crew_id: i < 3 ? crewIds.kennedy : crewIds.santa_ana, user_id: op }),
-);
 
 // ---------- plantillas y puntos ----------
 interface CheckpointRef {
@@ -380,28 +350,7 @@ for (const [key, et] of Object.entries(EQUIPMENT_TYPES)) {
 	});
 }
 
-// ---------- bandas, luminómetros, lotes ----------
-const thresholdIds: Record<string, { id: string; passMax: number; cautionMax: number | null }> = {};
-for (const t of EXAMPLE_THRESHOLDS) {
-	const tid = id();
-	thresholdIds[`${t.model}|${t.category}`] = {
-		id: tid,
-		passMax: t.passMax,
-		cautionMax: t.cautionMax,
-	};
-	insert("threshold_sets", {
-		id: tid,
-		luminometer_model: t.model,
-		surface_category: t.category,
-		pass_max: t.passMax,
-		caution_max: t.cautionMax,
-		version: 1,
-		effective_from: createdAt,
-		is_example: true,
-		created_at: createdAt,
-		updated_at: createdAt,
-	});
-}
+// ---------- luminómetros y lotes ----------
 const luminometerIds = [id(), id(), id()];
 insert("luminometers", {
 	id: luminometerIds[0],
@@ -455,44 +404,9 @@ insert("swab_lots", {
 });
 
 // ---------- configuración versionada ----------
-const settingsRows: Array<[string, unknown]> = [
-	["rework.max_attempts", { value: MAX_REWORK, isExample: false, source: "ADR 0011" }],
-	["atp.caution_counts_as_pass", { value: true }],
-	["atp.segregation_enabled", { value: false, source: "ADR 0004" }],
-	["photos.required", { value: false, source: "ADR 0022" }],
-	["photos.max_per_order", { value: 4, isExample: true, source: "ADR 0022" }],
-	["geolocation.enabled", { value: false }],
-	["records.max_backdate_hours", { value: 12, isExample: true, source: "ADR 0022" }],
-	["email.enabled", { value: false, source: "ADR 0014" }],
-	["auth.force_password_change", { value: true, source: "ADR 0002" }],
-	["auth.session_hours", { value: 12, isExample: true, source: "ADR 0015" }],
-	["auth.idle_minutes", { value: 120, isExample: true, source: "ADR 0015" }],
-	["auth.max_failed_logins", { value: 5, isExample: true, source: "ADR 0015" }],
-	["auth.lockout_minutes", { value: 15, isExample: true, source: "ADR 0015" }],
-	["auth.password_min_length", { value: 10, isExample: true, source: "ADR 0015" }],
-	["kpi.hotspot_min_readings", { value: 20, isExample: true }],
-	[
-		SCHEDULING_SETTING_KEYS.physicalStates,
-		{ value: ["Bueno", "Regular", "Malo"], isExample: true, source: "ADR 0018" },
-	],
-	[
-		SCHEDULING_SETTING_KEYS.functionalStates,
-		{ value: ["Funciona", "No funciona", "En mantenimiento"], isExample: true, source: "ADR 0018" },
-	],
-	[SCHEDULING_SETTING_KEYS.maxBatchWriteShare, { value: 0.5, source: "ADR 0019" }],
-	[
-		FIELD_SETTING_KEYS.blockingFunctionalStates,
-		{ value: ["No funciona"], isExample: true, source: "ADR 0022" },
-	],
-	[
-		FIELD_SETTING_KEYS.issueReasons,
-		{ value: DEFAULT_ISSUE_REASONS, isExample: true, source: "§4.3" },
-	],
-];
-// OR IGNORE: la migración 0005 ya pudo sembrar algunas claves (ADR 0022).
-for (const [key, value] of settingsRows)
+for (const def of SETTINGS)
 	lines.push(
-		`INSERT OR IGNORE INTO settings (key, value_json, version, changed_by, changed_at) VALUES (${q(key)}, ${q(JSON.stringify(value))}, 1, NULL, ${q(createdAt)});`,
+		`INSERT OR IGNORE INTO settings (key, value_json, version, changed_by, changed_at) VALUES (${q(def.key)}, ${q(JSON.stringify({ value: def.defaultValue, isExample: true }))}, 1, NULL, ${q(createdAt)});`,
 	);
 for (const [kpi, target] of EXAMPLE_KPI_TARGETS)
 	insert("kpi_targets", {
@@ -503,38 +417,6 @@ for (const [kpi, target] of EXAMPLE_KPI_TARGETS)
 		valid_from: createdAt,
 		is_example: true,
 	});
-
-// ---------- frecuencias (EJEMPLO, ADR 0009) ----------
-/** Regla general de 30 días por tipo y, donde el servicio difiere, una regla por servicio. */
-const GENERAL_FREQUENCY_DAYS = 30;
-for (const typeId of Object.values(assetTypeIds))
-	insert("frequency_rules", {
-		id: id(),
-		asset_type_id: typeId,
-		unit_id: "",
-		every_days: GENERAL_FREQUENCY_DAYS,
-		version: 1,
-		effective_from: createdAt,
-		is_example: true,
-		created_at: createdAt,
-		updated_at: createdAt,
-	});
-for (const u of UNITS) {
-	if (u.frequencyDays === GENERAL_FREQUENCY_DAYS) continue;
-	const typeKeys = [`room:${u.roomType}`, ...Object.keys(u.equipment).map((k) => `eq:${k}`)];
-	for (const typeKey of typeKeys)
-		insert("frequency_rules", {
-			id: id(),
-			asset_type_id: assetTypeIds[typeKey],
-			unit_id: unitIds[u.key],
-			every_days: u.frequencyDays,
-			version: 1,
-			effective_from: createdAt,
-			is_example: true,
-			created_at: createdAt,
-			updated_at: createdAt,
-		});
-}
 
 // ---------- activos ----------
 /** Tipo y camas de cada habitación (§4.1). */
@@ -553,18 +435,18 @@ interface AssetRef {
 	code: string;
 	unitKey: string;
 	typeKey: string;
+	name: string;
+	serial: string | null;
+	roomId: string | null;
+	floorLevel: number;
 	template: ReturnType<typeof template>;
-	frequencyDays: number;
-	siteKey: string;
 }
 const assetsList: AssetRef[] = [];
-let roomSeq = 0;
 let eqSeq = 0;
 for (const u of UNITS) {
 	const unitRoomIds: string[] = [];
 	let nextRoom = 0;
 	for (let i = 1; i <= u.rooms; i++) {
-		roomSeq++;
 		const code = `HAB-${u.floor}${String(i).padStart(2, "0")}-${u.key.toUpperCase()}`;
 		const assetId = id();
 		insert("assets", {
@@ -588,15 +470,21 @@ for (const u of UNITS) {
 			code,
 			unitKey: u.key,
 			typeKey: `room:${u.roomType}`,
+			name: `${ROOM_TYPES[u.roomType]?.name} ${u.floor}${String(i).padStart(2, "0")}`,
+			serial: null,
+			roomId: null,
+			floorLevel: u.floor,
 			template: roomTemplate,
-			frequencyDays: u.frequencyDays,
-			siteKey: u.site,
 		});
 	}
 	for (const [eqKey, count] of Object.entries(u.equipment) as Array<[EquipmentTypeKey, number]>) {
 		const et = EQUIPMENT_TYPES[eqKey];
 		for (let i = 1; i <= count; i++) {
 			eqSeq++;
+			const roomId =
+				IN_ROOM_EQUIPMENT.has(eqKey) || (eqKey === "monitor" && u.roomType === "icu")
+					? (unitRoomIds[nextRoom++ % unitRoomIds.length] ?? null)
+					: null;
 			const code = `EQ-${String(eqSeq).padStart(4, "0")}`;
 			const assetId = id();
 			insert("assets", {
@@ -615,10 +503,7 @@ for (const u of UNITS) {
 				biomed_owner_id: biomedId,
 				status: "active",
 				// Monitores de UCI y camas o incubadoras quedan ubicados en una habitación (ADR 0018).
-				room_id:
-					IN_ROOM_EQUIPMENT.has(eqKey) || (eqKey === "monitor" && u.roomType === "icu")
-						? unitRoomIds[nextRoom++ % unitRoomIds.length]
-						: null,
+				room_id: roomId,
 				created_at: createdAt,
 				updated_at: createdAt,
 			});
@@ -627,15 +512,17 @@ for (const u of UNITS) {
 				code,
 				unitKey: u.key,
 				typeKey: `eq:${eqKey}`,
+				name: et.name,
+				serial: `${et.model}-${String(1000 + eqSeq)}`,
+				roomId,
+				floorLevel: u.floor,
 				template: equipmentTemplates[eqKey],
-				frequencyDays: u.frequencyDays,
-				siteKey: u.site,
 			});
 		}
 	}
 }
 
-// ---------- modelo de RLU sintético ----------
+// ---------- modelo de luminometría sintético ----------
 /** Puntos calientes persistentes (servicio + punto). Solo para la demo. */
 const HOT_SPOTS: Record<string, number> = {
 	"hosp5|Grifería del lavamanos": 190,
@@ -654,235 +541,209 @@ function rluMedian(unitKey: string, cp: CheckpointRef, date: string, attempt: nu
 	return m;
 }
 
-// ---------- historia de OD ----------
-const startDate = addDays(TODAY, -MONTHS * 30);
-let seq = 0;
-const yearSeq: Record<string, number> = {};
-const todayOrders: Array<{ id: string; code: string; status: string }> = [];
-/** Filas hijas que se escriben después de la OD (llaves foráneas). */
-const acceptances: Array<Record<string, string>> = [];
-let unfitCheckAt: string | null = null;
+// ---------- historia de OD (ADR 0027, 0028 y 0029) ----------
+/** Trazo inventado para las firmas de demostración. */
+const demoSignature = () => {
+	let d = "M20 90";
+	for (let x = 45; x <= 300; x += 25) d += ` L${x} ${40 + Math.floor(rand() * 70)}`;
+	return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 140"><path d="${d}" fill="none" stroke="#0F2340" stroke-width="3"/></svg>`;
+};
+const SIGNERS: Record<SignatureRole, { name: string; title: string }> = {
+	delivered: { name: "Andrés Castro", title: "Ingeniero biomédico" },
+	received: { name: "Paola Ruiz", title: "Jefe de enfermería" },
+	reviewed: { name: "Laura Gómez", title: "Coordinadora de desincrustación" },
+};
+const inRoom = new Map<string, AssetRef[]>();
+for (const a of assetsList)
+	if (a.roomId) inRoom.set(a.roomId, [...(inRoom.get(a.roomId) ?? []), a]);
+/** Las OD son de habitaciones y de equipos sin habitación fija (ADR 0018). */
+const scheduledAssets = assetsList.filter((a) => a.roomId === null);
+const byAsset = new Map(assetsList.map((a) => [a.id, a]));
+const lastVisit = new Map<string, string>();
 
-for (const asset of assetsList) {
-	let date = addDays(startDate, Math.floor(rand() * asset.frequencyDays));
-	while (date <= addDays(TODAY, 7)) {
-		seq++;
+function readingsFor(asset: AssetRef, date: string): RoundReading[] {
+	return asset.template.checkpoints.slice(0, 5).map((cp) => {
+		const rlu = logNormal(rluMedian(asset.unitKey, cp, date, 1), 0.75);
+		const meets = rlu <= DEMO_RLU_LIMIT;
+		const retest = meets ? null : logNormal(rluMedian(asset.unitKey, cp, date, 2), 0.6);
+		return {
+			surface: cp.name,
+			rlu,
+			meets,
+			retestRlu: retest,
+			retestMeets: retest === null ? null : retest <= DEMO_RLU_LIMIT,
+			notes: null,
+		};
+	});
+}
+
+async function round(asset: AssetRef, orderId: string, code: string, doneAt: string, all: boolean) {
+	const local = new Date(Date.parse(doneAt) - 5 * 3_600_000).toISOString();
+	const equipment = asset.typeKey.startsWith("eq:") ? [asset] : (inRoom.get(asset.id) ?? []);
+	const connected = !chance(0.06);
+	const content: RoundContent = {
+		roundDate: local.slice(0, 10),
+		startTime: new Date(Date.parse(local) - (assetTypeMinutes[asset.typeKey] as number) * 60_000)
+			.toISOString()
+			.slice(11, 16),
+		endTime: local.slice(11, 16),
+		specificLocation: asset.name,
+		equipment: equipment.map((e) => {
+			const fault = chance(0.03);
+			return {
+				name: e.name.replace(/ [A-Z]+-\d+$/, ""),
+				serial: e.serial,
+				physicalState: "ok",
+				functionalState: fault ? "fail" : "ok",
+				reportNumber: fault ? `EJEMPLO-${Math.floor(1000 + rand() * 9000)}` : null,
+				notes: fault ? "Se reporta a mantenimiento" : null,
+			};
+		}),
+		otherNotes: null,
+		readings: readingsFor(asset, local.slice(0, 10)),
+		batteryConnected: connected,
+		batteryReason: connected ? null : "Tomacorriente fuera de servicio",
+	};
+	const roundId = id();
+	const stamps = { created_at: doneAt, updated_at: doneAt };
+	insert("rounds", {
+		id: roundId,
+		work_order_id: orderId,
+		round_date: content.roundDate,
+		start_time: content.startTime,
+		end_time: content.endTime,
+		specific_location: content.specificLocation,
+		other_notes: null,
+		battery_connected: connected,
+		battery_reason: content.batteryReason,
+		filled_by: biomedId,
+		captured_at: doneAt,
+		received_at: plusMinutes(doneAt, 1),
+		...stamps,
+	});
+	content.equipment.forEach((e, i) =>
+		insert("round_equipment", {
+			id: id(),
+			round_id: roundId,
+			sort_order: i,
+			name: e.name,
+			serial: e.serial,
+			physical_state: e.physicalState,
+			functional_state: e.functionalState,
+			report_number: e.reportNumber,
+			notes: e.notes,
+		}),
+	);
+	content.readings.forEach((x, i) =>
+		insert("round_readings", {
+			id: id(),
+			round_id: roundId,
+			sort_order: i,
+			surface: x.surface,
+			rlu: x.rlu,
+			meets: x.meets,
+			retest_rlu: x.retestRlu,
+			retest_meets: x.retestMeets,
+			notes: null,
+		}),
+	);
+	const hash = await sha256Hex(canonicalJson(roundHashInput(code, content)));
+	const roles = all ? SIGNATURE_ROLES.slice(0, chance(0.6) ? 3 : 2) : SIGNATURE_ROLES.slice(0, 1);
+	roles.forEach((role, i) => {
+		const at = plusMinutes(doneAt, 4 + i * 6);
+		insert("round_signatures", {
+			id: id(),
+			round_id: roundId,
+			role,
+			full_name: SIGNERS[role].name,
+			job_title: SIGNERS[role].title,
+			signature_svg: demoSignature(),
+			content_sha256: hash,
+			captured_by: biomedId,
+			signed_at: at,
+			received_at: at,
+			created_at: at,
+			updated_at: at,
+		});
+	});
+}
+
+const yearSeq: Record<string, number> = {};
+const months = Array.from({ length: MONTHS }, (_, i) => {
+	const [y, m] = TODAY.split("-").map(Number) as [number, number];
+	return new Date(Date.UTC(y, m - MONTHS + i, 1)).toISOString().slice(0, 7);
+});
+for (const month of months) {
+	const from = `${month}-01`;
+	const holidays = new Set(holidaysForYear(Number(month.slice(0, 4))).map((h) => h.date));
+	const plan = proposeMonth({
+		assets: scheduledAssets.map((a) => ({
+			id: a.id,
+			code: a.code,
+			floorLevel: a.floorLevel,
+			minutes: assetTypeMinutes[a.typeKey] as number,
+			lastVisit: lastVisit.get(a.id) ?? null,
+			overdue: false,
+		})),
+		days: workingDays(month, from, holidays),
+	});
+	for (const { assetId, date } of plan) {
+		const asset = byAsset.get(assetId) as AssetRef;
 		const year = date.slice(0, 4);
 		yearSeq[year] = (yearSeq[year] ?? 0) + 1;
 		const code = workOrderCode(Number(year), yearSeq[year] as number);
-		const woId = id();
-		const windowStart = bogota(date, 7);
-		const windowEnd = bogota(date, 19);
-		const assignee = pick(operators);
-		const crew = crewIds[asset.siteKey];
-		const snapshot = JSON.stringify({
-			checkpointTemplateVersionId: asset.template.versionId,
-			maxReworkAttempts: MAX_REWORK,
-			luminometerModel: NEOGEN,
-		});
-		const isPast = date < TODAY;
-		const mark = lines.length; // las filas hijas se escriben después de la OD (llaves foráneas)
-		const isToday = date === TODAY;
+		const orderId = id();
 		let status = "scheduled";
-		let reworkCount = 0;
-		let extraAttempts = 0;
-		let attempt = 1;
-		let closedAt: string | null = null;
-		const kind = chance(0.06) ? pick(["terminal", "isolation", "request"] as const) : "scheduled";
-
-		if (date > TODAY) {
-			status = chance(0.5) ? "assigned" : "scheduled";
-		} else if (isPast && chance(0.015)) {
-			status = "cancelled";
-		} else if (isPast && chance(date >= addDays(TODAY, -7) ? 0.05 : 0.006)) {
-			// Casi todas las novedades antiguas ya se reprogramaron; quedan pocas abiertas.
-			status = "not_executed";
-		} else {
-			// Ejecución
-			const execStart = plusMinutes(windowStart, 30 + Math.floor(rand() * 560));
-			const lateDays = isPast && chance(0.08) ? 1 + Math.floor(rand() * 2) : 0;
-			const realStart = plusMinutes(execStart, lateDays * 1440);
-			const minutes = Math.max(
-				10,
-				Math.round((assetTypeMinutes[asset.typeKey] as number) * (0.8 + rand() * 0.6)),
-			);
-
-			// Estados abiertos para los días recientes (demo de bandejas y prototipos).
-			const recentOpen = isToday || (date >= addDays(TODAY, -2) && chance(0.35));
-			let stopAt: string | null = null;
-			if (recentOpen) stopAt = pick(["assigned", "pending_atp", "pending_handover"]);
-			if (isToday && asset.code.startsWith("HAB-4") && todayOrders.length < 4)
-				stopAt = todayOrders.length === 0 ? "pending_atp" : "assigned";
-
-			if (stopAt === "assigned") {
-				status = "assigned";
+		let doneAt: string | null = null;
+		let cancelReason: string | null = null;
+		const current = month === TODAY.slice(0, 7);
+		if (date < TODAY) {
+			if (chance(0.01)) {
+				status = "cancelled";
+				cancelReason = "EJEMPLO: habitación en obra";
+			} else if (chance(current ? 0.07 : 0.03)) {
+				// No se hizo: en el mes en curso sigue vencida; en los anteriores pasó al siguiente.
+				if (!current) {
+					status = "cancelled";
+					cancelReason = CARRIED_OVER;
+				}
 			} else {
-				let attemptStart = realStart;
-				let pendingCheckpoints = asset.template.checkpoints;
-				let finalStatus = "closed";
-				for (attempt = 1; ; attempt++) {
-					const finish = plusMinutes(
-						attemptStart,
-						attempt === 1 ? minutes : Math.round(minutes * 0.3),
-					);
-					insert("executions", {
-						id: id(),
-						work_order_id: woId,
-						attempt,
-						started_at: attemptStart,
-						finished_at: finish,
-						// ADR 0022: el responsable de Biomédica registra la ejecución.
-						executed_by: biomedId,
-						scan_method: chance(0.85) ? "qr" : "code",
-						captured_at: attemptStart,
-						received_at: plusMinutes(attemptStart, 1),
-						created_at: attemptStart,
-						updated_at: finish,
-					});
-					if (stopAt === "pending_atp" && attempt === 1) {
-						finalStatus = "pending_atp";
-						break;
-					}
-					const failing: CheckpointRef[] = [];
-					let t = plusMinutes(finish, 5);
-					for (const cp of pendingCheckpoints) {
-						const threshold = thresholdIds[`${NEOGEN}|${cp.category}`] as {
-							id: string;
-							passMax: number;
-							cautionMax: number | null;
-						};
-						const rlu = logNormal(rluMedian(asset.unitKey, cp, date, attempt), 0.75);
-						const band = evaluateReading(rlu, threshold);
-						t = plusMinutes(t, 1);
-						insert("atp_readings", {
-							id: id(),
-							work_order_id: woId,
-							attempt,
-							checkpoint_id: cp.id,
-							rlu,
-							band,
-							threshold_set_id: threshold.id,
-							luminometer_id: luminometerIds[rand() < 0.6 ? 0 : 1],
-							swab_lot_id: date < addDays(TODAY, -90) ? swabLotIds[0] : swabLotIds[1],
-							measured_by: biomedId,
-							measured_at: t,
-							captured_at: t,
-							received_at: plusMinutes(t, 2),
-							created_at: t,
-							updated_at: t,
-						});
-						if (band === "fail") failing.push(cp);
-					}
-					if (failing.length === 0) break;
-					if (reworkCount >= MAX_REWORK) {
-						// Escalamiento: Coordinación acepta la no conformidad o autoriza un intento extra (ADR 0022).
-						if (chance(0.5)) {
-							acceptances.push({
-								id: id(),
-								work_order_id: woId,
-								accepted_by: coordinatorId,
-								justification: "EJEMPLO: necesidad clínica de la cama",
-								accepted_at: plusMinutes(t, 30),
-								created_at: plusMinutes(t, 30),
-								updated_at: plusMinutes(t, 30),
-							});
-							break;
-						}
-						extraAttempts++;
-						insert("audit_log", {
-							id: id(),
-							actor_id: coordinatorId,
-							action: "work_order.authorize_extra_attempt",
-							entity: "work_order",
-							entity_id: woId,
-							diff_json: null,
-							at: plusMinutes(t, 30),
-						});
-					}
-					reworkCount++;
-					pendingCheckpoints = failing;
-					attemptStart = plusMinutes(t, 20);
-				}
-				if (finalStatus === "closed") {
-					if (stopAt === "pending_handover") {
-						finalStatus = stopAt;
-					} else {
-						const unfit =
-							asset.typeKey.startsWith("eq:") && date >= addDays(TODAY, -10) && chance(0.03);
-						if (unfit) {
-							finalStatus = "unfit";
-							unfitCheckAt = plusMinutes(attemptStart, 10);
-						} else {
-							closedAt = plusMinutes(attemptStart, 40 + Math.floor(rand() * 120));
-						}
-					}
-				}
-				status = finalStatus;
+				const late = chance(0.08) ? addDays(date, 1) : date;
+				doneAt = bogota(
+					late < TODAY ? late : date,
+					8 + Math.floor(rand() * 9),
+					Math.floor(rand() * 60),
+				);
+				status = date < addDays(TODAY, -3) || chance(0.5) ? "closed" : "done";
 			}
 		}
-
 		insert("work_orders", {
-			id: woId,
+			id: orderId,
 			code,
 			asset_id: asset.id,
-			kind,
-			priority: kind === "scheduled" ? 3 : 1,
+			kind: "scheduled",
+			priority: 3,
 			scheduled_date: date,
-			window_start: windowStart,
-			window_end: windowEnd,
+			window_start: bogota(date, 7),
+			window_end: bogota(date, 19),
 			status,
-			crew_id: crew,
-			assignee_id: status === "scheduled" ? null : assignee,
-			attempt,
-			rework_count: reworkCount,
-			extra_attempts: extraAttempts,
-			versions_snapshot_json: snapshot,
-			closed_at: closedAt,
-			created_at: plusMinutes(windowStart, -7 * 1440),
-			updated_at: closedAt ?? windowStart,
+			attempt: 1,
+			rework_count: 0,
+			extra_attempts: 0,
+			versions_snapshot_json: "{}",
+			cancel_reason: cancelReason,
+			done_at: doneAt,
+			done_by: doneAt ? biomedId : null,
+			closed_at: status === "closed" ? plusMinutes(doneAt as string, 16) : null,
+			created_at: bogota(from, 7),
+			updated_at: doneAt ?? bogota(from, 7),
 		});
-		lines.splice(mark, 0, lines.pop() as string);
-		for (const row of acceptances.splice(0)) insert("nonconformity_acceptances", row);
-		if (unfitCheckAt) {
-			insert("equipment_checks", {
-				id: id(),
-				work_order_id: woId,
-				asset_id: asset.id,
-				stage: "execution",
-				physical_state: "Regular",
-				functional_state: "No funciona",
-				maintenance_report: `EJEMPLO-${String(seq).padStart(5, "0")}`,
-				notes: null,
-				unfit: true,
-				checked_by: biomedId,
-				captured_at: unfitCheckAt,
-				received_at: plusMinutes(unfitCheckAt, 1),
-				created_at: unfitCheckAt,
-				updated_at: unfitCheckAt,
-			});
-			unfitCheckAt = null;
+		if (doneAt) {
+			lastVisit.set(asset.id, date);
+			// Una realizada reciente puede seguir sin ronda o con una sola firma.
+			if (status === "closed" || chance(0.6))
+				await round(asset, orderId, code, doneAt, status === "closed");
 		}
-		if (status === "not_executed") {
-			const reason = pick(DEFAULT_ISSUE_REASONS.slice(0, 5));
-			const reportedAt = plusMinutes(windowStart, 120);
-			insert("issues", {
-				id: id(),
-				work_order_id: woId,
-				reason_code: reason.code,
-				reason_label: reason.label,
-				detail: null,
-				suggested_date: addDays(date, 1),
-				reported_by: biomedId,
-				captured_at: reportedAt,
-				received_at: plusMinutes(reportedAt, 1),
-				created_at: reportedAt,
-				updated_at: reportedAt,
-			});
-		}
-		if (isToday && (status === "pending_atp" || status === "assigned"))
-			todayOrders.push({ id: woId, code, status });
-
-		date = addDays(date, asset.frequencyDays + (chance(0.3) ? (chance(0.5) ? 1 : -1) : 0));
 	}
 }
 
@@ -901,7 +762,7 @@ for (const [year, value] of Object.entries(yearSeq)) {
 writeFileSync(args.out as string, `${lines.join("\n")}\n`);
 writeFileSync(
 	"db/seed/out/credenciales-demo.tsv",
-	`usuario\tcontraseña\troles\tpin\n${demoCredentials.join("\n")}\n`,
+	`usuario\tcontraseña\troles\n${demoCredentials.join("\n")}\n`,
 );
 const count = (table: string) => lines.filter((l) => l.startsWith(`INSERT INTO ${table} `)).length;
 console.log(
@@ -911,9 +772,9 @@ console.log(
 			statements: lines.length,
 			assets: count("assets"),
 			workOrders: count("work_orders"),
-			readings: count("atp_readings"),
+			readings: count("round_readings"),
 			trainingDate: TRAINING_DATE,
-			today: todayOrders,
+			today: TODAY,
 		},
 		null,
 		2,

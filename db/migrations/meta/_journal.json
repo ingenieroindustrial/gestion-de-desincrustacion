@@ -57,6 +57,13 @@
 			"when": 1797545016391,
 			"tag": "0007_fase4_tablero",
 			"breakpoints": true
+		},
+		{
+			"idx": 8,
+			"version": "6",
+			"when": 1797945735365,
+			"tag": "0008_rediseno_ronda",
+			"breakpoints": true
 		}
 	]
 }

@@ -24,7 +24,6 @@ export type ScheduleImportKey =
 	| "windowStart"
 	| "windowEnd"
 	| "priority"
-	| "crew"
 	| "notes";
 
 export interface ScheduleImportColumn {
@@ -74,12 +73,6 @@ export const SCHEDULE_IMPORT_COLUMNS: ScheduleImportColumn[] = [
 		header: "Prioridad",
 		required: false,
 		hint: "Alta, Media o Normal. Vacía: Normal.",
-	},
-	{
-		key: "crew",
-		header: "Cuadrilla",
-		required: false,
-		hint: "Nombre de una cuadrilla de la sede. Vacía: la orden queda sin asignar.",
 	},
 	{
 		key: "notes",
@@ -155,7 +148,6 @@ export const scheduleImportRowSchema = z.object({
 	windowStart: hhmmSchema.nullable(),
 	windowEnd: hhmmSchema.nullable(),
 	priority: z.union([z.literal(1), z.literal(2), z.literal(3)]),
-	crew: z.string().trim().max(120).nullable(),
 	notes: z.string().trim().max(500).nullable(),
 });
 export type ScheduleImportRow = z.infer<typeof scheduleImportRowSchema>;
@@ -185,7 +177,6 @@ export interface ScheduleRowResult {
 	/** Datos resueltos para la previsualización. */
 	assetName?: string;
 	unitName?: string;
-	crewName?: string | null;
 }
 
 export interface ParsedScheduleRow {
@@ -253,7 +244,6 @@ export function parseScheduleRow(
 					windowStart,
 					windowEnd,
 					priority,
-					crew: get("crew") || null,
 					notes: notes ? notes.slice(0, 500) : null,
 				}
 			: null;

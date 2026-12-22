@@ -1,9 +1,9 @@
-import { ArrowCounterClockwiseIcon, PlusIcon } from "@phosphor-icons/react";
+import { ArrowCounterClockwiseIcon, ArrowLeftIcon } from "@phosphor-icons/react";
 import { useMutation } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { useState } from "react";
 import type { Role } from "../../../../shared/auth/roles.ts";
-import { formatDateTime, formatInteger } from "../../../../shared/format.ts";
+import { formatDateTime, formatInteger, formatMonth } from "../../../../shared/format.ts";
 import { BATCH_SOURCE_LABELS } from "../../../../shared/schemas/scheduling.ts";
 import {
 	WORK_ORDER_STATUS_LABELS,
@@ -32,6 +32,10 @@ const ACTION_LABELS: Record<string, string> = {
 };
 
 function describe(b: Batch): string {
+	if (b.source === "monthly")
+		return b.summary.month
+			? `Programación de ${formatMonth(b.summary.month)}`
+			: "Programación mensual";
 	if (b.source === "plan") return b.planName ?? "Plan masivo";
 	if (b.source === "bulk_edit") {
 		const a = b.summary.action;
@@ -51,7 +55,7 @@ function statusText(b: Batch): string {
 
 /** Historial de lotes con su origen, resumen y el botón Deshacer lote (ADR 0020). */
 export function BatchesPage({ roles }: { roles: Role[] }) {
-	const canWrite = roles.some((r) => r === "coordinator" || r === "admin");
+	const canWrite = roles.some((r) => r === "coordinator" || r === "biomedical" || r === "admin");
 	const batches = useBatches();
 	const [target, setTarget] = useState<{ batch: Batch; action: "undo" | "discard" } | null>(null);
 	const [result, setResult] = useState<{ batch: Batch; undo: UndoResult | null } | null>(null);
@@ -60,19 +64,17 @@ export function BatchesPage({ roles }: { roles: Role[] }) {
 	return (
 		<>
 			<PageHeader
-				title="Lotes de programación"
+				title="Historial de programaciones"
 				eyebrow="Programación"
 				actions={
-					canWrite && (
-						<Link to="/programacion/planes/nuevo" className={buttonClasses("primary")}>
-							<PlusIcon aria-hidden="true" size={18} />
-							Nuevo plan masivo
-						</Link>
-					)
+					<Link to="/programacion" className={buttonClasses("quiet")}>
+						<ArrowLeftIcon aria-hidden="true" size={18} />
+						Volver a Programación
+					</Link>
 				}
 			>
-				Cada plan, importación o acción masiva queda como un lote. Deshacerlo cancela las órdenes
-				que no han empezado; ninguna se borra.
+				Cada programación mensual, importación o acción masiva queda como un lote. Deshacerlo
+				cancela las órdenes que siguen pendientes; ninguna se borra.
 			</PageHeader>
 			<div className="flex flex-col gap-5 px-4 py-6 md:px-8">
 				{result && <ResultMessage batch={result.batch} undo={result.undo} />}
@@ -84,7 +86,8 @@ export function BatchesPage({ roles }: { roles: Role[] }) {
 				)}
 				{batches.isSuccess && items.length === 0 && (
 					<EmptyState title="Aún no hay lotes">
-						Aparecen aquí cuando confirma un plan masivo o aplica una acción masiva desde la tabla.
+						Aparecen aquí cuando confirma la programación de un mes, importa un archivo o cambia
+						varias órdenes a la vez.
 					</EmptyState>
 				)}
 				{items.length > 0 && (
@@ -275,14 +278,14 @@ function ConfirmDialog({
 					</p>
 				) : isBulk ? (
 					<p>
-						Las órdenes que aún no empezaron vuelven a la fecha, la ventana y la asignación que
-						tenían antes de la acción masiva. Las que ya empezaron se quedan como están.
+						Las órdenes que siguen pendientes vuelven a la fecha que tenían antes de la acción
+						masiva. Las que ya se realizaron se quedan como están.
 					</p>
 				) : (
 					<p>
-						Las órdenes del lote que siguen programadas o asignadas pasan a cancelada con el motivo
-						«Lote deshecho». No cuentan en los indicadores y ninguna se borra. Las que ya empezaron
-						se conservan y se listan al terminar.
+						Las órdenes del lote que siguen pendientes pasan a cancelada. No cuentan en los
+						indicadores y ninguna se borra. Las que ya se realizaron se conservan y se listan al
+						terminar.
 					</p>
 				)}
 				<p className="text-graphite">Un lote solo se deshace una vez.</p>
@@ -314,9 +317,7 @@ function ResultMessage({ batch, undo }: { batch: Batch; undo: UndoResult | null 
 		>
 			{undo.kept.length > 0 && (
 				<>
-					<p>
-						{formatInteger(undo.kept.length)} se conservaron porque ya habían empezado o terminado:
-					</p>
+					<p>{formatInteger(undo.kept.length)} se conservaron porque ya se habían realizado:</p>
 					<ul className="mt-1 list-disc pl-5">
 						{undo.kept.slice(0, 10).map((k) => (
 							<li key={k.code}>

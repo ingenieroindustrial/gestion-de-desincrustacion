@@ -5,10 +5,11 @@ import {
 	roundSheets,
 	sortForExport,
 } from "../../../../shared/export/schedule.ts";
-import { weekDates } from "../../../../shared/scheduling/calendar.ts";
+import { weekDates } from "../../../../shared/scheduling/days.ts";
 import { WORK_ORDER_KIND_LABELS } from "../../../../shared/schemas/scheduling.ts";
 import { PRIORITY_LABELS, addDays } from "../../../../shared/schemas/work-orders.ts";
 import { WORK_ORDER_STATUS_LABELS } from "../../../../shared/work-order/states.ts";
+import { TEAM_NAME } from "../../../../shared/team.ts";
 import { cx } from "../../../ui/cx.ts";
 
 /**
@@ -71,8 +72,6 @@ export function ListView({ orders, title, subtitle }: ViewProps) {
 						<th className={th}>Tipo</th>
 						<th className={th}>Prioridad</th>
 						<th className={th}>Estado</th>
-						<th className={th}>Cuadrilla</th>
-						<th className={th}>Operario</th>
 						<th className={th}>Orden</th>
 					</tr>
 				</thead>
@@ -80,7 +79,7 @@ export function ListView({ orders, title, subtitle }: ViewProps) {
 					<tbody key={date}>
 						<tr className="break-after-avoid">
 							<th
-								colSpan={9}
+								colSpan={7}
 								scope="colgroup"
 								className="bg-paper-sunk px-1.5 pt-2 pb-1 text-left text-xs font-semibold first-letter:uppercase print:bg-transparent"
 							>
@@ -97,8 +96,6 @@ export function ListView({ orders, title, subtitle }: ViewProps) {
 								<td className={td}>{WORK_ORDER_KIND_LABELS[o.kind]}</td>
 								<td className={td}>{PRIORITY_LABELS[o.priority]}</td>
 								<td className={td}>{WORK_ORDER_STATUS_LABELS[o.status]}</td>
-								<td className={td}>{o.crewName ?? "Sin asignar"}</td>
-								<td className={td}>{o.assigneeName ?? "—"}</td>
 								<td className={cx(td, "whitespace-nowrap font-mono")}>{o.code}</td>
 							</tr>
 						))}
@@ -192,7 +189,7 @@ export function CalendarView({ orders, title, subtitle, from, to }: ViewProps) {
 }
 
 /**
- * Hoja de ronda por servicio: el recorrido del día en orden, con columnas en blanco
+ * Hoja de recorrido por servicio: el recorrido del día en orden, con columnas en blanco
  * para anotar a mano. No reemplaza el registro en la app.
  */
 export function RoundView({ orders, siteNames }: ViewProps) {
@@ -201,15 +198,14 @@ export function RoundView({ orders, siteNames }: ViewProps) {
 		<>
 			{days.map((day) =>
 				day.units.map((unit) => {
-					const crews = [...new Set(unit.orders.map((o) => o.crewName ?? "Sin asignar"))];
 					return (
 						<article key={`${day.date}-${unit.siteId}-${unit.unitName}`} className="print-sheet">
 							<SheetHeader
-								title={`Ronda · ${unit.unitName}`}
+								title={`Recorrido · ${unit.unitName}`}
 								subtitle={`${siteNames.get(unit.siteId) ?? ""} · ${longDay(day.date)}`}
 							/>
 							<p className="mb-2 text-[11px] text-graphite">
-								Cuadrilla: {crews.join(", ")} · {unit.orders.length}{" "}
+								Equipo: {TEAM_NAME} · {unit.orders.length}{" "}
 								{unit.orders.length === 1 ? "activo" : "activos"}
 							</p>
 							<table className="w-full border-collapse tabular-nums">
@@ -220,7 +216,6 @@ export function RoundView({ orders, siteNames }: ViewProps) {
 										<th className={th}>Activo</th>
 										<th className={th}>Tipo</th>
 										<th className={th}>Prioridad</th>
-										<th className={th}>Operario</th>
 										<th className={cx(th, "w-16")}>Inicio</th>
 										<th className={cx(th, "w-16")}>Fin</th>
 										<th className={cx(th, "w-1/4")}>Observaciones</th>
@@ -237,7 +232,6 @@ export function RoundView({ orders, siteNames }: ViewProps) {
 											</td>
 											<td className={td}>{WORK_ORDER_KIND_LABELS[o.kind]}</td>
 											<td className={td}>{PRIORITY_LABELS[o.priority]}</td>
-											<td className={td}>{o.assigneeName ?? "—"}</td>
 											<td className={cx(td, "border-l")} />
 											<td className={cx(td, "border-l")} />
 											<td className={cx(td, "border-l")} />

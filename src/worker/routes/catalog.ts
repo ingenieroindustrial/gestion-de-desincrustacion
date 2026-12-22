@@ -6,9 +6,6 @@ import {
 	assetInput,
 	assetTypeInput,
 	assetUpdate,
-	crewInput,
-	crewMembersInput,
-	crewUpdate,
 	floorInput,
 	luminometerInput,
 	productInput,
@@ -25,10 +22,16 @@ import { assetImportRoutes } from "./catalog-import.ts";
 import { checkpointPhotoRoutes, protocolRoutes, templateRoutes } from "./catalog-versions.ts";
 
 /** Quién lee y quién edita el catálogo (§2). La autorización se valida aquí, nunca en el cliente. */
-export const CATALOG_READ: RoleKey[] = ["admin", "coordinator", "quality"];
+/** Biomédica y Gerencia leen el catálogo para filtrar y programar; no lo editan. */
+export const CATALOG_READ: RoleKey[] = [
+	"admin",
+	"coordinator",
+	"quality",
+	"biomedical",
+	"management",
+];
 const ADMIN: RoleKey[] = ["admin"];
 const ADMIN_QUALITY: RoleKey[] = ["admin", "quality"];
-const ADMIN_COORDINATOR: RoleKey[] = ["admin", "coordinator"];
 
 type Row = Record<string, unknown>;
 type D1 = D1Database;
@@ -459,86 +462,6 @@ const swabLots = resource({
 	booleans: ["active"],
 });
 
-const crews = resource({
-	entity: "crew",
-	table: "crews",
-	create: crewInput,
-	update: crewUpdate,
-	writeRoles: ADMIN_COORDINATOR,
-	select: `SELECT t.id, t.name, t.site_id AS siteId, t.shift, t.shift_start AS shiftStart,
-		t.shift_end AS shiftEnd, t.work_days AS workDays, t.capacity_minutes AS capacityMinutes, t.active,
-		(SELECT group_concat(m.user_id) FROM crew_members m WHERE m.crew_id = t.id) AS memberIds
-		FROM crews t`,
-	orderBy: "t.name",
-	booleans: ["active"],
-	siteOfRow: "t.site_id",
-	siteOfBody: async (db, body) => {
-		await mustExist(db, "sites", body.siteId, "siteId", "La sede no existe.");
-		return (body.siteId as string) ?? null;
-	},
-	filters: { siteId: "t.site_id = ?" },
-});
-
-/** Personas que pueden integrar una cuadrilla: usuarios activos con rol de operario. */
-const crewMembers = new Hono<AppEnv>()
-	.get("/candidates", async (c) => {
-		if (!hasRole(c.get("user"), CATALOG_READ)) forbidden();
-		const { results } = await c.env.DB.prepare(
-			`SELECT DISTINCT u.id, u.full_name AS fullName FROM users u
-			JOIN user_roles ur ON ur.user_id = u.id JOIN roles r ON r.id = ur.role_id
-			WHERE u.active = 1 AND r.key = 'operator' ORDER BY u.full_name`,
-		).all();
-		return c.json(results);
-	})
-	.put("/:id/members", async (c) => {
-		const user = c.get("user");
-		if (!hasRole(user, ADMIN_COORDINATOR)) forbidden();
-		const db = c.env.DB;
-		const id = c.req.param("id");
-		const crew = await db
-			.prepare("SELECT site_id AS siteId FROM crews WHERE id = ?")
-			.bind(id)
-			.first<{ siteId: string }>();
-		if (!crew) throw new ApiError(404, "not_found", "Cuadrilla no encontrada");
-		const scope = await sitesInScope(db, user, ADMIN_COORDINATOR);
-		if (scope !== null && !scope.has(crew.siteId)) forbidden();
-		const { userIds } = await readJson(c, crewMembersInput);
-		const unique = [...new Set(userIds)];
-		if (unique.length > 0) {
-			const { results } = await db
-				.prepare(
-					`SELECT DISTINCT u.id FROM users u JOIN user_roles ur ON ur.user_id = u.id
-					JOIN roles r ON r.id = ur.role_id
-					WHERE u.active = 1 AND r.key = 'operator' AND u.id IN (${unique.map(() => "?").join(",")})`,
-				)
-				.bind(...unique)
-				.all<{ id: string }>();
-			if (results.length !== unique.length) {
-				invalid(
-					"userIds",
-					"Solo personas activas con rol de operario pueden integrar una cuadrilla.",
-				);
-			}
-		}
-		const before = await db
-			.prepare("SELECT user_id AS id FROM crew_members WHERE crew_id = ?")
-			.bind(id)
-			.all<{ id: string }>();
-		await db.batch([
-			db.prepare("DELETE FROM crew_members WHERE crew_id = ?").bind(id),
-			...unique.map((u) =>
-				db.prepare("INSERT INTO crew_members (crew_id, user_id) VALUES (?, ?)").bind(id, u),
-			),
-		]);
-		await audit(c, {
-			action: "crew.members_changed",
-			entity: "crew",
-			entityId: id,
-			diff: { from: before.results.map((r) => r.id), to: unique },
-		});
-		return c.json({ memberIds: unique });
-	});
-
 /** Catálogo maestro (§4.1) bajo `/api/v1/catalog`. */
 export const catalogRoutes = new Hono<AppEnv>()
 	.use(requireAuth)
@@ -551,8 +474,6 @@ export const catalogRoutes = new Hono<AppEnv>()
 	.route("/products", products)
 	.route("/luminometers", luminometers)
 	.route("/swab-lots", swabLots)
-	.route("/crews", crewMembers)
-	.route("/crews", crews)
 	.route("/checkpoint-templates", templateRoutes)
 	.route("/protocols", protocolRoutes)
 	.route("/checkpoints", checkpointPhotoRoutes);

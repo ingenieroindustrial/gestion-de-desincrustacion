@@ -8,7 +8,6 @@ import {
 	TrashIcon,
 } from "@phosphor-icons/react";
 import { type ReactNode, useEffect, useState } from "react";
-import type { ThresholdSet } from "../../../shared/bands/evaluate.ts";
 import { formatDateTime, formatInteger } from "../../../shared/format.ts";
 import { WORK_ORDER_STATUSES, type WorkOrderStatus } from "../../../shared/work-order/states.ts";
 import { AppBar } from "../../ui/AppBar.tsx";
@@ -17,9 +16,10 @@ import { Field } from "../../ui/Field.tsx";
 import { Indicator } from "../../ui/Indicator.tsx";
 import { EmptyState, Message } from "../../ui/Message.tsx";
 import { OrderStateBadge } from "../../ui/OrderStateBadge.tsx";
-import { BandScale, Reading } from "../../ui/Reading.tsx";
+import { CountUp, DrawnCheck, ProgressRing, SkeletonList } from "../../ui/motion.tsx";
+import { RoundBadge } from "../../ui/RoundBadge.tsx";
 import { Segmented } from "../../ui/Segmented.tsx";
-import { StatusTag } from "../../ui/StatusTag.tsx";
+import { MeetsTag } from "../../ui/StatusTag.tsx";
 
 const SECTIONS = [
 	["principios", "Principios"],
@@ -29,20 +29,11 @@ const SECTIONS = [
 	["acciones", "Acciones"],
 	["campos", "Campos"],
 	["estados", "Estados"],
-	["lectura", "Lectura"],
+	["movimiento", "Movimiento"],
 	["indicadores", "Indicadores"],
 	["tablas", "Tablas"],
 	["mensajes", "Mensajes"],
 ] as const;
-
-/** Umbrales de EJEMPLO de la semilla (ADR 0003), no validados por el Comité. */
-const THRESHOLDS: Record<
-	"neogen" | "hygiena",
-	Pick<ThresholdSet, "passMax" | "cautionMax"> & { name: string }
-> = {
-	neogen: { name: "Neogen Clean-Trace · todas las superficies", passMax: 250, cautionMax: null },
-	hygiena: { name: "Hygiena EnSURE · cercana al paciente", passMax: 50, cautionMax: 100 },
-};
 
 const COLORS: Array<{ token: string; day: string; night: string; use: string; contrast?: string }> =
 	[
@@ -123,7 +114,7 @@ const ORDERS: Array<{
 		code: "DES-2026-005813",
 		asset: "Ventilador mecánico VM-07",
 		unit: "UCI Adultos",
-		status: "pending_atp",
+		status: "scheduled",
 		rlu: null,
 		at: "2026-12-16T14:05:00Z",
 	},
@@ -131,7 +122,7 @@ const ORDERS: Array<{
 		code: "DES-2026-005814",
 		asset: "Habitación compartida 312",
 		unit: "Hospitalización 3.er piso",
-		status: "rework",
+		status: "scheduled",
 		rlu: 1840,
 		at: "2026-12-16T14:20:00Z",
 	},
@@ -139,7 +130,7 @@ const ORDERS: Array<{
 		code: "DES-2026-005815",
 		asset: "Bomba de infusión BI-23",
 		unit: "Oncología",
-		status: "pending_biomed",
+		status: "done",
 		rlu: 96,
 		at: "2026-12-16T15:02:00Z",
 	},
@@ -147,7 +138,7 @@ const ORDERS: Array<{
 		code: "DES-2026-005816",
 		asset: "Cubículo de urgencias 09",
 		unit: "Urgencias",
-		status: "in_progress",
+		status: "scheduled",
 		rlu: null,
 		at: "2026-12-16T15:30:00Z",
 	},
@@ -200,7 +191,6 @@ function Specimen({
 
 export function DesignPage() {
 	const [theme, setTheme] = useState<"day" | "night">("day");
-	const [model, setModel] = useState<"neogen" | "hygiena">("neogen");
 	const [rluText, setRluText] = useState("118");
 	const [segment, setSegment] = useState<"room" | "equipment">("room");
 
@@ -211,17 +201,8 @@ export function DesignPage() {
 		};
 	}, [theme]);
 
-	const limits = THRESHOLDS[model];
 	const parsed = Number(rluText.replaceAll(".", ""));
-	const rluError =
-		rluText.trim() === ""
-			? undefined
-			: !Number.isInteger(parsed) || parsed < 0
-				? "Escriba el valor RLU como número entero, tal como aparece en el luminómetro."
-				: parsed > 999_999
-					? "El valor supera el rango del luminómetro. Revise la lectura y vuelva a escribirla."
-					: undefined;
-	const rlu = rluError || rluText.trim() === "" ? null : parsed;
+	const rlu = rluText.trim() === "" || !Number.isInteger(parsed) || parsed < 0 ? null : parsed;
 
 	return (
 		<div className="min-h-dvh">
@@ -258,7 +239,7 @@ export function DesignPage() {
 
 				<main className="flex min-w-0 flex-col gap-14">
 					<header className="flex flex-col gap-3">
-						<p className="eyebrow">Fase 0 · Dirección visual</p>
+						<p className="eyebrow">Dirección visual</p>
 						<h1 className="text-3xl font-semibold">Sistema de diseño</h1>
 						<p className="max-w-prose text-graphite">
 							Un instrumento clínico calibrado, con la paleta azul de Medical. Cada pieza de esta
@@ -276,7 +257,7 @@ export function DesignPage() {
 								],
 								[
 									"Estado con icono y texto",
-									"Nunca solo color. Conforme, Precaución y No conforme siempre se leen.",
+									"Nunca solo color. Cumple y No cumple siempre se leen.",
 								],
 								[
 									"Hecho para el lugar",
@@ -516,15 +497,16 @@ export function DesignPage() {
 							<Specimen label="Resultado de lectura">
 								<div className="flex flex-col items-start gap-3">
 									<div className="flex flex-wrap gap-2">
-										<StatusTag band="pass" />
-										<StatusTag band="caution" />
-										<StatusTag band="fail" />
+										<MeetsTag meets />
+										<MeetsTag meets={false} />
 									</div>
 									<div className="flex flex-wrap gap-2">
-										<StatusTag band="pass" solid />
-										<StatusTag band="caution" solid />
-										<StatusTag band="fail" solid />
+										<MeetsTag meets solid />
+										<MeetsTag meets={false} solid />
 									</div>
+									<RoundBadge round="none" signatures={0} />
+									<RoundBadge round="draft" signatures={2} />
+									<RoundBadge round="signed" signatures={3} />
 								</div>
 							</Specimen>
 							<Specimen label="Estado de la orden de desincrustación">
@@ -540,59 +522,32 @@ export function DesignPage() {
 					</Section>
 
 					<Section
-						id="lectura"
-						title="Lectura"
-						intro="Componente firma. El valor asienta como en un instrumento y el marcador se desliza sobre la escala de bandas, en escala logarítmica porque los RLU están muy sesgados. Escriba un valor para probarlo."
+						id="movimiento"
+						title="Movimiento"
+						intro="Anima lo que cambia: la cifra que sube, el avance que se dibuja, la fila que entra o sale. Dura menos de un segundo y se apaga cuando el dispositivo pide menos movimiento."
 					>
-						<div className="grid gap-10 lg:grid-cols-[20rem_1fr]">
-							<div className="flex flex-col gap-6">
-								<Segmented
-									legend="Juego de umbrales (ejemplo)"
-									value={model}
-									onChange={setModel}
-									options={[
-										{ value: "neogen", label: "Neogen" },
-										{ value: "hygiena", label: "Hygiena" },
-									]}
-								/>
+						<div className="grid items-start gap-10 md:grid-cols-3">
+							<Specimen label="Cifra y avance">
 								<Field
-									label="Valor del luminómetro"
-									size="field"
+									label="Realizadas de 200"
 									inputMode="numeric"
-									suffix="RLU"
 									value={rluText}
 									onChange={(e) => setRluText(e.target.value)}
-									error={rluError}
-									hint={limits.name}
 								/>
-							</div>
-							<div className="flex flex-col gap-8">
-								{rlu === null ? (
-									<EmptyState title="Sin lectura">
-										Escriba el valor que muestra el luminómetro para ver el resultado. La banda se
-										calcula con el juego de umbrales vigente para el modelo y la categoría de la
-										superficie.
-									</EmptyState>
-								) : (
-									<Reading
-										value={rlu}
-										limits={limits}
-										label="Baranda de cama · Cubículo UCI 204"
-										meta={`Intento 1 · ${formatDateTime("2026-12-16T13:42:00Z")}`}
-										history={[212, 164, 380, 140, 96, 131, 118]}
-									/>
-								)}
-								<Specimen label="Escala compacta para tablas y plano">
-									<div className="grid gap-4 sm:grid-cols-3">
-										{[62, 180, 2400].map((v) => (
-											<div key={v} className="border border-rule p-3">
-												<p className="font-mono text-lg font-semibold">{formatInteger(v)}</p>
-												<BandScale value={v} limits={THRESHOLDS.hygiena} compact />
-											</div>
-										))}
-									</div>
-								</Specimen>
-							</div>
+								<div className="mt-4">
+									<ProgressRing value={(rlu ?? 0) / 200} label={`${rlu ?? 0} de 200`}>
+										<CountUp value={rlu ?? 0} className="font-mono text-2xl font-semibold" />
+									</ProgressRing>
+								</div>
+							</Specimen>
+							<Specimen label="Confirmación">
+								<span key={rluText} className="text-ok">
+									<DrawnCheck size={56} />
+								</span>
+							</Specimen>
+							<Specimen label="Carga">
+								<SkeletonList rows={2} label="Ejemplo de carga" />
+							</Specimen>
 						</div>
 					</Section>
 
@@ -611,7 +566,7 @@ export function DesignPage() {
 								targetIsExample
 							/>
 							<Indicator
-								label="ATP conforme a la primera"
+								label="Luminometría conforme a la primera"
 								value={0.904}
 								target={0.85}
 								previous={0.801}
@@ -619,20 +574,11 @@ export function DesignPage() {
 								targetIsExample
 							/>
 							<Indicator
-								label="Oportunidad"
+								label="Realizadas a tiempo"
 								value={0.884}
 								target={0.9}
 								previous={0.896}
 								trend={[0.86, 0.87, 0.9, 0.91, 0.896, 0.884]}
-								targetIsExample
-							/>
-							<Indicator
-								label="Tasa de reproceso"
-								value={0.096}
-								target={0.15}
-								previous={0.19}
-								trend={[0.21, 0.2, 0.22, 0.19, 0.1, 0.096]}
-								higherIsBetter={false}
 								targetIsExample
 							/>
 						</div>
@@ -703,27 +649,22 @@ export function DesignPage() {
 						intro="Junto a la acción que los produjo, no en avisos flotantes. Trato de usted, cortos y con el siguiente paso."
 					>
 						<div className="grid items-start gap-6 lg:grid-cols-2">
-							<Message tone="ok" title="Lectura registrada">
-								Cubículo UCI 204 queda pendiente de verificación biomédica.
+							<Message tone="ok" title="Ronda guardada">
+								Cubículo UCI 204 queda pendiente de las firmas.
 							</Message>
-							<Message
-								tone="caution"
-								title="Reproceso 1 de 2"
-								action={<Button variant="secondary">Iniciar reproceso</Button>}
-							>
-								La lectura superó el límite. Repita la desincrustación y tome una nueva muestra en
-								el mismo punto.
+							<Message tone="caution" title="Una superficie no cumple">
+								Limpie de nuevo la superficie y anote la segunda medición. El informe muestra las
+								dos.
 							</Message>
 							<Message tone="fail" title="No se pudo sincronizar">
-								Sin conexión desde las 14:20. Las 3 lecturas quedaron guardadas en el teléfono y se
+								Sin conexión desde las 14:20. Las 3 rondas quedaron guardadas en el teléfono y se
 								enviarán al recuperar la señal.
 							</Message>
 							<EmptyState
-								title="No hay órdenes para su turno"
-								action={<Button variant="secondary">Ver programación de mañana</Button>}
+								title="No hay visitas pendientes"
+								action={<Button variant="secondary">Ver la programación</Button>}
 							>
-								Coordinación aún no ha asignado órdenes para hoy en Sede Kennedy. Si cree que es un
-								error, comuníquese con su coordinadora.
+								Todo lo programado con estos filtros está al día.
 							</EmptyState>
 						</div>
 					</Section>

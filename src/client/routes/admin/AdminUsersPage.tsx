@@ -8,7 +8,7 @@ import {
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { type FormEvent, useState } from "react";
 import { generatePassword } from "../../../shared/auth/credentials.ts";
-import { type Role, ROLE_LABELS, ROLES } from "../../../shared/auth/roles.ts";
+import { ACTIVE_ROLES, type Role, ROLE_LABELS } from "../../../shared/auth/roles.ts";
 import { formatDateTime } from "../../../shared/format.ts";
 import type { RoleGrant } from "../../auth/session.ts";
 import { queryClient, useSession } from "../../auth/session.ts";
@@ -141,7 +141,7 @@ function CreateUserForm({ onCreated }: { onCreated: (credential: Credential) => 
 	const [fullName, setFullName] = useState("");
 	const [username, setUsername] = useState("");
 	const [jobTitle, setJobTitle] = useState("");
-	const [roles, setRoles] = useState<Role[]>(["operator"]);
+	const [roles, setRoles] = useState<Role[]>(["biomedical"]);
 	const [password, setPassword] = useState("");
 	const [mustChange, setMustChange] = useState(true);
 
@@ -211,7 +211,7 @@ function CreateUserForm({ onCreated }: { onCreated: (credential: Credential) => 
 			<fieldset className="flex flex-col gap-2">
 				<legend className="mb-1 text-sm font-semibold">Roles</legend>
 				<div className="grid gap-1 sm:grid-cols-2">
-					{ROLES.map((role) => (
+					{ACTIVE_ROLES.map((role) => (
 						<label key={role} className="flex min-h-9 items-center gap-2 text-sm">
 							<input
 								type="checkbox"

@@ -35,7 +35,7 @@ export function Dialog({
 			aria-labelledby={titleId}
 			onClose={onClose}
 			className={cx(
-				"m-0 ml-auto h-dvh max-h-none w-full max-w-none bg-paper p-0 text-ink backdrop:bg-night/40",
+				"sheet m-0 ml-auto h-dvh max-h-none w-full max-w-none bg-paper p-0 text-ink backdrop:bg-night/40",
 				"md:w-[480px] md:border-l md:border-rule md:shadow-(--shadow-raised)",
 			)}
 		>

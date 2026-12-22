@@ -1,6 +1,6 @@
 # 0023 · Entrega con firma del receptor y acta verificable
 
-- **Estado:** aceptada (17/12/2026). Ajusta §4.5, §4.6 y §7
+- **Estado:** aceptada (17/12/2026). Ajusta §4.5, §4.6 y §7. **Reemplazada por el ADR 0029 en la entrega y el acta**
 - **Origen:** plan de la Fase 3 aprobado por Andrés («Aprobar el plan completo», 17/12/2026)
 
 ## Contexto

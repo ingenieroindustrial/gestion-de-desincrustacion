@@ -60,21 +60,17 @@ const priority = z.union([z.literal(1), z.literal(2), z.literal(3)], {
 });
 
 /** OD manual. Sin ventana, se usa la del servicio del activo. */
-/** Programación de una OD: fecha, ventana, prioridad y asignación (sin activo ni tipo). */
-export const orderPlacementFields = z.object({
-	scheduledDate: isoDateSchema,
-	windowStart: hhmmSchema.optional(),
-	windowEnd: hhmmSchema.optional(),
-	priority: priority.default(3),
-	crewId: z.string().min(1).nullable().optional(),
-	assigneeId: z.string().min(1).nullable().optional(),
-	notes,
-});
-
-export const workOrderCreateSchema = orderPlacementFields
-	.extend({
-		assetId: z.string({ error: "Elija el activo." }).min(1, "Elija el activo."),
+export const workOrderCreateSchema = z
+	.object({
+		assetId: z
+			.string({ error: "Elija la habitación o el equipo." })
+			.min(1, "Elija la habitación o el equipo."),
 		kind: z.enum(WORK_ORDER_KINDS, { error: "Elija el tipo de orden." }),
+		scheduledDate: isoDateSchema,
+		windowStart: hhmmSchema.optional(),
+		windowEnd: hhmmSchema.optional(),
+		priority: priority.default(3),
+		notes,
 	})
 	.refine(windowRefine, windowIssue);
 export type WorkOrderCreate = z.infer<typeof workOrderCreateSchema>;
@@ -91,31 +87,14 @@ export const workOrderUpdateSchema = z
 	.refine(windowRefine, windowIssue)
 	.refine((v) => Object.values(v).some((x) => x !== undefined), "No hay cambios.");
 
-export const assignSchema = z
-	.object({
-		crewId: z.string().min(1).nullable().optional(),
-		assigneeId: z.string().min(1).nullable().optional(),
-	})
-	.refine((v) => Boolean(v.crewId || v.assigneeId), "Elija una cuadrilla o un operario.");
-
 export const cancelSchema = z.object({ reason });
 
-export const rescheduleSchema = z
-	.object({
-		scheduledDate: isoDateSchema,
-		windowStart: hhmmSchema.optional(),
-		windowEnd: hhmmSchema.optional(),
-	})
-	.refine(windowRefine, windowIssue);
+/** Marcar como realizada: la fecha se elige si se registra después. */
+export const markDoneSchema = z.object({ doneOn: isoDateSchema.optional() });
 
 export const BULK_MAX = 500;
 
 export const bulkActionSchema = z.discriminatedUnion("action", [
-	z.object({
-		action: z.literal("reassign"),
-		crewId: z.string().min(1).nullable(),
-		assigneeId: z.string().min(1).nullable(),
-	}),
 	z.object({
 		action: z.literal("move"),
 		days: z
@@ -125,9 +104,6 @@ export const bulkActionSchema = z.discriminatedUnion("action", [
 			.max(60, "Mueva máximo 60 días.")
 			.refine((d) => d !== 0, "Indique cuántos días."),
 	}),
-	z
-		.object({ action: z.literal("window"), windowStart: hhmmSchema, windowEnd: hhmmSchema })
-		.refine(windowRefine, windowIssue),
 	z.object({ action: z.literal("cancel"), reason }),
 ]);
 
@@ -143,30 +119,26 @@ export const bulkRequestSchema = z.intersection(
 export type BulkRequest = z.infer<typeof bulkRequestSchema>;
 
 export const BULK_ACTION_LABELS = {
-	reassign: "Reasignar",
 	move: "Mover días",
-	window: "Cambiar ventana",
 	cancel: "Cancelar",
 } as const;
 
-/** Filtros de la tabla de programación; también es el contenido de un filtro guardado. */
+/** Filtros de la tabla de órdenes. */
 export const workOrderQuerySchema = z.object({
 	siteId: z.string().min(1).optional(),
 	unitId: z.string().min(1).optional(),
-	crewId: z.string().min(1).optional(),
-	statuses: z.array(z.enum(WORK_ORDER_STATUSES)).max(12).optional(),
+	assetClass: z.enum(["room", "equipment"]).optional(),
+	floorId: z.string().min(1).optional(),
+	/** Solo vencidas: pendientes con la fecha programada en el pasado. */
+	overdue: z.boolean().optional(),
+	/** Estado de la ronda de la orden. */
+	round: z.enum(["none", "draft", "signed"]).optional(),
+	statuses: z.array(z.enum(WORK_ORDER_STATUSES)).max(4).optional(),
 	kind: z.enum(WORK_ORDER_KINDS).optional(),
 	from: isoDateSchema.optional(),
 	to: isoDateSchema.optional(),
 	q: z.string().trim().max(60).optional(),
-	unassigned: z.boolean().optional(),
 	sort: z.enum(["date", "code", "asset", "status"]).default("date"),
 	dir: z.enum(["asc", "desc"]).default("asc"),
 });
 export type WorkOrderQuery = z.infer<typeof workOrderQuerySchema>;
-
-export const savedFilterSchema = z.object({
-	view: z.enum(["schedule"]),
-	name: z.string().trim().min(2, "Escriba un nombre.").max(60, "Use máximo 60 caracteres."),
-	query: workOrderQuerySchema,
-});

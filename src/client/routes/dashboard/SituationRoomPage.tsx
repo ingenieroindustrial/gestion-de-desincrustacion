@@ -6,9 +6,9 @@ import { formatInteger, formatPercent, formatTime } from "../../../shared/format
 import { Button } from "../../ui/Button.tsx";
 import { cx } from "../../ui/cx.ts";
 import { type DashboardSearch, dashboardQuery, floorPlanQuery } from "./api.ts";
-import { FloorPlan } from "./charts.tsx";
+import { FloorPlan, MonthProgress } from "./charts.tsx";
 
-const VIEWS = ["Indicadores", "Plano en vivo", "Pendientes"] as const;
+const VIEWS = ["Indicadores", "Plano en vivo", "Avance del mes"] as const;
 /** Cada vista se muestra 20 s; los datos se refrescan cada minuto. */
 const ROTATE_MS = 20_000;
 
@@ -137,16 +137,16 @@ export function SituationRoomPage({ search }: { search: DashboardSearch }) {
 					</Link>
 				</div>
 			</header>
-			<main className="flex-1 p-6">
+			<main key={view} className="rise flex-1 p-6">
 				{!data && <p className="text-xl text-graphite">Cargando indicadores…</p>}
 				{data && view === 0 && (
 					<div className="grid grid-cols-1 gap-5 md:grid-cols-2 xl:grid-cols-4">
 						{(
 							[
 								["program_compliance", "Cumplimiento del programa"],
-								["timeliness", "Oportunidad"],
-								["atp_first_pass", "ATP al primer intento"],
-								["rework_rate", "Tasa de reproceso"],
+								["timeliness", "Realizadas a tiempo"],
+								["atp_first_pass", "Luminometría a la primera"],
+								["signed_rounds", "Rondas firmadas"],
 							] as const
 						).map(([key, label]) => {
 							const r = ratio(key);
@@ -161,11 +161,11 @@ export function SituationRoomPage({ search }: { search: DashboardSearch }) {
 							);
 						})}
 						<BigNumber
-							label="Cobertura"
+							label="Cobertura del mes"
 							value={
 								data.live.coverage.value === null ? "–" : formatPercent(data.live.coverage.value)
 							}
-							sub={`${formatInteger(data.live.coverage.covered)} de ${formatInteger(data.live.coverage.total)} activos al día`}
+							sub={`${formatInteger(data.live.coverage.covered)} de ${formatInteger(data.live.coverage.total)} visitados este mes`}
 						/>
 						<BigNumber
 							label="Vencidas abiertas"
@@ -174,46 +174,47 @@ export function SituationRoomPage({ search }: { search: DashboardSearch }) {
 							sub={data.live.overdue.buckets.map((b) => `${b.label}: ${b.n}`).join(" · ")}
 						/>
 						<BigNumber
-							label="Firmas pendientes"
-							value={formatInteger(data.live.signaturePending.n)}
-							sub={`${data.live.signaturePending.overThreshold} fuera de plazo`}
+							label="Rondas sin firmar"
+							value={formatInteger(data.live.unsigned.n)}
+							sub={`${formatInteger(data.live.unsigned.overThreshold)} fuera de plazo`}
 						/>
 						<BigNumber
-							label="Equipos no aptos"
-							value={formatInteger(data.live.unfitOpen.n)}
-							tone={data.live.unfitOpen.n > 0 ? "fail" : "ok"}
-							sub={`${data.live.unfitOpen.overThreshold} fuera de plazo`}
+							label="Realizadas este mes"
+							value={formatInteger(data.month.days.reduce((n, d) => n + d.done, 0))}
+							sub={`de ${formatInteger(data.month.days.reduce((n, d) => n + d.scheduled, 0))} programadas`}
 						/>
 					</div>
 				)}
 				{view === 1 && plan.data && <FloorPlan data={plan.data} large />}
 				{data && view === 2 && (
 					<div className="grid grid-cols-1 gap-5 xl:grid-cols-2">
-						<section className="rounded-lg border border-rule p-5" aria-label="Puntos calientes">
-							<h2 className="mb-3 text-xl font-semibold">Puntos calientes</h2>
+						<section
+							className="rounded-lg border border-rule p-5"
+							aria-label="Avance del mes por día"
+						>
+							<h2 className="mb-3 text-xl font-semibold">Avance del mes por día</h2>
+							<MonthProgress data={data.month} />
+						</section>
+						<section
+							className="rounded-lg border border-rule p-5"
+							aria-label="Superficies críticas"
+						>
+							<h2 className="mb-3 text-xl font-semibold">Superficies que más fallan</h2>
+							{data.hotspots.length === 0 && (
+								<p className="text-lg text-graphite">Sin mediciones suficientes en el periodo.</p>
+							)}
 							<ol className="flex flex-col gap-2 text-lg">
 								{data.hotspots.slice(0, 6).map((h, i) => (
 									<li
-										key={h.checkpointId}
+										key={h.surface}
 										className="flex justify-between gap-4 border-b border-rule pb-2"
 									>
 										<span>
-											{i + 1}. {h.checkpoint} <span className="text-graphite">· {h.assetType}</span>
+											{i + 1}. {h.surface}
 										</span>
 										<span className="font-mono font-semibold tabular">
 											{formatPercent(h.failRate)}
 										</span>
-									</li>
-								))}
-							</ol>
-						</section>
-						<section className="rounded-lg border border-rule p-5" aria-label="Novedades">
-							<h2 className="mb-3 text-xl font-semibold">Novedades del periodo</h2>
-							<ol className="flex flex-col gap-2 text-lg">
-								{data.issuesPareto.slice(0, 6).map((d) => (
-									<li key={d.code} className="flex justify-between gap-4 border-b border-rule pb-2">
-										<span>{d.label}</span>
-										<span className="font-mono font-semibold tabular">{formatInteger(d.n)}</span>
 									</li>
 								))}
 							</ol>

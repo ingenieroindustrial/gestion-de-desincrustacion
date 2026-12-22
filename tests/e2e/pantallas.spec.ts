@@ -1,5 +1,5 @@
 import { expect, type Page, test } from "@playwright/test";
-import { expectAccessible, login, shift, USERS } from "./helpers.ts";
+import { expectAccessible, login, orders, USERS } from "./helpers.ts";
 
 /**
  * Fase 5: barrido de accesibilidad y diseño adaptable. Cada pantalla, en 390, 820 y 1440 px:
@@ -10,22 +10,18 @@ import { expectAccessible, login, shift, USERS } from "./helpers.ts";
 const WIDTHS = [390, 820, 1440] as const;
 
 const SCREENS: { user: keyof typeof USERS | null; paths: string[] }[] = [
-	{ user: null, paths: ["/ingresar", "/verificar/ZZZZ-ZZZZ-ZZZZ"] },
+	{ user: null, paths: ["/ingresar", "/design"] },
 	{
 		user: "coordinator",
 		paths: [
 			"/tablero",
 			"/tablero/sala",
+			"/tablero/detalle?indicador=overdue",
 			"/programacion",
-			"/programacion/calendario",
-			"/programacion/cuadrillas",
 			"/programacion/lotes",
-			"/programacion/planes/nuevo",
 			"/programacion/importar",
 			"/programacion/exportar",
 			"/ordenes",
-			"/seguimiento",
-			"/solicitudes",
 			"/informes",
 			"/notificaciones",
 			"/catalogo",
@@ -43,13 +39,33 @@ const SCREENS: { user: keyof typeof USERS | null; paths: string[] }[] = [
 			"/catalogo/etiquetas",
 		],
 	},
-	{ user: "biomedical", paths: ["/campo", "/campo/entregas", "__orden__"] },
-	{ user: "receiver", paths: ["/solicitudes", "/campo/entregas"] },
+	{
+		user: "biomedical",
+		paths: ["/seguimiento", "/ronda", "__ronda__", "__firmada__", "__orden__", "/ronda/informe"],
+	},
+	{ user: "management", paths: ["/tablero", "/informes"] },
 ];
+
+/** Rutas que dependen de una orden de la semilla: ronda por llenar, ronda firmada y detalle. */
+async function resolvePath(page: Page, path: string) {
+	if (!path.startsWith("__")) return path;
+	const [order] = await orders(
+		page,
+		path === "__ronda__" ? "statuses=scheduled&round=none" : "round=signed",
+	);
+	expect(order, path).toBeDefined();
+	return path === "__orden__" ? `/ordenes/${order?.id}` : `/ronda/${order?.id}`;
+}
 
 /** Espera a que la pantalla termine de cargar sus datos. */
 async function settle(page: Page) {
 	await page.waitForLoadState("networkidle");
+	// Las entradas animadas terminan antes de medir contraste.
+	await page.waitForFunction(() =>
+		document
+			.getAnimations()
+			.every((a) => a.playState !== "running" || a.effect?.getTiming().iterations === Infinity),
+	);
 	await expect(page.getByText(/^Cargando…$/)).toHaveCount(0);
 	// Las listas se atenúan un poco mientras refrescan; axe mide la vista ya cargada.
 	await expect(page.locator("[class*='opacity-90']")).toHaveCount(0);
@@ -86,11 +102,7 @@ for (const group of SCREENS) {
 		test.skip(info.project.name !== "movil", "El barrido corre una sola vez, en Chromium.");
 		test.setTimeout(240_000);
 		if (group.user) await login(page, USERS[group.user]);
-		const paths = await Promise.all(
-			group.paths.map(async (path) =>
-				path === "__orden__" ? `/campo/orden/${(await shift(page))[0]?.id ?? ""}` : path,
-			),
-		);
+		const paths = await Promise.all(group.paths.map((path) => resolvePath(page, path)));
 		const failures: string[] = [];
 		for (const width of WIDTHS) {
 			await page.setViewportSize({ width, height: width < 800 ? 844 : 900 });
@@ -146,8 +158,8 @@ test("celular: con más de cinco destinos la barra inferior agrupa el resto en �
 	const more = page.getByRole("button", { name: "Más" });
 	await more.click();
 	await expect(more).toHaveAttribute("aria-expanded", "true");
-	await page.getByRole("link", { name: "Política de firma" }).click();
-	await expect(page.getByRole("heading", { name: "Política de firma electrónica" })).toBeVisible();
+	await page.getByRole("link", { name: "Configuración" }).click();
+	await expect(page.getByRole("heading", { level: 1, name: "Configuración" })).toBeVisible();
 	await expect(more).toHaveAttribute("aria-expanded", "false");
 	expect(await horizontalOverflow(page)).toBeFalsy();
 });

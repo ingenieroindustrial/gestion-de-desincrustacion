@@ -1,41 +1,31 @@
-# Programación y seguimiento · Coordinación de desincrustación
+# Programación y órdenes · Coordinación de desincrustación
 
-## Programación
-**Programación** lista las órdenes con filtros por sede, servicio, tipo, estado, cuadrilla y fechas. Guarde una combinación de filtros con **Filtros guardados**.
-- **Nueva orden:** una desincrustación puntual para un activo.
-- Seleccione varias órdenes para **Asignar**, **Reprogramar** o **Cancelar** en bloque. Solo se seleccionan las que aún no empiezan.
-- Una orden asignada se puede cancelar y reasignar (ADR 0021).
+## Programar el mes
+![Programación mensual](img/prog-1440.webp)
 
-## Plan masivo
-**Programación → Plan masivo.** Cuatro pasos:
-1. **Activos:** sede y activos (por servicio o tipo).
-2. **Recurrencia:** cada cuántos días o semanas, o un día del mes, con fecha de inicio y fin. Domingos y festivos se corren al siguiente día hábil.
-3. **Reparto:** ventana horaria y cuadrillas. Puede **repartir entre las cuadrillas según su capacidad**.
-4. **Previsualización:** órdenes a crear, conflictos, días con sobrecarga y escrituras en la base. Revise el calendario de carga y **Confirmar**.
+1. Abra **Programación** y elija la sede y el mes.
+2. Elija **Habitaciones** o **Equipos**. La lista y el calendario muestran el servicio, la última visita y la fecha programada.
+3. **Generar programación** propone una visita para cada habitación y cada equipo. Primero van las vencidas y después lo que lleva más tiempo sin visita. Usa solo días hábiles, sin festivos. Si el mes ya tiene órdenes, el botón dice **Programar lo que falta**.
+4. Ajuste lo que quiera: toque una fila para cambiar su fecha o quitarla de la propuesta.
+5. **Confirmar programación.** Hasta ese momento no se guarda nada.
 
-El plan se guarda en tramos y queda como un **lote**. Mientras se guarda, esas órdenes no aparecen en la operación (ADR 0019).
+Lo que quedó vencido del mes anterior pasa al mes nuevo con prioridad (ADR 0027).
 
-### Deshacer un lote
-**Programación → Lotes → Deshacer lote** cancela las órdenes del lote que aún no empezaron. No borra nada y un lote se deshace una sola vez (ADR 0020).
+Para cambiar una fecha ya confirmada, toque la fila o arrastre la visita en el calendario.
 
-### Importar o exportar desde Excel
-- **Importar programación:** elija la sede, descargue la plantilla, llénela y cárguela. Queda como un lote que se puede deshacer.
-- **Exportar programación:** descarga el Excel con las columnas estándar (ADR 0010).
+## Historial de programaciones
+Cada programación, importación o cambio en bloque queda como un lote. **Deshacer** cancela las órdenes que siguen pendientes y no borra nada. Un lote se deshace una sola vez (ADR 0020).
 
-## Calendario y cuadrillas
-- **Calendario:** mes por sede. Arrastre una orden a otro día para reprogramarla.
-- **Cuadrillas:** línea de tiempo del día por cuadrilla, para ver huecos y sobrecargas.
-- **Descargar calendario** genera un archivo `.ics` para Outlook o Google Calendar.
+## Excel y calendario
+- **Importar programación:** descargue la plantilla, llénela y cárguela.
+- **Exportar programación:** Excel, CSV, calendario `.ics` o impresión en lista, calendario u hojas de recorrido.
 
-## Solicitudes
-**Solicitudes** muestra lo que piden los jefes de servicio.
-- **Aprobar y programar:** elija fecha, hora y prioridad y cree la orden.
-- **Rechazar:** escriba el motivo; el solicitante lo ve.
+## Órdenes
+![Órdenes](img/ordenes-1440.webp)
 
-## Seguimiento
-**Seguimiento** reúne lo que espera una decisión suya:
-- **Escaladas:** autorizar un intento adicional o aceptar la no conformidad con justificación (ADR 0022).
-- **No ejecutadas:** reprogramar con la fecha sugerida o con otra.
-- **Por entregar:** órdenes listas para la entrega, con acceso al acta y a las adendas.
+**Órdenes** lista todo lo programado, con filtros por texto, estado, sede, servicio, fechas y habitaciones o equipos.
+- **Nueva orden** crea una visita puntual fuera de la programación mensual.
+- Seleccione varias pendientes para **reprogramarlas** o **cancelarlas** en bloque.
+- El código abre el detalle: avance, luminometría, visitas anteriores y bitácora.
 
-Las frecuencias de los planes son decisión de la clínica. Las que trae la demostración son «EJEMPLO — validar con el Comité de Infecciones» (ADR 0009).
+Coordinación también puede marcar visitas en [Seguimiento Biomédica](campo-biomedica.md) y llenar o firmar [rondas](ronda-e-informe.md).

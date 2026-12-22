@@ -3,7 +3,6 @@ import { Hono } from "hono";
 import { z } from "zod";
 import { sessions, users } from "../../../db/schema/index.ts";
 import { checkPassword, PASSWORD_PROBLEM_MESSAGES } from "../../shared/auth/credentials.ts";
-import { setPinSchema } from "../../shared/handover/schemas.ts";
 import { audit } from "../audit.ts";
 import { requireAuth } from "../auth/middleware.ts";
 import {
@@ -182,45 +181,5 @@ export const authRoutes = new Hono<AppEnv>()
 		// Cierra las demás sesiones: si alguien más tenía la contraseña, queda fuera.
 		await revokeSessions(db, current.id, current.sessionId);
 		await audit(c, { action: "auth.password_changed", entity: "user", entityId: current.id });
-		return c.body(null, 204);
-	})
-	// PIN personal para recibir entregas (ADR 0023). Se confirma con la contraseña.
-	.get("/pin", requireAuth, async (c) => {
-		const row = await c
-			.get("db")
-			.select({ pinHash: users.pinHash, pinLockedUntil: users.pinLockedUntil })
-			.from(users)
-			.where(eq(users.id, c.get("user").id))
-			.get();
-		const locked = row?.pinLockedUntil && Date.parse(row.pinLockedUntil) > Date.now();
-		return c.json({
-			hasPin: Boolean(row?.pinHash),
-			lockedUntil: locked ? row?.pinLockedUntil : null,
-		});
-	})
-	.put("/pin", requireAuth, async (c) => {
-		const body = await readJson(c, setPinSchema);
-		const current = c.get("user");
-		const db = c.get("db");
-		const row = await db
-			.select({ passwordHash: users.passwordHash })
-			.from(users)
-			.where(eq(users.id, current.id))
-			.get();
-		if (!row?.passwordHash || !(await verifySecret(body.currentPassword, row.passwordHash))) {
-			throw new ApiError(422, "validation_failed", "Hay datos por corregir", undefined, {
-				currentPassword: ["La contraseña actual no es correcta."],
-			});
-		}
-		await db
-			.update(users)
-			.set({
-				pinHash: await hashSecret(body.pin, configuredIterations(c.env)),
-				pinFailedAttempts: 0,
-				pinLockedUntil: null,
-				updatedAt: sql`(strftime('%Y-%m-%dT%H:%M:%fZ','now'))`,
-			})
-			.where(eq(users.id, current.id));
-		await audit(c, { action: "auth.pin_changed", entity: "user", entityId: current.id });
 		return c.body(null, 204);
 	});

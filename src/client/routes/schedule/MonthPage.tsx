@@ -1,0 +1,591 @@
+import {
+	ArrowCounterClockwiseIcon,
+	CaretLeftIcon,
+	CaretRightIcon,
+	CheckIcon,
+	DownloadSimpleIcon,
+	MagicWandIcon,
+	PlusIcon,
+} from "@phosphor-icons/react";
+import { useMutation } from "@tanstack/react-query";
+import { Link } from "@tanstack/react-router";
+import { useEffect, useMemo, useState } from "react";
+import { formatInteger, formatIsoDay, formatMonth } from "../../../shared/format.ts";
+import { uuidv7 } from "../../../shared/ids.ts";
+import {
+	defaultMonth,
+	type MonthlyItem,
+	proposeMonth,
+	stepMonth,
+	workingDays,
+} from "../../../shared/scheduling/monthly.ts";
+import { todayInBogota } from "../../../shared/work-order/overdue.ts";
+import { queryClient } from "../../auth/session.ts";
+import { api, ApiProblem } from "../../lib/api.ts";
+import { Button, buttonClasses } from "../../ui/Button.tsx";
+import { Dialog } from "../../ui/Dialog.tsx";
+import { Field } from "../../ui/Field.tsx";
+import { EmptyState, Message } from "../../ui/Message.tsx";
+import { CountUp, ProgressRing, SkeletonList } from "../../ui/motion.tsx";
+import { Segmented } from "../../ui/Segmented.tsx";
+import { Select } from "../../ui/Select.tsx";
+import { type Site, useCatalogList } from "../catalog/api.ts";
+import { PageHeader } from "../common/PageHeader.tsx";
+import { type MonthContext, ORDERS_KEY, useMonth } from "./api.ts";
+import { TeamTag } from "./filters.tsx";
+import { MonthCalendar } from "./MonthCalendar.tsx";
+import { MonthList } from "./MonthList.tsx";
+import { buildEntries, type Entry } from "./month-model.ts";
+import { NewOrderDialog } from "./OrderDialogs.tsx";
+
+const CLASS_NAMES = {
+	room: { one: "habitación", many: "habitaciones", title: "Habitaciones" },
+	equipment: { one: "equipo", many: "equipos", title: "Equipos" },
+} as const;
+
+/** La propuesta sin confirmar se conserva mientras la pestaña siga abierta. */
+const storageKey = (siteId: string, month: string) => `propuesta:${siteId}:${month}`;
+function readProposal(siteId: string, month: string): MonthlyItem[] | null {
+	try {
+		const raw = sessionStorage.getItem(storageKey(siteId, month));
+		return raw ? (JSON.parse(raw) as MonthlyItem[]) : null;
+	} catch {
+		return null;
+	}
+}
+
+/** Programación mensual (ADR 0027): generar, ajustar y confirmar. */
+export function MonthPage() {
+	const sites = useCatalogList<Site>("sites", "/catalog/sites");
+	const [chosenSite, setChosenSite] = useState("");
+	const siteId = chosenSite || (sites.data?.[0]?.id ?? "");
+	const [month, setMonth] = useState(() => defaultMonth(todayInBogota()));
+	const [creating, setCreating] = useState(false);
+	const context = useMonth(siteId, month);
+
+	return (
+		<>
+			<PageHeader
+				title="Programación"
+				eyebrow="Plan mensual de desincrustación"
+				actions={
+					<>
+						<Link to="/programacion/exportar" className={buttonClasses("quiet")}>
+							<DownloadSimpleIcon aria-hidden="true" size={18} />
+							Exportar
+						</Link>
+						<Link to="/programacion/importar" className={buttonClasses("quiet")}>
+							Importar
+						</Link>
+						<Link to="/programacion/lotes" className={buttonClasses("quiet")}>
+							Historial
+						</Link>
+						<Button
+							variant="secondary"
+							icon={<PlusIcon size={18} />}
+							onClick={() => setCreating(true)}
+						>
+							Nueva orden
+						</Button>
+					</>
+				}
+			>
+				<span className="flex flex-wrap items-center gap-2">
+					Cada habitación y cada equipo, una vez al mes. Asignado a <TeamTag />
+				</span>
+			</PageHeader>
+			<div className="flex flex-col gap-6 px-4 py-6 md:px-8">
+				<div className="flex flex-wrap items-end justify-between gap-4">
+					<MonthStepper month={month} onChange={setMonth} />
+					{(sites.data?.length ?? 0) > 1 && (
+						<Select
+							label="Sede"
+							options={(sites.data ?? []).map((s) => ({ value: s.id, label: s.name }))}
+							value={siteId}
+							onChange={(e) => setChosenSite(e.target.value)}
+						/>
+					)}
+				</div>
+				{context.isError ? (
+					<Message tone="fail" title="No se pudo cargar el mes">
+						{context.error instanceof ApiProblem
+							? context.error.problem.detail
+							: "Intente de nuevo."}
+					</Message>
+				) : !context.data ? (
+					sites.isSuccess && !siteId ? (
+						<EmptyState title="Aún no hay sedes">
+							Cree la sede y sus habitaciones en el catálogo para poder programar.
+						</EmptyState>
+					) : (
+						<SkeletonList label="Cargando el mes…" rows={6} />
+					)
+				) : (
+					<MonthBoard key={`${siteId}:${month}`} siteId={siteId} context={context.data} />
+				)}
+			</div>
+			<NewOrderDialog open={creating} onClose={() => setCreating(false)} />
+		</>
+	);
+}
+
+function MonthStepper({ month, onChange }: { month: string; onChange: (m: string) => void }) {
+	const arrow =
+		"inline-flex size-11 items-center justify-center rounded-md border border-control bg-paper-raised text-ink shadow-(--shadow-control) transition-transform hover:bg-paper-sunk active:translate-y-px";
+	return (
+		<div className="flex items-center gap-3">
+			<button
+				type="button"
+				className={arrow}
+				aria-label="Mes anterior"
+				onClick={() => onChange(stepMonth(month, -1))}
+			>
+				<CaretLeftIcon aria-hidden="true" size={20} />
+			</button>
+			<h2 aria-live="polite" className="min-w-56 text-center text-xl font-semibold">
+				<span key={month} className="rise inline-block first-letter:uppercase">
+					{formatMonth(month)}
+				</span>
+			</h2>
+			<button
+				type="button"
+				className={arrow}
+				aria-label="Mes siguiente"
+				onClick={() => onChange(stepMonth(month, 1))}
+			>
+				<CaretRightIcon aria-hidden="true" size={20} />
+			</button>
+		</div>
+	);
+}
+
+function MonthBoard({ siteId, context }: { siteId: string; context: MonthContext }) {
+	const { month, today } = context;
+	const [assetClass, setAssetClass] = useState<"room" | "equipment">("room");
+	const [layout, setLayout] = useState<"list" | "calendar">("list");
+	const [unitId, setUnitId] = useState("");
+	const [search, setSearch] = useState("");
+	const [openId, setOpenId] = useState<string | null>(null);
+	const [confirmed, setConfirmed] = useState<{ orders: number; carriedOver: number } | null>(null);
+	const [items, setItems] = useState<MonthlyItem[] | null>(() => readProposal(siteId, month));
+	const [submitKey, setSubmitKey] = useState(uuidv7);
+
+	useEffect(() => {
+		const key = storageKey(siteId, month);
+		if (items) sessionStorage.setItem(key, JSON.stringify(items));
+		else sessionStorage.removeItem(key);
+	}, [items, siteId, month]);
+
+	const holidays = useMemo(
+		() => new Map(context.holidays.map((h) => [h.date, h.name])),
+		[context.holidays],
+	);
+	const days = useMemo(
+		() => workingDays(month, today, new Set(holidays.keys())),
+		[month, today, holidays],
+	);
+	const entries = useMemo(() => buildEntries(context, items), [context, items]);
+	const ofClass = entries.filter((e) => e.asset.class === assetClass);
+	const names = CLASS_NAMES[assetClass];
+	const units = [...new Map(ofClass.map((e) => [e.asset.unitId, e.asset.unitName]))].sort((a, b) =>
+		a[1].localeCompare(b[1], "es"),
+	);
+	const needle = search.trim().toLowerCase();
+	const shown = ofClass.filter(
+		(e) =>
+			(!unitId || e.asset.unitId === unitId) &&
+			(!needle || `${e.asset.code} ${e.asset.name}`.toLowerCase().includes(needle)),
+	);
+	const missing = entries.filter((e) => e.state === "none");
+	const open = entries.find((e) => e.asset.id === openId) ?? null;
+	const past = month < today.slice(0, 7);
+
+	const generate = () => {
+		const load: Record<string, number> = {};
+		for (const e of entries) if (e.date) load[e.date] = (load[e.date] ?? 0) + e.asset.minutes;
+		setConfirmed(null);
+		setItems([
+			...(items ?? []),
+			...proposeMonth({
+				assets: missing.map(({ asset }) => ({
+					id: asset.id,
+					code: asset.code,
+					floorLevel: asset.floorLevel,
+					minutes: asset.minutes,
+					lastVisit: asset.lastVisit,
+					overdue: asset.overdueSince !== null,
+				})),
+				days,
+				load,
+			}),
+		]);
+		setSubmitKey(uuidv7());
+	};
+
+	const confirm = useMutation({
+		mutationFn: () =>
+			api<{ batchId: string; orders: number; carriedOver: number }>("/monthly/confirm", {
+				method: "POST",
+				body: { siteId, month, items },
+				headers: { "idempotency-key": submitKey },
+			}),
+		onSuccess: async (r) => {
+			await queryClient.invalidateQueries({ queryKey: ORDERS_KEY });
+			setItems(null);
+			setConfirmed(r);
+		},
+	});
+	const move = useMutation({
+		mutationFn: ({ orderId, date }: { orderId: string; date: string }) =>
+			api(`/work-orders/${orderId}`, { method: "PATCH", body: { scheduledDate: date } }),
+		onSuccess: () => queryClient.invalidateQueries({ queryKey: ORDERS_KEY }),
+	});
+
+	/** Cambia la fecha: en la propuesta es inmediato; en una orden ya programada se guarda. */
+	const moveTo = (entry: Entry, date: string) => {
+		if (entry.date === date) return;
+		if (entry.order) move.mutate({ orderId: entry.order.id, date });
+		else
+			setItems((current) => [
+				...(current ?? []).filter((i) => i.assetId !== entry.asset.id),
+				{ assetId: entry.asset.id, date },
+			]);
+	};
+	const remove = (entry: Entry) =>
+		setItems((current) => (current ?? []).filter((i) => i.assetId !== entry.asset.id));
+
+	const scheduled = ofClass.filter((e) => e.order).length;
+	const done = ofClass.filter((e) => e.state === "done").length;
+	const proposed = ofClass.filter((e) => e.state === "proposed").length;
+	const overdue = missing.filter((e) => e.asset.overdueSince).length;
+
+	return (
+		<>
+			<Segmented
+				legend="Ver"
+				hideLegend
+				size="field"
+				value={assetClass}
+				onChange={(v) => {
+					setAssetClass(v);
+					setUnitId("");
+				}}
+				options={(["room", "equipment"] as const).map((c) => ({
+					value: c,
+					label: `${CLASS_NAMES[c].title} (${formatInteger(entries.filter((e) => e.asset.class === c).length)})`,
+				}))}
+			/>
+
+			<section
+				aria-label={`Resumen de ${names.many}`}
+				className="surface flex flex-wrap items-center gap-x-10 gap-y-5 p-5"
+			>
+				<ProgressRing
+					value={ofClass.length ? done / ofClass.length : 0}
+					size={104}
+					label={`${done} de ${ofClass.length} ${names.many} realizadas este mes`}
+				>
+					<span className="flex flex-col">
+						<CountUp value={done} className="font-mono text-xl font-semibold" />
+						<span className="text-2xs text-graphite">de {ofClass.length}</span>
+					</span>
+				</ProgressRing>
+				<dl className="flex flex-wrap gap-x-10 gap-y-4">
+					{[
+						["Programadas", scheduled],
+						["Realizadas", done],
+						[
+							items ? "En la propuesta" : "Sin programar",
+							items ? proposed : ofClass.length - scheduled,
+						],
+					].map(([label, value]) => (
+						<div key={label} className="flex flex-col-reverse">
+							<dt className="text-xs text-graphite">{label}</dt>
+							<dd>
+								<CountUp value={value as number} className="font-mono text-2xl font-semibold" />
+							</dd>
+						</div>
+					))}
+				</dl>
+				{missing.length > 0 && !past && (
+					<div className="flex min-w-64 flex-1 flex-col items-start gap-2 md:items-end">
+						<Button
+							size="field"
+							icon={<MagicWandIcon size={22} />}
+							onClick={generate}
+							disabled={days.length === 0}
+						>
+							{items ? "Programar lo que falta" : "Generar programación"}
+						</Button>
+						<p className="text-sm text-graphite md:text-right">
+							{days.length === 0
+								? "Ya no quedan días hábiles en este mes. Pase al siguiente."
+								: `Reparte ${formatInteger(missing.length)} habitaciones y equipos en ${days.length} días hábiles${overdue > 0 ? `; ${formatInteger(overdue)} vencidas van primero` : ""}.`}
+						</p>
+					</div>
+				)}
+			</section>
+
+			{confirmed && (
+				<Message
+					tone="ok"
+					title={`Quedaron programadas ${formatInteger(confirmed.orders)} órdenes`}
+					action={
+						<Link to="/ordenes" className={buttonClasses("secondary")}>
+							Ver las órdenes
+						</Link>
+					}
+				>
+					{confirmed.carriedOver > 0 &&
+						`${formatInteger(confirmed.carriedOver)} vencidas de meses anteriores pasaron a este mes.`}
+				</Message>
+			)}
+			{move.error && (
+				<Message tone="fail" title="No se pudo cambiar la fecha">
+					{move.error instanceof ApiProblem
+						? (move.error.problem.detail ??
+							Object.values(move.error.problem.errors ?? {})
+								.flat()
+								.join(" "))
+						: "Intente de nuevo."}
+				</Message>
+			)}
+
+			<div className="flex flex-wrap items-end gap-3">
+				<div className="max-md:hidden">
+					<Segmented
+						legend="Presentación"
+						value={layout}
+						onChange={setLayout}
+						options={[
+							{ value: "list", label: "Lista" },
+							{ value: "calendar", label: "Calendario" },
+						]}
+					/>
+				</div>
+				<Select
+					label="Servicio"
+					placeholder="Todos"
+					className="min-w-52 max-sm:flex-1"
+					options={units.map(([value, label]) => ({ value, label }))}
+					value={unitId}
+					onChange={(e) => setUnitId(e.target.value)}
+				/>
+				<Field
+					label="Buscar"
+					type="search"
+					placeholder="Código o nombre"
+					className="min-w-44 max-sm:flex-1"
+					value={search}
+					onChange={(e) => setSearch(e.target.value)}
+				/>
+			</div>
+
+			{shown.length === 0 ? (
+				<EmptyState title={`No hay ${names.many} con esos filtros`}>
+					Cambie el servicio o la búsqueda.
+				</EmptyState>
+			) : (
+				<>
+					<div className={layout === "calendar" ? "md:hidden" : undefined}>
+						<MonthList
+							entries={shown}
+							today={today}
+							names={names}
+							onOpen={(e) => setOpenId(e.asset.id)}
+						/>
+					</div>
+					{layout === "calendar" && (
+						<div className="max-md:hidden">
+							<MonthCalendar
+								entries={shown}
+								month={month}
+								today={today}
+								holidays={holidays}
+								names={names}
+								onMove={moveTo}
+								onOpen={(e) => setOpenId(e.asset.id)}
+							/>
+						</div>
+					)}
+				</>
+			)}
+
+			{items && (
+				<div className="rise surface sticky bottom-20 z-10 flex flex-wrap items-center justify-between gap-3 border-brand/40 p-4 shadow-(--shadow-float) md:bottom-4">
+					<div className="flex min-w-0 flex-col gap-0.5">
+						<p className="font-semibold">
+							Propuesta de {formatInteger(items.length)} órdenes, aún sin guardar
+						</p>
+						<p className="text-sm text-graphite">
+							{confirm.error instanceof ApiProblem ? (
+								<span role="alert" className="font-semibold text-fail-strong">
+									{confirm.error.problem.detail ?? confirm.error.problem.title}
+								</span>
+							) : (
+								"Incluye habitaciones y equipos. Ajuste las fechas que quiera y confirme."
+							)}
+						</p>
+					</div>
+					<div className="flex flex-wrap gap-2">
+						<Button
+							variant="secondary"
+							icon={<ArrowCounterClockwiseIcon size={18} />}
+							onClick={() => {
+								confirm.reset();
+								setItems(null);
+							}}
+							disabled={confirm.isPending}
+						>
+							Descartar
+						</Button>
+						<Button
+							icon={<CheckIcon size={18} />}
+							onClick={() => confirm.mutate()}
+							disabled={confirm.isPending || items.length === 0}
+						>
+							{confirm.isPending ? "Guardando…" : "Confirmar programación"}
+						</Button>
+					</div>
+				</div>
+			)}
+
+			<EntryDialog
+				entry={open}
+				month={month}
+				today={today}
+				holidays={holidays}
+				onClose={() => setOpenId(null)}
+				onMove={moveTo}
+				onRemove={items ? remove : null}
+			/>
+		</>
+	);
+}
+
+/** Cambiar la fecha sin arrastrar: teclado, lector de pantalla y teléfono. */
+function EntryDialog({
+	entry,
+	month,
+	today,
+	holidays,
+	onClose,
+	onMove,
+	onRemove,
+}: {
+	entry: Entry | null;
+	month: string;
+	today: string;
+	holidays: ReadonlyMap<string, string>;
+	onClose: () => void;
+	onMove: (entry: Entry, date: string) => void;
+	onRemove: ((entry: Entry) => void) | null;
+}) {
+	const [date, setDate] = useState("");
+	const id = entry?.asset.id;
+	const current = entry?.date ?? "";
+	useEffect(() => setDate(current), [id, current]);
+	if (!entry)
+		return (
+			<Dialog open={false} onClose={onClose} title="">
+				{null}
+			</Dialog>
+		);
+	const { asset } = entry;
+	const editable = entry.state !== "done";
+	const error =
+		date && !date.startsWith(month)
+			? `Elija un día de ${formatMonth(month)}.`
+			: date && date < today && date !== current
+				? "Ese día ya pasó."
+				: undefined;
+	const holiday = holidays.get(date);
+	return (
+		<Dialog
+			open
+			onClose={onClose}
+			title={asset.code}
+			description={`${asset.name} · ${asset.unitName} · ${asset.floorName}`}
+		>
+			<div className="flex flex-col gap-5">
+				<dl className="grid grid-cols-2 gap-4 text-sm">
+					<div>
+						<dt className="text-graphite">Última visita</dt>
+						<dd className="tabular">
+							{asset.lastVisit ? formatIsoDay(asset.lastVisit) : "Sin registro"}
+						</dd>
+					</div>
+					<div>
+						<dt className="text-graphite">Tiempo estimado</dt>
+						<dd className="tabular">{asset.minutes} min</dd>
+					</div>
+					{asset.overdueSince && (
+						<div className="col-span-2">
+							<dt className="text-graphite">Vencida desde</dt>
+							<dd className="tabular font-semibold text-fail-strong">
+								{formatIsoDay(asset.overdueSince)}
+							</dd>
+						</div>
+					)}
+				</dl>
+				{editable ? (
+					<form
+						className="flex flex-col gap-4"
+						onSubmit={(e) => {
+							e.preventDefault();
+							if (!date || error) return;
+							onMove(entry, date);
+							onClose();
+						}}
+					>
+						<Field
+							label="Fecha programada"
+							type="date"
+							size="field"
+							min={month === today.slice(0, 7) ? today : `${month}-01`}
+							value={date}
+							onChange={(e) => setDate(e.target.value)}
+							error={error}
+							hint={holiday ? `Es festivo: ${holiday}.` : undefined}
+						/>
+						<div className="flex flex-wrap gap-2">
+							<Button type="submit" size="field" disabled={!date || Boolean(error)}>
+								{entry.date ? "Cambiar fecha" : "Programar"}
+							</Button>
+							{onRemove && entry.state === "proposed" && (
+								<Button
+									size="field"
+									variant="quiet"
+									onClick={() => {
+										onRemove(entry);
+										onClose();
+									}}
+								>
+									Quitar de la propuesta
+								</Button>
+							)}
+						</div>
+						{entry.state === "none" && !onRemove && (
+							<p className="text-sm text-graphite">
+								Se agrega a una propuesta; confírmela para guardarla.
+							</p>
+						)}
+					</form>
+				) : (
+					<Message tone="ok" title="Ya se realizó">
+						La fecha de una orden realizada no se puede mover.
+					</Message>
+				)}
+				{entry.order && (
+					<Link
+						to="/ordenes/$id"
+						params={{ id: entry.order.id }}
+						className="font-semibold text-brand"
+					>
+						Abrir la orden {entry.order.code}
+					</Link>
+				)}
+			</div>
+		</Dialog>
+	);
+}

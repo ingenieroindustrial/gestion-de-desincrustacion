@@ -1,6 +1,6 @@
 /**
  * Indicadores del tablero (§4.7, ADR 0024). Los de origen `daily` salen de `kpi_daily`
- * (numerador y denominador por día de programación, servicio, tipo de activo y cuadrilla);
+ * (numerador y denominador por día de programación, servicio y tipo de activo);
  * los `live` se consultan al momento porque dependen de la hora actual.
  */
 export type KpiUnit = "ratio" | "average" | "count" | "hours";
@@ -24,96 +24,55 @@ export const KPI_DEFINITIONS: ReadonlyArray<KpiDefinition> = [
 		unit: "ratio",
 		higherIsBetter: true,
 		source: "daily",
-		formula: "OD cerradas ÷ OD programadas, sin las canceladas con causa justificada.",
-		drill: "OD programadas del periodo",
-	},
-	{
-		key: "program_compliance_gross",
-		label: "Cumplimiento con canceladas",
-		unit: "ratio",
-		higherIsBetter: true,
-		source: "daily",
-		formula: "OD cerradas ÷ todas las OD programadas, incluidas las canceladas.",
-		drill: "OD programadas del periodo, con canceladas",
+		formula:
+			"Órdenes realizadas ÷ órdenes programadas. Las vencidas que pasaron al mes siguiente cuentan como no realizadas; las canceladas con motivo no cuentan.",
+		drill: "Órdenes programadas del periodo",
 	},
 	{
 		key: "timeliness",
-		label: "Oportunidad",
+		label: "Realizadas a tiempo",
 		unit: "ratio",
 		higherIsBetter: true,
 		source: "daily",
-		formula: "OD cerradas dentro de su ventana ÷ OD cerradas.",
-		drill: "OD cerradas",
+		formula: "Órdenes realizadas a más tardar en su fecha programada ÷ órdenes realizadas.",
+		drill: "Órdenes realizadas",
 	},
 	{
 		key: "atp_first_pass",
-		label: "Conformidad ATP al primer intento",
+		label: "Luminometría conforme a la primera",
 		unit: "ratio",
 		higherIsBetter: true,
 		source: "daily",
-		formula: "OD con todos los puntos conformes en el intento 1 ÷ OD con luminometría.",
-		drill: "OD con luminometría",
+		formula: "Rondas con todas las superficies conformes en la primera medición ÷ rondas medidas.",
+		drill: "Órdenes con luminometría",
 	},
 	{
 		key: "checkpoint_pass",
-		label: "Conformidad por punto",
+		label: "Superficies conformes",
 		unit: "ratio",
 		higherIsBetter: true,
 		source: "daily",
-		formula: "Lecturas conformes ÷ lecturas tomadas, en todos los intentos.",
-		drill: "OD con luminometría",
+		formula:
+			"Superficies que cumplen, contando la segunda medición si la hubo ÷ superficies medidas.",
+		drill: "Órdenes con luminometría",
 	},
 	{
-		key: "rework_rate",
-		label: "Tasa de reproceso",
+		key: "signed_rounds",
+		label: "Rondas firmadas",
 		unit: "ratio",
-		higherIsBetter: false,
+		higherIsBetter: true,
 		source: "daily",
-		formula: "OD con más de un intento de luminometría ÷ OD con luminometría.",
-		drill: "OD con luminometría",
-	},
-	{
-		key: "attempts_to_pass",
-		label: "Intentos hasta conformidad",
-		unit: "average",
-		higherIsBetter: false,
-		source: "daily",
-		formula: "Promedio de intentos de luminometría de las OD que quedaron conformes.",
-		drill: "OD conformes",
-	},
-	{
-		key: "unfit_rate",
-		label: "Equipos no aptos",
-		unit: "ratio",
-		higherIsBetter: false,
-		source: "daily",
-		formula: "OD con algún equipo no apto ÷ OD con equipos revisados.",
-		drill: "OD con equipos revisados",
-	},
-	{
-		key: "accepted_nc_rate",
-		label: "No conformidades aceptadas",
-		unit: "ratio",
-		higherIsBetter: false,
-		source: "daily",
-		formula: "OD entregadas con no conformidad aceptada por Coordinación ÷ OD con luminometría.",
-		drill: "OD con luminometría",
-	},
-	{
-		key: "cycle_hours",
-		label: "Tiempo de ciclo",
-		unit: "hours",
-		higherIsBetter: false,
-		source: "live",
-		formula: "Mediana de horas entre el registro de la ejecución y el cierre con firma.",
+		formula: "Órdenes con la ronda firmada por quien entrega y quien recibe ÷ órdenes realizadas.",
+		drill: "Órdenes realizadas",
 	},
 	{
 		key: "coverage",
-		label: "Cobertura",
+		label: "Cobertura del mes",
 		unit: "ratio",
 		higherIsBetter: true,
 		source: "live",
-		formula: "Activos con desincrustación vigente según su frecuencia ÷ activos que la requieren.",
+		formula:
+			"Habitaciones y equipos visitados en el mes en curso ÷ habitaciones y equipos activos.",
 	},
 ];
 
@@ -138,32 +97,14 @@ export function meetsTarget(
 	return higherIsBetter ? value >= target : value <= target;
 }
 
-/** Tramos de antigüedad de las vencidas abiertas (§4.7). */
+/** Tramos de antigüedad de las órdenes vencidas (§4.7), en días de calendario. */
 export const OVERDUE_BUCKETS = [
-	{ key: "lt24h", label: "0–24 h", maxHours: 24 },
-	{ key: "d1to3", label: "1–3 días", maxHours: 72 },
-	{ key: "gt3d", label: "Más de 3 días", maxHours: Number.POSITIVE_INFINITY },
+	{ key: "d1to3", label: "1 a 3 días", maxDays: 3 },
+	{ key: "d4to7", label: "4 a 7 días", maxDays: 7 },
+	{ key: "gt7d", label: "Más de 7 días", maxDays: Number.POSITIVE_INFINITY },
 ] as const;
 
-export function overdueBucket(hours: number): (typeof OVERDUE_BUCKETS)[number]["key"] {
-	for (const b of OVERDUE_BUCKETS) if (hours < b.maxHours) return b.key;
-	return "gt3d";
-}
-
-/** Pareto: ordena de mayor a menor y agrega el porcentaje acumulado. */
-export function pareto<T extends { count: number }>(
-	rows: ReadonlyArray<T>,
-): Array<T & { share: number; cumulative: number }> {
-	const total = rows.reduce((a, r) => a + r.count, 0);
-	let running = 0;
-	return [...rows]
-		.sort((a, b) => b.count - a.count)
-		.map((r) => {
-			running += r.count;
-			return {
-				...r,
-				share: total === 0 ? 0 : r.count / total,
-				cumulative: total === 0 ? 0 : running / total,
-			};
-		});
+export function overdueBucket(days: number): (typeof OVERDUE_BUCKETS)[number]["key"] {
+	for (const b of OVERDUE_BUCKETS) if (days <= b.maxDays) return b.key;
+	return "gt7d";
 }

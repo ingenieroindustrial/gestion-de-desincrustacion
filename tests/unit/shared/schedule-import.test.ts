@@ -10,8 +10,8 @@ import {
 
 describe("importación de la programación", () => {
 	it("ubica las columnas por encabezado y alias", () => {
-		const { map, missing } = mapScheduleHeaders(["Codigo", "FECHA", "Cuadrilla", "Inicio", "Fin"]);
-		expect(map).toEqual({ assetCode: 0, date: 1, crew: 2, windowStart: 3, windowEnd: 4 });
+		const { map, missing } = mapScheduleHeaders(["Codigo", "FECHA", "Inicio", "Fin"]);
+		expect(map).toEqual({ assetCode: 0, date: 1, windowStart: 2, windowEnd: 3 });
 		expect(missing).toEqual([]);
 		expect(mapScheduleHeaders(["Notas"]).missing).toEqual(["Código del activo", "Fecha"]);
 	});
@@ -34,12 +34,11 @@ describe("importación de la programación", () => {
 		"Hora de inicio",
 		"Hora de fin",
 		"Prioridad",
-		"Cuadrilla",
 		"Notas",
 	]);
 
 	it("convierte una fila válida con valores por defecto", () => {
-		expect(parseScheduleRow(["hab-101", "04/01/2027", "", "", "", "", "", ""], map, 2)).toEqual({
+		expect(parseScheduleRow(["hab-101", "04/01/2027", "", "", "", "", ""], map, 2)).toEqual({
 			assetCode: "HAB-101",
 			errors: [],
 			data: {
@@ -50,12 +49,11 @@ describe("importación de la programación", () => {
 				windowStart: null,
 				windowEnd: null,
 				priority: 3,
-				crew: null,
 				notes: null,
 			},
 		});
 		const full = parseScheduleRow(
-			["HAB-1", "2027-01-05", "Terminal por alta", "8:00", "10:30", "Alta", "Día", "Revisar"],
+			["HAB-1", "2027-01-05", "Terminal por alta", "8:00", "10:30", "Alta", "Revisar"],
 			map,
 			3,
 		);
@@ -64,14 +62,13 @@ describe("importación de la programación", () => {
 			windowStart: "08:00",
 			windowEnd: "10:30",
 			priority: 1,
-			crew: "Día",
 			notes: "Revisar",
 		});
 	});
 
 	it("explica cada error de forma", () => {
 		const r = parseScheduleRow(
-			["", "32/01/2027", "Urgente", "8", "", "Máxima", "", "x".repeat(501)],
+			["", "32/01/2027", "Urgente", "8", "", "Máxima", "x".repeat(501)],
 			map,
 			4,
 		);
@@ -85,7 +82,7 @@ describe("importación de la programación", () => {
 			"Escriba la hora de inicio y la de fin, o ninguna.",
 			"Las notas tienen más de 500 caracteres.",
 		]);
-		expect(parseScheduleRow(["A", "", "", "10:00", "09:00", "", "", ""], map, 5).errors).toEqual([
+		expect(parseScheduleRow(["A", "", "", "10:00", "09:00", "", ""], map, 5).errors).toEqual([
 			"Falta la fecha.",
 			"La hora de fin debe ser posterior a la de inicio.",
 		]);

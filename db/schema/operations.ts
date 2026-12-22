@@ -1,22 +1,10 @@
+import { sql } from "drizzle-orm";
 import { index, integer, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
 import { assets, checkpoints, luminometers, sites, swabLots, thresholdSets } from "./catalog.ts";
 import { id, timestamps } from "./common.ts";
 import { crews, users } from "./people.ts";
 
-const STATUSES = [
-	"scheduled",
-	"assigned",
-	"in_progress",
-	"pending_atp",
-	"rework",
-	"escalated",
-	"pending_biomed",
-	"unfit",
-	"pending_handover",
-	"closed",
-	"not_executed",
-	"cancelled",
-] as const;
+const STATUSES = ["scheduled", "done", "closed", "cancelled"] as const;
 
 /** Orden de desincrustación (§7). Los registros operativos nunca se borran. */
 export const workOrders = sqliteTable(
@@ -45,8 +33,14 @@ export const workOrders = sqliteTable(
 		extraAttempts: integer("extra_attempts").notNull().default(0),
 		versionsSnapshotJson: text("versions_snapshot_json").notNull(),
 		closedAt: text("closed_at"),
+		/** Cuándo se realizó la desincrustación y quién la marcó (ADR 0028). */
+		doneAt: text("done_at"),
+		doneBy: text("done_by").references(() => users.id),
 		notes: text("notes"),
-		/** Motivo de cancelación; `batch_undone` marca las OD de un lote deshecho (ADR 0020). */
+		/**
+		 * Motivo de cancelación. `batch_undone` marca las OD de un lote deshecho (ADR 0020) y
+		 * `carried_over`, las vencidas que pasaron al mes siguiente (ADR 0027).
+		 */
 		cancelReason: text("cancel_reason"),
 		requestId: text("request_id"),
 		/** OD de un lote en preparación: ninguna consulta operativa la muestra (ADR 0019). */
@@ -92,7 +86,7 @@ export const schedulePlans = sqliteTable(
 	(t) => [index("schedule_plans_site_idx").on(t.siteId)],
 );
 
-export const BATCH_SOURCES = ["plan", "import", "bulk_edit"] as const;
+export const BATCH_SOURCES = ["plan", "monthly", "import", "bulk_edit"] as const;
 export const BATCH_STATUSES = ["staging", "active", "undone", "discarded"] as const;
 
 /** Lote de programación (ADR 0019 y 0020): agrupa las OD de un plan, una importación o una acción masiva. */
@@ -577,4 +571,117 @@ export const reportNotes = sqliteTable(
 		...timestamps,
 	},
 	(t) => [index("report_notes_period_idx").on(t.period, t.createdAt)],
+);
+
+// ── Ronda de actividades de desincrustación (ADR 0029) ─────────────────────
+
+/** Formato «Ronda actividades desincrustación»: uno por OD. */
+export const rounds = sqliteTable(
+	"rounds",
+	{
+		id: id(),
+		workOrderId: text("work_order_id")
+			.notNull()
+			.references(() => workOrders.id),
+		roundDate: text("round_date").notNull(),
+		startTime: text("start_time"),
+		endTime: text("end_time"),
+		specificLocation: text("specific_location").notNull(),
+		otherNotes: text("other_notes"),
+		/** ¿Los equipos con batería quedan conectados? `null` = sin responder. */
+		batteryConnected: integer("battery_connected", { mode: "boolean" }),
+		batteryReason: text("battery_reason"),
+		filledBy: text("filled_by")
+			.notNull()
+			.references(() => users.id),
+		capturedAt: text("captured_at").notNull(),
+		receivedAt: text("received_at").notNull(),
+		...timestamps,
+	},
+	(t) => [uniqueIndex("rounds_work_order_uq").on(t.workOrderId)],
+);
+
+export const roundEquipment = sqliteTable(
+	"round_equipment",
+	{
+		id: id(),
+		roundId: text("round_id")
+			.notNull()
+			.references(() => rounds.id),
+		sortOrder: integer("sort_order").notNull(),
+		name: text("name").notNull(),
+		serial: text("serial"),
+		physicalState: text("physical_state", { enum: ["ok", "fail", "na"] }),
+		functionalState: text("functional_state", { enum: ["ok", "fail", "na"] }),
+		reportNumber: text("report_number"),
+		notes: text("notes"),
+	},
+	(t) => [index("round_equipment_round_idx").on(t.roundId, t.sortOrder)],
+);
+
+export const roundReadings = sqliteTable(
+	"round_readings",
+	{
+		id: id(),
+		roundId: text("round_id")
+			.notNull()
+			.references(() => rounds.id),
+		sortOrder: integer("sort_order").notNull(),
+		surface: text("surface").notNull(),
+		rlu: integer("rlu").notNull(),
+		meets: integer("meets", { mode: "boolean" }).notNull(),
+		/** Segunda medición de una superficie que no cumplió. */
+		retestRlu: integer("retest_rlu"),
+		retestMeets: integer("retest_meets", { mode: "boolean" }),
+		notes: text("notes"),
+	},
+	(t) => [index("round_readings_round_idx").on(t.roundId, t.sortOrder)],
+);
+
+/** Firmas digitales de la ronda: entrega, recibe y revisa. */
+export const roundSignatures = sqliteTable(
+	"round_signatures",
+	{
+		id: id(),
+		roundId: text("round_id")
+			.notNull()
+			.references(() => rounds.id),
+		role: text("role", { enum: ["delivered", "received", "reviewed"] }).notNull(),
+		fullName: text("full_name").notNull(),
+		jobTitle: text("job_title"),
+		document: text("document"),
+		signatureSvg: text("signature_svg").notNull(),
+		/** SHA-256 del contenido de la ronda al firmar. */
+		contentSha256: text("content_sha256").notNull(),
+		policyId: text("policy_id").references(() => signaturePolicies.id),
+		/** Sesión en la que se firmó. */
+		capturedBy: text("captured_by")
+			.notNull()
+			.references(() => users.id),
+		signedAt: text("signed_at").notNull(),
+		receivedAt: text("received_at").notNull(),
+		/** Una firma no se borra: se anula con motivo para corregir la ronda antes del cierre. */
+		voidedAt: text("voided_at"),
+		voidedBy: text("voided_by").references(() => users.id),
+		voidReason: text("void_reason"),
+		...timestamps,
+	},
+	(t) => [
+		uniqueIndex("round_signatures_role_uq")
+			.on(t.roundId, t.role)
+			.where(sql`voided_at IS NULL`),
+	],
+);
+
+/** Visitas anteriores a la aplicación (cronograma histórico): ordenan la programación mensual. */
+export const visitHistory = sqliteTable(
+	"visit_history",
+	{
+		assetId: text("asset_id")
+			.notNull()
+			.references(() => assets.id),
+		date: text("date").notNull(),
+		source: text("source").notNull(),
+	},
+	(t) => [uniqueIndex("visit_history_uq").on(t.assetId, t.date)],
 );

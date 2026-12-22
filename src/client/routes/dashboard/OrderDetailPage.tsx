@@ -1,139 +1,148 @@
-import { ArrowLeftIcon, FilePdfIcon } from "@phosphor-icons/react";
+import {
+	ArrowLeftIcon,
+	CalendarBlankIcon,
+	CheckCircleIcon,
+	NotePencilIcon,
+	PrinterIcon,
+	SealCheckIcon,
+} from "@phosphor-icons/react";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useRouter } from "@tanstack/react-router";
-import type { Band } from "../../../shared/bands/evaluate.ts";
-import { formatDateTime, formatIsoDay, formatRlu } from "../../../shared/format.ts";
-import type { WorkOrderStatus } from "../../../shared/work-order/states.ts";
+import type { ReactNode } from "react";
+import { formatDateTime, formatInteger, formatIsoDay } from "../../../shared/format.ts";
+import { cancelReasonLabel, type WorkOrderStatus } from "../../../shared/work-order/states.ts";
 import { ApiProblem, api } from "../../lib/api.ts";
-import { buttonClasses } from "../../ui/Button.tsx";
+import { Button, buttonClasses } from "../../ui/Button.tsx";
+import { cx } from "../../ui/cx.ts";
 import { Message } from "../../ui/Message.tsx";
+import { SkeletonList, step } from "../../ui/motion.tsx";
 import { OrderStateBadge } from "../../ui/OrderStateBadge.tsx";
-import { StatusTag } from "../../ui/StatusTag.tsx";
+import { MeetsTag } from "../../ui/StatusTag.tsx";
 import { PageHeader } from "../common/PageHeader.tsx";
+import { ORDERS_KEY } from "../schedule/api.ts";
+import { TeamTag } from "../schedule/filters.tsx";
 import { Panel } from "./DashboardPage.tsx";
 
 interface OrderDetail {
-	order: {
-		id: string;
-		code: string;
-		status: WorkOrderStatus;
-		kind: string;
-		scheduledDate: string;
-		attempt: number;
-		reworkCount: number;
-	};
-	asset: {
-		code: string;
-		name: string;
-		typeName: string;
-		unit: string;
-		floor: string;
-		site: string;
-	};
-	execution: { executedBy: string; capturedAt: string; notes: string | null } | null;
-	equipment: Array<{
-		assetCode: string;
-		name: string;
-		stage: string;
-		physicalState: string;
-		functionalState: string;
-		unfit: boolean;
-		capturedAt: string;
-	}>;
-	readings: Array<{
-		attempt: number;
-		checkpointId: string;
-		checkpoint: string;
-		rlu: number;
-		band: Band;
-		passMax: number;
-		cautionMax: number | null;
-		luminometer: string;
-		measuredBy: string;
-		measuredAt: string;
-	}>;
-	acceptance: { acceptedBy: string; justification: string; acceptedAt: string } | null;
-	rejections: Array<{ reason: string; receiverName: string | null; signedAt: string }>;
-	addenda: Array<{ id: string; reason: string; body: string; signedBy: string; signedAt: string }>;
-	schedule: {
-		windowStart: string;
-		windowEnd: string;
-		closedAt: string | null;
-		cancelReason: string | null;
-		notes: string | null;
-		crew: string | null;
-		assignee: string | null;
-	};
-	certificate: { code: string; status: "pending" | "ready"; signedAt: string } | null;
+	id: string;
+	code: string;
+	status: WorkOrderStatus;
+	scheduledDate: string;
+	doneAt: string | null;
+	doneByName: string | null;
+	closedAt: string | null;
+	cancelReason: string | null;
+	notes: string | null;
+	assetCode: string;
+	assetName: string;
+	unitName: string;
+	floorName: string;
+	siteName: string;
+	hasRound: boolean;
+	readings: number;
+	failing: number;
+	signatures: number;
 	timeline: Array<{ action: string; at: string; actor: string | null }>;
+	visits: Array<{ date: string; orderId: string | null; code: string | null }>;
 }
 
 const ACTIONS: Record<string, string> = {
 	"work_order.created": "Orden creada",
-	"work_order.assigned": "Asignada",
 	"work_order.updated": "Orden editada",
-	"work_order.rescheduled": "Reprogramada",
+	"work_order.rescheduled": "Cambio de fecha",
 	"work_order.cancelled": "Cancelada",
-	"work_order.register_execution": "Ejecución registrada",
-	"work_order.report_issue": "Novedad reportada",
-	"work_order.photo_added": "Foto agregada",
-	"work_order.finish_rework": "Relimpieza registrada",
-	"work_order.authorize_extra_attempt": "Intento extra autorizado",
-	"work_order.accept_nonconformity": "No conformidad aceptada",
-	"work_order.reverify_equipment": "Equipo reverificado",
-	"work_order.handover_signed": "Entrega firmada",
-	"work_order.handover_rejected": "Entrega rechazada",
-	"work_order.addendum": "Adenda",
+	"work_order.done": "Marcada como realizada",
+	"work_order.pending": "Devuelta a pendiente",
+	"round.saved": "Ronda guardada",
+	"round.signed": "Ronda firmada",
+	"round.signatures_voided": "Firmas anuladas para corregir la ronda",
+	"round.addendum": "Adenda a la ronda",
 };
 
-const STAGES: Record<string, string> = { execution: "Ejecución", reverification: "Reverificación" };
+/** Un paso de la visita: programada, realizada, ronda firmada. */
+function Step({
+	i,
+	done,
+	Icon,
+	title,
+	children,
+}: {
+	i: number;
+	done: boolean;
+	Icon: typeof CheckCircleIcon;
+	title: string;
+	children: ReactNode;
+}) {
+	return (
+		<li
+			className={cx(
+				"rise surface flex items-start gap-3 p-4",
+				done ? "border-ok/40 bg-ok-wash" : "border-dashed",
+			)}
+			style={step(i)}
+		>
+			<Icon
+				aria-hidden="true"
+				size={24}
+				weight={done ? "fill" : "regular"}
+				className={done ? "text-ok" : "text-graphite"}
+			/>
+			<div className="flex min-w-0 flex-col">
+				<p className="font-semibold">{title}</p>
+				<p className="text-sm text-graphite">{children}</p>
+			</div>
+		</li>
+	);
+}
 
-/** Detalle de solo lectura de una orden: el último paso de la profundización del tablero. */
+/** Detalle de una orden: en qué va la visita, su ronda, las visitas anteriores y la bitácora. */
 export function OrderDetailPage({ id }: { id: string }) {
 	const router = useRouter();
 	const { data, error, isPending } = useQuery({
-		queryKey: ["orders", "detail", id],
+		queryKey: [...ORDERS_KEY, "detail", id],
 		queryFn: () => api<OrderDetail>(`/orders/${id}`),
 	});
-	const attempts = [...new Set(data?.readings.map((r) => r.attempt) ?? [])].sort((a, b) => a - b);
+	const closed = data?.status === "closed";
 	return (
 		<div className="flex flex-col">
 			<PageHeader
-				title={data ? `Orden ${data.order.code}` : "Orden"}
-				eyebrow="Detalle de la orden"
+				title={data ? data.assetCode : "Orden"}
+				eyebrow={data ? `Orden ${data.code}` : "Detalle de la orden"}
 				actions={
 					<>
-						<button
-							type="button"
+						<Button
+							variant="quiet"
 							onClick={() => router.history.back()}
-							className="inline-flex items-center gap-1 text-sm font-semibold text-brand"
+							icon={<ArrowLeftIcon size={18} />}
 						>
-							<ArrowLeftIcon aria-hidden size={16} />
 							Volver
-						</button>
-						{data?.certificate?.status === "ready" && (
-							<a
-								href={`/api/v1/handover/orders/${id}/certificate.pdf`}
-								target="_blank"
-								rel="noreferrer"
-								className={buttonClasses("secondary", "desk")}
+						</Button>
+						{data && data.status !== "cancelled" && (
+							<Link
+								to="/ronda/$id"
+								params={{ id }}
+								className={buttonClasses(closed ? "secondary" : "primary")}
 							>
-								<FilePdfIcon aria-hidden size={18} />
-								Ver acta de entrega
-							</a>
+								{closed ? (
+									<PrinterIcon aria-hidden="true" size={18} />
+								) : (
+									<NotePencilIcon aria-hidden="true" size={18} />
+								)}
+								{closed ? "Ver el informe" : data.hasRound ? "Abrir la ronda" : "Llenar la ronda"}
+							</Link>
 						)}
 					</>
 				}
 			>
 				{data && (
 					<span className="flex flex-wrap items-center gap-2">
-						<OrderStateBadge status={data.order.status} />
-						{data.asset.code} · {data.asset.name} · {data.asset.unit} · {data.asset.site}
+						<OrderStateBadge status={data.status} scheduledDate={data.scheduledDate} />
+						{data.assetName} · {data.unitName} · {data.floorName} · {data.siteName}
 					</span>
 				)}
 			</PageHeader>
 			<div className="flex flex-col gap-6 px-4 py-6 md:px-8">
-				{isPending && <p className="text-graphite">Cargando la orden…</p>}
+				{isPending && <SkeletonList rows={3} label="Cargando la orden…" />}
 				{error && (
 					<Message tone="fail" title="No se pudo cargar la orden">
 						{error instanceof ApiProblem ? error.problem.detail : "Intente de nuevo."}
@@ -141,130 +150,103 @@ export function OrderDetailPage({ id }: { id: string }) {
 				)}
 				{data && (
 					<>
-						<div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-							<Panel title="Programación">
-								<dl className="grid grid-cols-[9rem_1fr] gap-x-4 gap-y-1.5 text-sm">
-									<dt className="text-graphite">Fecha</dt>
-									<dd>{formatIsoDay(data.order.scheduledDate)}</dd>
-									<dt className="text-graphite">Ventana</dt>
+						<ol className="grid gap-3 md:grid-cols-3" aria-label="Avance de la visita">
+							<Step i={0} done Icon={CalendarBlankIcon} title="Programada">
+								Para el {formatIsoDay(data.scheduledDate)}
+							</Step>
+							<Step
+								i={1}
+								done={data.doneAt !== null}
+								Icon={CheckCircleIcon}
+								title={data.doneAt ? "Realizada" : "Sin realizar"}
+							>
+								{data.doneAt
+									? `${formatDateTime(data.doneAt)}${data.doneByName ? ` · marcó ${data.doneByName}` : ""}`
+									: data.status === "cancelled"
+										? "La orden se canceló"
+										: "Se marca en Seguimiento Biomédica"}
+							</Step>
+							<Step
+								i={2}
+								done={closed}
+								Icon={SealCheckIcon}
+								title={closed ? "Ronda firmada" : "Ronda sin firmar"}
+							>
+								{data.closedAt
+									? formatDateTime(data.closedAt)
+									: data.hasRound
+										? `${data.signatures} de 3 firmas`
+										: "Aún sin llenar"}
+							</Step>
+						</ol>
+						<div className="grid items-start gap-6 lg:grid-cols-2">
+							<Panel title="Datos de la visita">
+								<dl className="grid grid-cols-[8rem_1fr] gap-x-4 gap-y-2 text-sm">
+									<dt className="text-graphite">Equipo de trabajo</dt>
 									<dd>
-										{formatDateTime(data.schedule.windowStart)} a{" "}
-										{formatDateTime(data.schedule.windowEnd)}
+										<TeamTag />
 									</dd>
-									<dt className="text-graphite">Cuadrilla</dt>
-									<dd>{data.schedule.crew ?? "Sin cuadrilla"}</dd>
-									<dt className="text-graphite">Responsable</dt>
-									<dd>{data.schedule.assignee ?? "Sin asignar"}</dd>
-									<dt className="text-graphite">Cierre</dt>
+									<dt className="text-graphite">Luminometría</dt>
 									<dd>
-										{data.schedule.closedAt ? formatDateTime(data.schedule.closedAt) : "Abierta"}
+										{data.readings === 0 ? (
+											"Sin mediciones"
+										) : (
+											<span className="flex flex-wrap items-center gap-2">
+												<MeetsTag meets={data.failing === 0} />
+												{data.failing > 0
+													? `${formatInteger(data.failing)} de ${formatInteger(data.readings)} superficies`
+													: `${formatInteger(data.readings)} superficies medidas`}
+											</span>
+										)}
 									</dd>
-									<dt className="text-graphite">Reprocesos</dt>
-									<dd className="font-mono tabular">{data.order.reworkCount}</dd>
-									{data.schedule.notes && (
+									{data.notes && (
 										<>
 											<dt className="text-graphite">Notas</dt>
-											<dd>{data.schedule.notes}</dd>
+											<dd>{data.notes}</dd>
+										</>
+									)}
+									{data.cancelReason && (
+										<>
+											<dt className="text-graphite">Motivo</dt>
+											<dd>{cancelReasonLabel(data.cancelReason)}</dd>
 										</>
 									)}
 								</dl>
 							</Panel>
-							<Panel title="Ejecución y equipos">
-								{data.execution ? (
-									<p className="text-sm">
-										Registrada por {data.execution.executedBy} el{" "}
-										{formatDateTime(data.execution.capturedAt)}.
-										{data.execution.notes && (
-											<span className="block text-graphite">{data.execution.notes}</span>
-										)}
-									</p>
+							<Panel title="Visitas anteriores" note="Las 12 más recientes">
+								{data.visits.length === 0 ? (
+									<p className="text-sm text-graphite">Esta es la primera visita registrada.</p>
 								) : (
-									<p className="text-sm text-graphite">Aún sin ejecución registrada.</p>
-								)}
-								{data.equipment.length > 0 && (
-									<ul className="flex flex-col gap-1 text-sm">
-										{data.equipment.map((e) => (
+									<ol className="flex flex-col text-sm">
+										{data.visits.map((v, i) => (
 											<li
-												key={`${e.assetCode}-${e.stage}-${e.capturedAt}`}
-												className="border-t border-rule pt-1"
+												key={`${v.date}-${i}`}
+												className="flex justify-between gap-3 border-t border-rule py-1.5"
 											>
-												<span className="font-semibold">{e.name}</span>{" "}
-												<span className="text-graphite">
-													· {STAGES[e.stage] ?? e.stage} · {e.physicalState} · {e.functionalState}
-												</span>
-												{e.unfit && (
-													<span className="font-semibold text-fail-strong"> · No apto</span>
+												<span className="font-mono tabular">{formatIsoDay(v.date)}</span>
+												{v.orderId ? (
+													<Link
+														to="/ordenes/$id"
+														params={{ id: v.orderId }}
+														className="inline-flex min-h-6 items-center"
+													>
+														{v.code}
+													</Link>
+												) : (
+													<span className="text-graphite">Histórico</span>
 												)}
 											</li>
 										))}
-									</ul>
-								)}
-								{data.acceptance && (
-									<Message tone="caution" title="No conformidad aceptada por Coordinación">
-										{data.acceptance.acceptedBy}, {formatDateTime(data.acceptance.acceptedAt)}:{" "}
-										{data.acceptance.justification}
-									</Message>
+									</ol>
 								)}
 							</Panel>
 						</div>
-
-						<Panel
-							title="Luminometría"
-							note={attempts.length ? `${attempts.length} intento(s)` : undefined}
-						>
-							{attempts.length === 0 ? (
-								<p className="text-sm text-graphite">Sin lecturas.</p>
-							) : (
-								attempts.map((attempt) => (
-									<table key={attempt} className="w-full text-sm">
-										<caption className="pb-1 text-left text-xs font-semibold text-graphite">
-											Intento {attempt}
-										</caption>
-										<thead>
-											<tr className="text-left text-2xs text-graphite">
-												<th scope="col" className="font-semibold">
-													Punto
-												</th>
-												<th scope="col" className="text-right font-semibold">
-													RLU
-												</th>
-												<th scope="col" className="pl-3 font-semibold">
-													Resultado
-												</th>
-												<th scope="col" className="font-semibold">
-													Luminómetro
-												</th>
-											</tr>
-										</thead>
-										<tbody>
-											{data.readings
-												.filter((r) => r.attempt === attempt)
-												.map((r) => (
-													<tr key={`${attempt}-${r.checkpointId}`} className="border-t border-rule">
-														<th scope="row" className="py-1.5 text-left font-normal">
-															{r.checkpoint}
-														</th>
-														<td className="py-1.5 text-right font-mono font-semibold tabular">
-															{formatRlu(r.rlu)}
-														</td>
-														<td className="py-1.5 pl-3">
-															<StatusTag band={r.band} />
-														</td>
-														<td className="py-1.5 text-xs text-graphite">{r.luminometer}</td>
-													</tr>
-												))}
-										</tbody>
-									</table>
-								))
-							)}
-						</Panel>
-
 						<Panel title="Bitácora">
 							<ol className="flex flex-col text-sm">
 								{data.timeline.map((t, i) => (
 									<li
 										key={`${t.at}-${i}`}
-										className="grid grid-cols-[10rem_1fr] gap-3 border-t border-rule py-1.5"
+										className="grid gap-x-3 border-t border-rule py-1.5 sm:grid-cols-[10rem_1fr]"
 									>
 										<span className="font-mono text-xs text-graphite tabular">
 											{formatDateTime(t.at)}
@@ -275,39 +257,7 @@ export function OrderDetailPage({ id }: { id: string }) {
 										</span>
 									</li>
 								))}
-								{data.rejections.map((r) => (
-									<li
-										key={r.signedAt}
-										className="grid grid-cols-[10rem_1fr] gap-3 border-t border-rule py-1.5"
-									>
-										<span className="font-mono text-xs text-graphite tabular">
-											{formatDateTime(r.signedAt)}
-										</span>
-										<span>Entrega rechazada: {r.reason}</span>
-									</li>
-								))}
-								{data.addenda.map((a) => (
-									<li
-										key={a.id}
-										className="grid grid-cols-[10rem_1fr] gap-3 border-t border-rule py-1.5"
-									>
-										<span className="font-mono text-xs text-graphite tabular">
-											{formatDateTime(a.signedAt)}
-										</span>
-										<span>
-											Adenda de {a.signedBy}: {a.body}
-										</span>
-									</li>
-								))}
 							</ol>
-							{data.certificate && (
-								<p className="text-xs text-graphite">
-									Acta {data.certificate.code} ·{" "}
-									<Link to="/verificar/$code" params={{ code: data.certificate.code }}>
-										verificación pública
-									</Link>
-								</p>
-							)}
 						</Panel>
 					</>
 				)}

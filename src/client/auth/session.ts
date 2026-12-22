@@ -56,7 +56,7 @@ export async function logout() {
 	} finally {
 		queryClient.setQueryData(sessionQuery.queryKey, null);
 		queryClient.removeQueries({ predicate: (q) => q.queryKey[0] !== "session" });
-		// Copias de Mi turno y de las órdenes guardadas en el teléfono (§4.3).
+		// Copias de Seguimiento y de las rondas guardadas en el teléfono (§4.3).
 		await import("../offline/cache.ts").then((m) => m.clearFieldCache()).catch(() => undefined);
 	}
 }

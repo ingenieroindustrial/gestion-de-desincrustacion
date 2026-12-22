@@ -1,38 +1,27 @@
-import { BAND_LABELS, type Band } from "../bands/evaluate.ts";
-import { formatDateTime } from "../format.ts";
+import { formatIsoDay } from "../format.ts";
 import { csvCell } from "./schedule.ts";
 
 /**
- * Conjunto de datos de luminometría (§4.7): una fila por lectura, sin datos personales.
- * El navegador arma el CSV o el Excel a partir de páginas de la API (ADR 0024).
+ * Conjunto de datos de luminometría (§4.7): una fila por superficie medida, sin datos
+ * personales. El navegador arma el CSV o el Excel a partir de páginas de la API (ADR 0024).
  */
 export interface AtpExportRow {
 	id: string;
-	measuredAt: string;
+	roundDate: string;
 	orderCode: string;
 	site: string;
 	unit: string;
 	assetCode: string;
 	asset: string;
-	assetType: string;
-	checkpoint: string;
-	surface: "near_patient" | "high_touch" | "environmental";
-	attempt: number;
+	surface: string;
 	rlu: number;
-	band: Band;
-	luminometerModel: string;
-	luminometerSerial: string;
-	swabLot: string;
-	passMax: number;
-	cautionMax: number | null;
-	thresholdVersion: number;
+	meets: number;
+	retestRlu: number | null;
+	retestMeets: number | null;
+	notes: string | null;
 }
 
-export const SURFACE_LABELS: Record<AtpExportRow["surface"], string> = {
-	near_patient: "Cerca del paciente",
-	high_touch: "Alto contacto",
-	environmental: "Ambiental",
-};
+const meetsText = (v: number | null) => (v === null ? "" : v === 1 ? "Cumple" : "No cumple");
 
 export const ATP_EXPORT_COLUMNS: ReadonlyArray<{
 	key: string;
@@ -40,49 +29,28 @@ export const ATP_EXPORT_COLUMNS: ReadonlyArray<{
 	width: number;
 	value: (r: AtpExportRow) => string | number;
 }> = [
-	{
-		key: "measuredAt",
-		header: "Fecha y hora",
-		width: 18,
-		value: (r) => formatDateTime(r.measuredAt),
-	},
+	{ key: "roundDate", header: "Fecha", width: 12, value: (r) => formatIsoDay(r.roundDate) },
 	{ key: "orderCode", header: "Orden", width: 18, value: (r) => r.orderCode },
 	{ key: "site", header: "Sede", width: 16, value: (r) => r.site },
 	{ key: "unit", header: "Servicio", width: 22, value: (r) => r.unit },
-	{ key: "assetCode", header: "Código del activo", width: 14, value: (r) => r.assetCode },
-	{ key: "asset", header: "Activo", width: 30, value: (r) => r.asset },
-	{ key: "assetType", header: "Tipo de activo", width: 22, value: (r) => r.assetType },
-	{ key: "checkpoint", header: "Punto de control", width: 30, value: (r) => r.checkpoint },
+	{ key: "assetCode", header: "Código", width: 14, value: (r) => r.assetCode },
+	{ key: "asset", header: "Habitación o equipo", width: 30, value: (r) => r.asset },
+	{ key: "surface", header: "Superficie", width: 26, value: (r) => r.surface },
+	{ key: "rlu", header: "Valor medido (RLU)", width: 12, value: (r) => r.rlu },
+	{ key: "meets", header: "Resultado", width: 12, value: (r) => meetsText(r.meets) },
 	{
-		key: "surface",
-		header: "Superficie",
-		width: 18,
-		value: (r) => SURFACE_LABELS[r.surface] ?? r.surface,
+		key: "retestRlu",
+		header: "Segunda medición (RLU)",
+		width: 14,
+		value: (r) => r.retestRlu ?? "",
 	},
-	{ key: "attempt", header: "Intento", width: 8, value: (r) => r.attempt },
-	{ key: "rlu", header: "RLU", width: 10, value: (r) => r.rlu },
-	{ key: "band", header: "Resultado", width: 14, value: (r) => BAND_LABELS[r.band] ?? r.band },
-	{ key: "passMax", header: "Conforme hasta (RLU)", width: 12, value: (r) => r.passMax },
 	{
-		key: "cautionMax",
-		header: "Precaución hasta (RLU)",
+		key: "retestMeets",
+		header: "Resultado final",
 		width: 12,
-		value: (r) => r.cautionMax ?? "",
+		value: (r) => meetsText(r.retestMeets ?? r.meets),
 	},
-	{
-		key: "thresholdVersion",
-		header: "Versión de bandas",
-		width: 10,
-		value: (r) => r.thresholdVersion,
-	},
-	{ key: "luminometerModel", header: "Luminómetro", width: 20, value: (r) => r.luminometerModel },
-	{
-		key: "luminometerSerial",
-		header: "Serie del luminómetro",
-		width: 16,
-		value: (r) => r.luminometerSerial,
-	},
-	{ key: "swabLot", header: "Lote de hisopos", width: 14, value: (r) => r.swabLot },
+	{ key: "notes", header: "Observaciones", width: 36, value: (r) => r.notes ?? "" },
 ];
 
 /** CSV con punto y coma, CRLF y BOM, como la exportación de la programación. */

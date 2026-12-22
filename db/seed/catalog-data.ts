@@ -11,8 +11,6 @@ export type RiskLevel = "critical" | "semicritical" | "noncritical";
 export interface UnitSeed {
 	key: string;
 	name: string;
-	/** Frecuencia de EJEMPLO en días (ADR 0009): UCI 7, hospitalización 15, resto 30. */
-	frequencyDays: number;
 	site: "kennedy" | "santa_ana";
 	floor: number;
 	risk: RiskLevel;
@@ -182,7 +180,6 @@ export const ROOM_CHECKPOINTS: Array<[string, SurfaceCategory]> = [
 export const UNITS: UnitSeed[] = [
 	{
 		key: "urg",
-		frequencyDays: 30,
 		name: "Urgencias",
 		site: "kennedy",
 		floor: 1,
@@ -200,7 +197,6 @@ export const UNITS: UnitSeed[] = [
 	},
 	{
 		key: "cir",
-		frequencyDays: 30,
 		name: "Cirugía",
 		site: "kennedy",
 		floor: 2,
@@ -211,7 +207,6 @@ export const UNITS: UnitSeed[] = [
 	},
 	{
 		key: "hosp3",
-		frequencyDays: 15,
 		name: "Hospitalización piso 3",
 		site: "kennedy",
 		floor: 3,
@@ -222,7 +217,6 @@ export const UNITS: UnitSeed[] = [
 	},
 	{
 		key: "uci_a",
-		frequencyDays: 7,
 		name: "UCI",
 		site: "kennedy",
 		floor: 3,
@@ -240,7 +234,6 @@ export const UNITS: UnitSeed[] = [
 	},
 	{
 		key: "urg_exp",
-		frequencyDays: 30,
 		name: "Expansión de Urgencias",
 		site: "kennedy",
 		floor: 4,
@@ -251,7 +244,6 @@ export const UNITS: UnitSeed[] = [
 	},
 	{
 		key: "ucc",
-		frequencyDays: 7,
 		name: "UCC",
 		site: "kennedy",
 		floor: 4,
@@ -269,7 +261,6 @@ export const UNITS: UnitSeed[] = [
 	},
 	{
 		key: "hosp5",
-		frequencyDays: 15,
 		name: "Hospitalización piso 5",
 		site: "kennedy",
 		floor: 5,
@@ -280,7 +271,6 @@ export const UNITS: UnitSeed[] = [
 	},
 	{
 		key: "sa_cir",
-		frequencyDays: 30,
 		name: "Cirugía",
 		site: "santa_ana",
 		floor: 1,
@@ -291,7 +281,6 @@ export const UNITS: UnitSeed[] = [
 	},
 	{
 		key: "sa_hosp",
-		frequencyDays: 15,
 		name: "Hospitalización",
 		site: "santa_ana",
 		floor: 2,
@@ -302,31 +291,14 @@ export const UNITS: UnitSeed[] = [
 	},
 ];
 
-/**
- * Bandas de EJEMPLO de §4.4, tal cual las da la especificación.
- * Para Hygiena solo hay valores de "cercanas al paciente" y "áreas comunes";
- * no se inventan bandas de "alto contacto".
- */
-export const EXAMPLE_THRESHOLDS: Array<{
-	model: string;
-	category: SurfaceCategory;
-	passMax: number;
-	cautionMax: number | null;
-}> = [
-	{ model: "Neogen Clean-Trace", category: "near_patient", passMax: 250, cautionMax: null },
-	{ model: "Neogen Clean-Trace", category: "high_touch", passMax: 250, cautionMax: null },
-	{ model: "Neogen Clean-Trace", category: "environmental", passMax: 250, cautionMax: null },
-	{ model: "Hygiena EnSURE", category: "near_patient", passMax: 50, cautionMax: 100 },
-	{ model: "Hygiena EnSURE", category: "environmental", passMax: 100, cautionMax: 200 },
-];
-
 /** Metas de EJEMPLO para que el tablero muestre la comparación (configurables). */
 export const EXAMPLE_KPI_TARGETS: Array<[string, number]> = [
 	["program_compliance", 0.95],
 	["timeliness", 0.9],
 	["atp_first_pass", 0.85],
 	["checkpoint_pass", 0.92],
-	["rework_rate", 0.15],
+	["signed_rounds", 0.95],
+	["coverage", 0.95],
 ];
 
 export const ROLE_NAMES: Record<string, string> = {
@@ -341,7 +313,7 @@ export const ROLE_NAMES: Record<string, string> = {
 	requester: "Solicitante",
 };
 
-/** Usuarios ficticios de ejemplo para cada rol. Las contraseñas se generan en el PR 6. */
+/** Usuarios ficticios de ejemplo para cada rol. Las contraseñas se generan con la semilla. */
 export const DEMO_USERS: Array<{
 	username: string;
 	fullName: string;
@@ -356,40 +328,10 @@ export const DEMO_USERS: Array<{
 		roles: ["coordinator"],
 	},
 	{
-		username: "carlos.rojas",
-		fullName: "Carlos Rojas",
-		jobTitle: "Operario",
-		roles: ["operator", "atp_verifier"],
-	},
-	{
-		username: "diana.perez",
-		fullName: "Diana Pérez",
-		jobTitle: "Operaria",
-		roles: ["operator", "atp_verifier"],
-	},
-	{
-		username: "jorge.mendez",
-		fullName: "Jorge Méndez",
-		jobTitle: "Operario",
-		roles: ["operator", "atp_verifier"],
-	},
-	{
-		username: "sandra.lopez",
-		fullName: "Sandra López",
-		jobTitle: "Operaria",
-		roles: ["operator", "atp_verifier"],
-	},
-	{
 		username: "andres.castro",
 		fullName: "Andrés Castro",
 		jobTitle: "Ingeniero biomédico",
 		roles: ["biomedical"],
-	},
-	{
-		username: "paola.ruiz",
-		fullName: "Paola Ruiz",
-		jobTitle: "Jefe de enfermería UCI",
-		roles: ["receiver", "requester"],
 	},
 	{
 		username: "maria.torres",

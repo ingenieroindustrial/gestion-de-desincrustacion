@@ -66,10 +66,11 @@ export async function downloadAtpXlsx(range: ExportRange, rows: readonly AtpExpo
 		const values: Record<string, string | number | Date> = {};
 		for (const c of ATP_EXPORT_COLUMNS) values[c.key] = c.value(r);
 		// Fecha real para que Excel filtre y ordene.
-		values.measuredAt = new Date(r.measuredAt);
+		values.roundDate = new Date(`${r.roundDate}T00:00:00Z`);
 		const row = sheet.addRow(values);
-		row.getCell("measuredAt").numFmt = "dd/mm/yyyy hh:mm";
+		row.getCell("roundDate").numFmt = "dd/mm/yyyy";
 		row.getCell("rlu").numFmt = "#,##0";
+		row.getCell("retestRlu").numFmt = "#,##0";
 	}
 	sheet.autoFilter = {
 		from: { row: 1, column: 1 },
@@ -82,41 +83,4 @@ export async function downloadAtpXlsx(range: ExportRange, rows: readonly AtpExpo
 		}),
 		exportFileName("lecturas-atp", range.from, range.to, "xlsx"),
 	);
-}
-
-export interface CertificateItem {
-	orderId: string;
-	orderCode: string;
-	unit: string;
-	code: string;
-	signedAt: string;
-}
-
-/** ZIP de actas: el navegador descarga cada PDF listo y los comprime (ADR 0014: sin cola). */
-export async function downloadCertificatesZip(
-	range: ExportRange,
-	onProgress?: (done: number, total: number) => void,
-): Promise<{ count: number; truncated: boolean }> {
-	const list = await api<{ items: CertificateItem[]; truncated: boolean }>(
-		`/reports/certificates?${params(range)}`,
-	);
-	if (list.items.length === 0) return { count: 0, truncated: false };
-	const { zip } = await import("fflate");
-	const files: Record<string, Uint8Array> = {};
-	let done = 0;
-	for (const item of list.items) {
-		const res = await fetch(`/api/v1/handover/orders/${item.orderId}/certificate.pdf`, {
-			credentials: "same-origin",
-		});
-		if (res.ok) files[`acta-${item.orderCode}.pdf`] = new Uint8Array(await res.arrayBuffer());
-		onProgress?.(++done, list.items.length);
-	}
-	const data = await new Promise<Uint8Array>((resolve, reject) =>
-		zip(files, { level: 0 }, (err, out) => (err ? reject(err) : resolve(out))),
-	);
-	download(
-		new Blob([data as BlobPart], { type: "application/zip" }),
-		exportFileName("actas", range.from, range.to, "zip"),
-	);
-	return { count: Object.keys(files).length, truncated: list.truncated };
 }

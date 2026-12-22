@@ -20,20 +20,21 @@ const ROLES = [
 type Role = (typeof ROLES)[number];
 
 /** Ruta GET representativa de cada grupo y los roles que pueden usarla. */
+const ALL: Role[] = ["coordinator", "biomedical", "quality", "management", "admin"];
+const OPERATE: Role[] = ["coordinator", "biomedical", "admin"];
 const MATRIX: { path: string; allowed: Role[] }[] = [
 	{ path: "/admin/users", allowed: ["admin"] },
 	{ path: "/admin/config/settings", allowed: ["admin", "quality"] },
 	{ path: "/admin/signature-policies", allowed: ["admin"] },
-	{ path: "/dashboard", allowed: ["coordinator", "quality", "management", "admin"] },
-	{ path: "/reports/monthly", allowed: ["coordinator", "quality", "management", "admin"] },
-	{ path: "/orders/no-existe", allowed: ["coordinator", "quality", "management", "admin"] },
-	// ADR 0026: el Administrador también actúa como Biomédico.
-	{ path: "/field/shift", allowed: ["biomedical", "admin"] },
-	{ path: "/handover/pending", allowed: ["biomedical", "receiver", "coordinator", "admin"] },
-	{ path: "/work-orders", allowed: ["coordinator", "quality", "admin"] },
-	{ path: "/schedule-plans", allowed: ["coordinator", "quality", "admin"] },
-	{ path: "/follow-up/counts", allowed: ["coordinator", "admin"] },
-	{ path: "/requests", allowed: ["requester", "coordinator", "admin"] },
+	{ path: "/dashboard", allowed: ALL },
+	{ path: "/reports/monthly", allowed: ALL },
+	{ path: "/orders/no-existe", allowed: ALL },
+	{ path: "/rounds/no-existe", allowed: ALL },
+	{ path: "/rounds/report", allowed: ALL },
+	{ path: "/work-orders", allowed: [...OPERATE, "quality"] },
+	{ path: "/work-orders/summary", allowed: [...OPERATE, "quality"] },
+	{ path: "/schedule-batches", allowed: [...OPERATE, "quality"] },
+	{ path: "/monthly/context", allowed: OPERATE },
 ];
 
 const PASSWORD = "Clave-Matriz-2026";
@@ -64,6 +65,24 @@ describe("matriz de autorización por rol", () => {
 			}
 		});
 	}
+
+	it("solo Coordinación, Biomédica y Administración escriben órdenes y rondas", async () => {
+		for (const role of ROLES)
+			for (const path of [
+				"/work-orders/no-existe/done",
+				"/work-orders/no-existe/pending",
+				"/work-orders/no-existe/cancel",
+				"/rounds/no-existe",
+				"/rounds/no-existe/signatures",
+				"/rounds/no-existe/addenda",
+				"/monthly/confirm",
+				"/schedule-batches",
+			]) {
+				const { status } = await clients.get(role)!.request("POST", `/api/v1${path}`, {});
+				if (OPERATE.includes(role)) expect([401, 403], `${role} ${path}`).not.toContain(status);
+				else expect(status, `${role} ${path}`).toBe(403);
+			}
+	});
 
 	it("sin sesión, toda la API privada responde 401 en problem+json", async () => {
 		const anonymous = new Client();

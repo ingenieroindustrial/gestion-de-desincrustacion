@@ -1,0 +1,720 @@
+import { Hono } from "hono";
+import { z } from "zod";
+import { uuidv7 } from "../../shared/ids.ts";
+import { MAX_BATCH_WRITE_SHARE_KEY } from "../../shared/schemas/catalog.ts";
+import { isoDateSchema } from "../../shared/schemas/common.ts";
+import { bogotaInstant } from "../../shared/schemas/work-orders.ts";
+import { DEFAULT_MAX_BATCH_WRITE_SHARE, writeBudget } from "../../shared/scheduling/budget.ts";
+import { type HolidayOverride, holidaysForYear } from "../../shared/scheduling/holidays.ts";
+import {
+	SCHEDULE_IMPORT_CHUNK_ROWS,
+	SCHEDULE_IMPORT_MAX_ROWS,
+	scheduleImportChunkSchema,
+	type ScheduleImportRow,
+	scheduleImportValidateSchema,
+	type ScheduleRowResult,
+} from "../../shared/scheduling/schedule-import.ts";
+import { isPending, type WorkOrderStatus } from "../../shared/work-order/states.ts";
+import { audit } from "../audit.ts";
+import { requireAuth } from "../auth/middleware.ts";
+import type { AppEnv } from "../env.ts";
+import { ensureScope, OPERATE, READ_ORDERS, requireAny } from "../http/access.ts";
+import { ApiError, readJson } from "../http/problem.ts";
+import { sitesInScope } from "./catalog.ts";
+import { nextCodes } from "./work-orders.ts";
+
+/**
+ * Lotes de programación (§4.2, ADR 0019, 0020 y 0027): la programación mensual, las
+ * importaciones y las acciones masivas quedan como un lote que se puede deshacer.
+ */
+
+const NOW = "strftime('%Y-%m-%dT%H:%M:%fZ','now')";
+
+type D1 = D1Database;
+
+function conflict(code: string, title: string, detail?: string): never {
+	throw new ApiError(409, code, title, detail);
+}
+
+export async function maxBatchWriteShare(db: D1): Promise<number> {
+	const row = await db
+		.prepare("SELECT value_json AS v FROM settings WHERE key = ? ORDER BY version DESC LIMIT 1")
+		.bind(MAX_BATCH_WRITE_SHARE_KEY)
+		.first<{ v: string }>();
+	const value = row ? Number((JSON.parse(row.v) as { value?: unknown }).value) : NaN;
+	return Number.isFinite(value) && value > 0 && value <= 1 ? value : DEFAULT_MAX_BATCH_WRITE_SHARE;
+}
+
+/** Versiones vigentes de plantilla y protocolo por tipo de activo. */
+export async function snapshots(db: D1): Promise<Map<string, string>> {
+	const { results } = await db
+		.prepare(
+			`SELECT t.id,
+			(SELECT v.id FROM checkpoint_template_versions v WHERE v.template_id = t.checkpoint_template_id
+				ORDER BY v.version DESC LIMIT 1) AS templateVersionId,
+			(SELECT p.id FROM protocol_versions p WHERE p.protocol_id = t.protocol_id
+				ORDER BY p.version DESC LIMIT 1) AS protocolVersionId
+			FROM asset_types t`,
+		)
+		.all<{ id: string; templateVersionId: string | null; protocolVersionId: string | null }>();
+	return new Map(
+		results.map((t) => [
+			t.id,
+			JSON.stringify({
+				checkpointTemplateVersionId: t.templateVersionId,
+				protocolVersionId: t.protocolVersionId,
+			}),
+		]),
+	);
+}
+
+// ── Lotes ──────────────────────────────────────────────────────────────────
+
+interface BatchRow {
+	id: string;
+	source: "plan" | "monthly" | "import" | "bulk_edit";
+	planId: string | null;
+	planName: string | null;
+	siteId: string;
+	siteName: string;
+	status: "staging" | "active" | "undone" | "discarded";
+	expectedChunks: number;
+	receivedChunks: number;
+	workOrderCount: number;
+	summaryJson: string | null;
+	activatedAt: string | null;
+	undoneAt: string | null;
+	undoneByName: string | null;
+	createdAt: string;
+	createdByName: string | null;
+}
+const BATCH_SELECT = `SELECT b.id, b.source, b.plan_id AS planId, p.name AS planName, b.site_id AS siteId,
+	s.name AS siteName, b.status, b.expected_chunks AS expectedChunks, b.received_chunks AS receivedChunks,
+	b.work_order_count AS workOrderCount, b.summary_json AS summaryJson, b.activated_at AS activatedAt,
+	b.undone_at AS undoneAt, uu.full_name AS undoneByName, b.created_at AS createdAt,
+	cu.full_name AS createdByName
+	FROM schedule_batches b JOIN sites s ON s.id = b.site_id LEFT JOIN schedule_plans p ON p.id = b.plan_id
+	LEFT JOIN users uu ON uu.id = b.undone_by LEFT JOIN users cu ON cu.id = b.created_by`;
+
+interface BatchSummary {
+	/** Mes AAAA-MM de una programación mensual. */
+	month?: string;
+	/** Órdenes vencidas que pasaron a este mes (ADR 0027). */
+	carried?: string[];
+	fileName?: string;
+	expectedOrders?: number;
+	chunks?: Record<string, { orders: number; conflicts: number; moved: number }>;
+	action?: { action: string; [k: string]: unknown };
+	previous?: {
+		id: string;
+		status: WorkOrderStatus;
+		scheduledDate: string;
+		windowStart: string;
+		windowEnd: string;
+	}[];
+	undo?: { cancelled?: number; restored?: number; kept: { code: string; status: string }[] };
+}
+
+function batchOut(b: BatchRow) {
+	const summary = (b.summaryJson ? JSON.parse(b.summaryJson) : {}) as BatchSummary;
+	const { previous, carried, ...rest } = summary;
+	const undoable =
+		b.status === "active" &&
+		!b.undoneAt &&
+		(b.source !== "bulk_edit" ||
+			(summary.action?.action !== "cancel" && (previous?.length ?? 0) > 0));
+	return {
+		id: b.id,
+		source: b.source,
+		planId: b.planId,
+		planName: b.planName,
+		siteId: b.siteId,
+		siteName: b.siteName,
+		status: b.status,
+		expectedChunks: b.expectedChunks,
+		receivedChunks: b.receivedChunks,
+		workOrderCount: b.workOrderCount,
+		summary: { ...rest, carriedOver: carried?.length ?? 0 },
+		activatedAt: b.activatedAt,
+		undoneAt: b.undoneAt,
+		undoneByName: b.undoneByName,
+		createdAt: b.createdAt,
+		createdByName: b.createdByName,
+		undoable,
+	};
+}
+
+async function loadBatch(db: D1, id: string): Promise<BatchRow> {
+	const row = await db.prepare(`${BATCH_SELECT} WHERE b.id = ?`).bind(id).first<BatchRow>();
+	if (!row) throw new ApiError(404, "not_found", "Lote no encontrado");
+	return row;
+}
+
+const createBatchSchema = z.object({
+	source: z.literal("import"),
+	siteId: z.string({ error: "Elija la sede." }).min(1, "Elija la sede."),
+	/** Cantidad que mostró la revisión; el servidor no deja que los tramos pasen del cupo. */
+	expectedOrders: z.number().int().min(0).max(1_000_000),
+	expectedChunks: z
+		.number()
+		.int()
+		.min(1)
+		.max(SCHEDULE_IMPORT_MAX_ROWS / SCHEDULE_IMPORT_CHUNK_ROWS),
+	fileName: z.string().trim().max(120).default(""),
+});
+
+export const scheduleBatchRoutes = new Hono<AppEnv>()
+	.use(requireAuth)
+	.get("/", async (c) => {
+		const user = c.get("user");
+		requireAny(user, READ_ORDERS);
+		const db = c.env.DB;
+		const scope = await sitesInScope(db, user, READ_ORDERS);
+		const where: string[] = [];
+		const params: unknown[] = [];
+		if (scope !== null) {
+			where.push("b.site_id IN (SELECT value FROM json_each(?))");
+			params.push(JSON.stringify([...scope]));
+		}
+		const siteId = c.req.query("siteId");
+		if (siteId) {
+			where.push("b.site_id = ?");
+			params.push(siteId);
+		}
+		const before = c.req.query("before");
+		if (before) {
+			where.push("b.created_at < ?");
+			params.push(before);
+		}
+		const { results } = await db
+			.prepare(
+				`${BATCH_SELECT} ${where.length ? `WHERE ${where.join(" AND ")}` : ""}
+				ORDER BY b.created_at DESC LIMIT 51`,
+			)
+			.bind(...params)
+			.all<BatchRow>();
+		const page = results.slice(0, 50);
+		return c.json({
+			items: page.map(batchOut),
+			nextBefore: results.length > 50 ? (page.at(-1)?.createdAt ?? null) : null,
+		});
+	})
+	.get("/:id", async (c) => {
+		const user = c.get("user");
+		requireAny(user, READ_ORDERS);
+		const b = await loadBatch(c.env.DB, c.req.param("id"));
+		await ensureScope(c.env.DB, user, READ_ORDERS, b.siteId);
+		return c.json(batchOut(b));
+	})
+	/** Abre el lote de una importación; los tramos llegan después. */
+	.post("/", async (c) => {
+		const user = c.get("user");
+		requireAny(user, OPERATE);
+		const body = await readJson(c, createBatchSchema);
+		const db = c.env.DB;
+		await ensureScope(db, user, OPERATE, body.siteId);
+		const budget = writeBudget(body.expectedOrders, await maxBatchWriteShare(db));
+		if (budget.blocked)
+			throw new ApiError(
+				422,
+				"batch_write_limit",
+				"El lote es demasiado grande",
+				`Escribiría unas ${budget.writes} filas y el máximo por lote es ${budget.limit}. Divida el archivo.`,
+			);
+		const id = uuidv7();
+		await db
+			.prepare(
+				`INSERT INTO schedule_batches (id, source, site_id, status, expected_chunks, summary_json, created_by)
+				VALUES (?, 'import', ?, 'staging', ?, ?, ?)`,
+			)
+			.bind(
+				id,
+				body.siteId,
+				body.expectedChunks,
+				JSON.stringify({
+					fileName: body.fileName,
+					expectedOrders: body.expectedOrders,
+					chunks: {},
+				}),
+				user.id,
+			)
+			.run();
+		await audit(c, {
+			action: "schedule_batch.created",
+			entity: "schedule_batch",
+			entityId: id,
+			diff: {
+				source: "import",
+				chunks: body.expectedChunks,
+				expectedOrders: body.expectedOrders,
+			},
+		});
+		return c.json(batchOut(await loadBatch(db, id)), 201);
+	})
+	/** Un tramo de una importación: el servidor revalida cada fila y lo inserta oculto. */
+	.post("/:id/import-chunks", async (c) => {
+		const user = c.get("user");
+		requireAny(user, OPERATE);
+		const body = await readJson(c, scheduleImportChunkSchema);
+		const db = c.env.DB;
+		const batch = await loadBatch(db, c.req.param("id"));
+		await ensureScope(db, user, OPERATE, batch.siteId);
+		if (batch.status !== "staging" || batch.source !== "import")
+			conflict("batch_not_staging", "El lote ya no está en preparación");
+		if (body.index >= batch.expectedChunks)
+			throw new ApiError(422, "validation_failed", "Hay datos por corregir", undefined, {
+				index: ["Ese tramo no existe en el lote."],
+			});
+		const summary = JSON.parse(batch.summaryJson ?? "{}") as BatchSummary;
+		if (summary.chunks?.[String(body.index)])
+			conflict("chunk_already_received", "Ese tramo ya se recibió");
+		const { results, resolved } = await resolveImportRows(db, batch.siteId, body.rows, batch.id);
+		if (results.some((r) => r.errors.length > 0))
+			return c.json(
+				{
+					type: "about:blank",
+					title: "Hay filas por corregir",
+					status: 422,
+					code: "import_rows_invalid",
+					detail:
+						"El catálogo o la programación cambiaron desde la revisión. Vuelva a cargar el archivo.",
+					rows: results.filter((r) => r.errors.length > 0),
+					...(c.get("requestId") ? { requestId: c.get("requestId") } : {}),
+				},
+				422,
+				{ "content-type": "application/problem+json" },
+			);
+		const share = await maxBatchWriteShare(db);
+		const budget = writeBudget(batch.workOrderCount + body.rows.length, share);
+		if (budget.blocked)
+			throw new ApiError(
+				422,
+				"batch_write_limit",
+				"El lote es demasiado grande",
+				`Con este tramo escribiría unas ${budget.writes} filas y el máximo por lote es ${budget.limit}.`,
+			);
+		const snaps = await snapshots(db);
+		const byYear = new Map<number, ScheduleImportRow[]>();
+		for (const r of body.rows) {
+			const y = Number(r.date.slice(0, 4));
+			byYear.set(y, [...(byYear.get(y) ?? []), r]);
+		}
+		const rows: Record<string, unknown>[] = [];
+		for (const [year, list] of byYear) {
+			const codes = await nextCodes(db, year, list.length);
+			list.forEach((r, i) => {
+				const res = resolved.get(r.row);
+				if (!res) return;
+				rows.push({
+					id: uuidv7(),
+					code: codes[i],
+					assetId: res.assetId,
+					kind: r.kind,
+					priority: r.priority,
+					date: r.date,
+					ws: bogotaInstant(r.date, r.windowStart ?? res.windowStart),
+					we: bogotaInstant(r.date, r.windowEnd ?? res.windowEnd),
+					notes: r.notes,
+					snapshot: snaps.get(res.typeId) ?? "{}",
+				});
+			});
+		}
+		const statements: D1PreparedStatement[] = [
+			db
+				.prepare("INSERT INTO sequences (name, value) VALUES (?, 1)")
+				.bind(`chunk:${batch.id}:i${body.index}`),
+			db
+				.prepare(
+					`INSERT INTO work_orders (id, code, asset_id, kind, priority, scheduled_date, window_start, window_end,
+					status, notes, batch_id, versions_snapshot_json, staged, created_by)
+					SELECT json_extract(value, '$.id'), json_extract(value, '$.code'), json_extract(value, '$.assetId'),
+					json_extract(value, '$.kind'), json_extract(value, '$.priority'), json_extract(value, '$.date'),
+					json_extract(value, '$.ws'), json_extract(value, '$.we'), 'scheduled',
+					json_extract(value, '$.notes'), ?,
+					json_extract(value, '$.snapshot'), 1, ? FROM json_each(?)`,
+				)
+				.bind(batch.id, user.id, JSON.stringify(rows)),
+			db
+				.prepare(
+					`UPDATE schedule_batches SET received_chunks = received_chunks + 1,
+					work_order_count = work_order_count + ?, summary_json = json_set(summary_json, ?, json(?)),
+					updated_at = ${NOW} WHERE id = ? AND status = 'staging'`,
+				)
+				.bind(
+					rows.length,
+					`$.chunks."${body.index}"`,
+					JSON.stringify({ orders: rows.length }),
+					batch.id,
+				),
+		];
+		try {
+			await db.batch(statements);
+		} catch (e) {
+			if (String(e).includes("UNIQUE"))
+				conflict("chunk_already_received", "Ese tramo ya se recibió");
+			throw e;
+		}
+		return c.json({
+			index: body.index,
+			orders: rows.length,
+			receivedChunks: batch.receivedChunks + 1,
+			expectedChunks: batch.expectedChunks,
+		});
+	})
+	/** Activa el lote: todas sus OD aparecen a la vez con una sola instrucción (ADR 0019). */
+	.post("/:id/activate", async (c) => {
+		const user = c.get("user");
+		requireAny(user, OPERATE);
+		const db = c.env.DB;
+		const batch = await loadBatch(db, c.req.param("id"));
+		await ensureScope(db, user, OPERATE, batch.siteId);
+		if (batch.status !== "staging")
+			conflict("batch_not_staging", "El lote ya no está en preparación");
+		if (batch.receivedChunks < batch.expectedChunks)
+			conflict(
+				"batch_incomplete",
+				"Faltan tramos por enviar",
+				`Se recibieron ${batch.receivedChunks} de ${batch.expectedChunks} tramos.`,
+			);
+		await db.batch([
+			db
+				.prepare("UPDATE work_orders SET staged = 0 WHERE batch_id = ? AND staged = 1")
+				.bind(batch.id),
+			db
+				.prepare(
+					`UPDATE schedule_batches SET status = 'active', activated_at = ${NOW}, updated_at = ${NOW}
+					WHERE id = ? AND status = 'staging'`,
+				)
+				.bind(batch.id),
+		]);
+		await audit(c, {
+			action: "schedule_batch.activated",
+			entity: "schedule_batch",
+			entityId: batch.id,
+			diff: { planId: batch.planId, workOrders: batch.workOrderCount },
+		});
+		return c.json(batchOut(await loadBatch(db, batch.id)));
+	})
+	/** Descarta un lote en preparación: sus OD ocultas se cancelan, nunca se borran. */
+	.post("/:id/discard", async (c) => {
+		const user = c.get("user");
+		requireAny(user, OPERATE);
+		const db = c.env.DB;
+		const batch = await loadBatch(db, c.req.param("id"));
+		await ensureScope(db, user, OPERATE, batch.siteId);
+		if (batch.status !== "staging")
+			conflict("batch_not_staging", "El lote ya no está en preparación");
+		await db.batch([
+			db
+				.prepare(
+					`UPDATE work_orders SET status = 'cancelled', cancel_reason = 'batch_undone', updated_at = ${NOW}
+					WHERE batch_id = ? AND staged = 1`,
+				)
+				.bind(batch.id),
+			db
+				.prepare(
+					`UPDATE schedule_batches SET status = 'discarded', undone_at = ${NOW}, undone_by = ?, updated_at = ${NOW}
+					WHERE id = ? AND status = 'staging'`,
+				)
+				.bind(user.id, batch.id),
+		]);
+		await audit(c, {
+			action: "schedule_batch.discarded",
+			entity: "schedule_batch",
+			entityId: batch.id,
+			diff: { workOrders: batch.workOrderCount },
+		});
+		return c.json(batchOut(await loadBatch(db, batch.id)));
+	})
+	/** Deshace un lote activo (ADR 0020). */
+	.post("/:id/undo", async (c) => {
+		const user = c.get("user");
+		requireAny(user, OPERATE);
+		const db = c.env.DB;
+		const batch = await loadBatch(db, c.req.param("id"));
+		await ensureScope(db, user, OPERATE, batch.siteId);
+		if (batch.status !== "active" || batch.undoneAt)
+			conflict(
+				"batch_not_undoable",
+				"Este lote no se puede deshacer",
+				"Ya se deshizo o no está activo.",
+			);
+		const summary = JSON.parse(batch.summaryJson ?? "{}") as BatchSummary;
+		let undo: NonNullable<BatchSummary["undo"]>;
+
+		if (batch.source === "bulk_edit") {
+			if (summary.action?.action === "cancel" || !summary.previous?.length)
+				conflict(
+					"batch_not_undoable",
+					"Este lote no se puede deshacer",
+					"Una cancelación masiva no se deshace, porque CANCELADA es un estado final.",
+				);
+			const { results: current } = await db
+				.prepare(
+					`SELECT id, code, status FROM work_orders WHERE id IN (SELECT value FROM json_each(?)) AND staged = 0`,
+				)
+				.bind(JSON.stringify(summary.previous.map((p) => p.id)))
+				.all<{ id: string; code: string; status: WorkOrderStatus }>();
+			const byId = new Map(current.map((r) => [r.id, r]));
+			const restore = summary.previous.filter((p) => {
+				const now = byId.get(p.id);
+				return now && isPending(now.status);
+			});
+			const keep = new Set(restore.map((p) => p.id));
+			undo = {
+				restored: restore.length,
+				kept: current
+					.filter((r) => !keep.has(r.id))
+					.map((r) => ({ code: r.code, status: r.status })),
+			};
+			const statements = restore.map((p) =>
+				db
+					.prepare(
+						`UPDATE work_orders SET scheduled_date = ?, window_start = ?, window_end = ?,
+						updated_at = ${NOW} WHERE id = ? AND status = 'scheduled'`,
+					)
+					.bind(p.scheduledDate, p.windowStart, p.windowEnd, p.id),
+			);
+			statements.push(markUndone(db, batch.id, user.id, undo));
+			await db.batch(statements);
+		} else {
+			const { results: kept } = await db
+				.prepare(
+					`SELECT code, status FROM work_orders WHERE batch_id = ? AND staged = 0
+					AND status <> 'scheduled' AND COALESCE(cancel_reason, '') <> 'batch_undone'
+					ORDER BY code LIMIT 500`,
+				)
+				.bind(batch.id)
+				.all<{ code: string; status: string }>();
+			const [cancelled] = await db.batch([
+				db
+					.prepare(
+						`UPDATE work_orders SET status = 'cancelled', cancel_reason = 'batch_undone', updated_at = ${NOW}
+						WHERE batch_id = ? AND staged = 0 AND status = 'scheduled' RETURNING id`,
+					)
+					.bind(batch.id),
+				markUndone(db, batch.id, user.id, { kept }),
+				// Las vencidas que habían pasado a este mes vuelven a su orden original.
+				db
+					.prepare(
+						`UPDATE work_orders SET status = 'scheduled', cancel_reason = NULL, updated_at = ${NOW}
+						WHERE id IN (SELECT value FROM json_each(?1)) AND status = 'cancelled' AND cancel_reason = 'carried_over'
+						AND NOT EXISTS (SELECT 1 FROM work_orders n WHERE n.batch_id = ?2 AND n.asset_id = work_orders.asset_id
+							AND n.status IN ('done', 'closed'))`,
+					)
+					.bind(JSON.stringify(summary.carried ?? []), batch.id),
+			]);
+			// RETURNING y no meta.changes: D1 suma las filas que escriben los triggers (ADR 0024).
+			undo = { cancelled: cancelled?.results.length ?? 0, kept };
+			await db
+				.prepare(
+					"UPDATE schedule_batches SET summary_json = json_set(summary_json, '$.undo', json(?)) WHERE id = ?",
+				)
+				.bind(JSON.stringify(undo), batch.id)
+				.run();
+		}
+		await audit(c, {
+			action: "schedule_batch.undone",
+			entity: "schedule_batch",
+			entityId: batch.id,
+			diff: {
+				source: batch.source,
+				cancelled: undo.cancelled,
+				restored: undo.restored,
+				kept: undo.kept.length,
+			},
+		});
+		return c.json({ ...undo, batch: batchOut(await loadBatch(db, batch.id)) });
+	});
+
+function markUndone(db: D1, id: string, userId: string, undo: NonNullable<BatchSummary["undo"]>) {
+	return db
+		.prepare(
+			`UPDATE schedule_batches SET status = 'undone', undone_at = ${NOW}, undone_by = ?, updated_at = ${NOW},
+			summary_json = json_set(COALESCE(summary_json, '{}'), '$.undo', json(?)) WHERE id = ? AND status = 'active'`,
+		)
+		.bind(userId, JSON.stringify(undo), id);
+}
+
+// ── Importación de la programación ─────────────────────────────────────────
+
+interface ResolvedRow {
+	assetId: string;
+	typeId: string;
+	windowStart: string;
+	windowEnd: string;
+}
+
+/**
+ * Revisa las filas contra el catálogo y la programación: activo existente, activo, de la
+ * sede, en servicio y que no esté dentro de una habitación (ADR 0018), y que no haya
+ * ya una orden programada del activo ese día. Dos consultas por tramo.
+ */
+async function resolveImportRows(
+	db: D1,
+	siteId: string,
+	rows: ScheduleImportRow[],
+	batchId: string | null = null,
+) {
+	const codes = [...new Set(rows.map((r) => r.assetCode))];
+	const dates = rows.map((r) => r.date).sort();
+	const [assets, existing] = await db.batch([
+		db
+			.prepare(
+				`SELECT a.id, a.code, a.name, a.class, a.status, a.active, a.asset_type_id AS typeId,
+				r.code AS roomCode, u.name AS unitName, u.window_start AS windowStart, u.window_end AS windowEnd,
+				f.site_id AS siteId, s.name AS siteName
+				FROM assets a JOIN units u ON u.id = a.unit_id JOIN floors f ON f.id = u.floor_id
+				JOIN sites s ON s.id = f.site_id LEFT JOIN assets r ON r.id = a.room_id
+				WHERE a.code IN (SELECT value FROM json_each(?))`,
+			)
+			.bind(JSON.stringify(codes)),
+		db
+			.prepare(
+				`SELECT a.code AS assetCode, wo.scheduled_date AS date, wo.code
+				FROM work_orders wo JOIN assets a ON a.id = wo.asset_id
+				WHERE a.code IN (SELECT value FROM json_each(?)) AND wo.kind = 'scheduled'
+				AND wo.scheduled_date BETWEEN ? AND ? AND wo.status <> 'cancelled'
+				AND (wo.staged = 0 OR wo.batch_id = ?)`,
+			)
+			.bind(JSON.stringify(codes), dates[0] ?? "", dates.at(-1) ?? "", batchId ?? ""),
+	]);
+	type AssetRow = {
+		id: string;
+		code: string;
+		name: string;
+		class: "room" | "equipment";
+		status: string;
+		active: number;
+		typeId: string;
+		roomCode: string | null;
+		unitName: string;
+		windowStart: string;
+		windowEnd: string;
+		siteId: string;
+		siteName: string;
+	};
+	const byCode = new Map(((assets?.results ?? []) as AssetRow[]).map((a) => [a.code, a]));
+	const taken = new Map(
+		((existing?.results ?? []) as { assetCode: string; date: string; code: string }[]).map((e) => [
+			`${e.assetCode}|${e.date}`,
+			e.code,
+		]),
+	);
+	const results: ScheduleRowResult[] = [];
+	const resolved = new Map<number, ResolvedRow>();
+	for (const r of rows) {
+		const errors: string[] = [];
+		const a = byCode.get(r.assetCode);
+		if (!a) errors.push(`El código ${r.assetCode} no existe en el catálogo.`);
+		else {
+			if (a.active !== 1) errors.push(`El activo ${r.assetCode} está archivado.`);
+			else if (a.siteId !== siteId) errors.push(`El activo ${r.assetCode} es de la ${a.siteName}.`);
+			else if (a.status !== "active")
+				errors.push(`El activo ${r.assetCode} está fuera de servicio o de baja.`);
+			if (a.class === "equipment" && a.roomCode)
+				errors.push(
+					`El equipo ${r.assetCode} está en la habitación ${a.roomCode}: se revisa en la orden de esa habitación.`,
+				);
+			const dup = r.kind === "scheduled" ? taken.get(`${r.assetCode}|${r.date}`) : undefined;
+			if (dup) errors.push(`El activo ${r.assetCode} ya tiene la orden ${dup} ese día.`);
+		}
+		results.push({
+			row: r.row,
+			assetCode: r.assetCode,
+			errors,
+			...(a ? { assetName: a.name, unitName: a.unitName } : {}),
+		});
+		if (a && errors.length === 0)
+			resolved.set(r.row, {
+				assetId: a.id,
+				typeId: a.typeId,
+				windowStart: a.windowStart,
+				windowEnd: a.windowEnd,
+			});
+	}
+	return { results, resolved };
+}
+
+export const scheduleImportRoutes = new Hono<AppEnv>()
+	.use(requireAuth)
+	.post("/validate", async (c) => {
+		const user = c.get("user");
+		requireAny(user, OPERATE);
+		const body = await readJson(c, scheduleImportValidateSchema);
+		await ensureScope(c.env.DB, user, OPERATE, body.siteId);
+		const { results } = await resolveImportRows(c.env.DB, body.siteId, body.rows);
+		return c.json({ rows: results });
+	});
+
+// ── Festivos ───────────────────────────────────────────────────────────────
+
+const holidayPutSchema = z.object({
+	kind: z.enum(["added", "disabled"], { error: "Indique si agrega o desactiva el festivo." }),
+	name: z.string().trim().max(80, "Use máximo 80 caracteres.").default(""),
+});
+
+export const holidayRoutes = new Hono<AppEnv>()
+	.use(requireAuth)
+	.get("/", async (c) => {
+		const year = Number(c.req.query("year") ?? new Date().getUTCFullYear());
+		if (!Number.isInteger(year) || year < 2000 || year > 2100)
+			throw new ApiError(
+				422,
+				"validation_failed",
+				"Hay datos por corregir",
+				"El año no es válido.",
+			);
+		const { results } = await c.env.DB.prepare(
+			"SELECT date, name, kind FROM holidays WHERE substr(date, 1, 4) = ?",
+		)
+			.bind(String(year))
+			.all<HolidayOverride>();
+		return c.json({ year, items: holidaysForYear(year, results) });
+	})
+	.put("/:date", async (c) => {
+		const user = c.get("user");
+		requireAny(user, ["admin"]);
+		const date = isoDateSchema.safeParse(c.req.param("date"));
+		if (!date.success)
+			throw new ApiError(
+				422,
+				"validation_failed",
+				"Hay datos por corregir",
+				"La fecha no es válida.",
+			);
+		const body = await readJson(c, holidayPutSchema);
+		if (body.kind === "added" && body.name.length < 3)
+			throw new ApiError(422, "validation_failed", "Hay datos por corregir", undefined, {
+				name: ["Escriba el nombre del festivo."],
+			});
+		await c.env.DB.prepare(
+			`INSERT INTO holidays (date, name, kind, created_by) VALUES (?, ?, ?, ?)
+			ON CONFLICT(date) DO UPDATE SET name = excluded.name, kind = excluded.kind, updated_at = ${NOW}`,
+		)
+			.bind(date.data, body.name, body.kind, user.id)
+			.run();
+		await audit(c, {
+			action: body.kind === "added" ? "holiday.added" : "holiday.disabled",
+			entity: "holiday",
+			entityId: date.data,
+			diff: { name: body.name },
+		});
+		const year = Number(date.data.slice(0, 4));
+		const { results } = await c.env.DB.prepare(
+			"SELECT date, name, kind FROM holidays WHERE substr(date, 1, 4) = ?",
+		)
+			.bind(String(year))
+			.all<HolidayOverride>();
+		return c.json({ year, items: holidaysForYear(year, results) });
+	})
+	/** Quita el ajuste: el día vuelve a lo que diga el cálculo. */
+	.delete("/:date", async (c) => {
+		const user = c.get("user");
+		requireAny(user, ["admin"]);
+		const date = c.req.param("date");
+		const r = await c.env.DB.prepare("DELETE FROM holidays WHERE date = ?").bind(date).run();
+		if (r.meta.changes === 0) throw new ApiError(404, "not_found", "Ese día no tiene ajustes");
+		await audit(c, { action: "holiday.reset", entity: "holiday", entityId: date });
+		return c.body(null, 204);
+	});

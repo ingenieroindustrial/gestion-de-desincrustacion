@@ -3,9 +3,6 @@ import {
 	assetInput,
 	assetTypeInput,
 	assetUpdate,
-	crewInput,
-	crewMembersInput,
-	crewUpdate,
 	floorInput,
 	luminometerInput,
 	productInput,
@@ -103,27 +100,6 @@ describe("entradas del catálogo", () => {
 		expect(
 			firstMessage(swabLotInput.safeParse({ brand: "Marca", lot: "L1", expiresAt: "x" })),
 		).toBe("La fecha no es válida.");
-	});
-
-	it("cuadrilla y miembros", () => {
-		const crew = {
-			name: "Cuadrilla Kennedy",
-			siteId: "s",
-			shift: "Día",
-			shiftStart: "07:00",
-			shiftEnd: "19:00",
-			workDays: "1,2,3,4,5,6,7",
-			capacityMinutes: 1320,
-		};
-		expect(crewInput.safeParse(crew).success).toBe(true);
-		expect(crewInput.safeParse({ ...crew, shiftEnd: "06:00" }).error?.issues[0]?.path).toEqual([
-			"shiftEnd",
-		]);
-		expect(firstMessage(crewInput.safeParse({ ...crew, capacityMinutes: 2000 }))).toBe(
-			"Un turno no puede superar 1.440 minutos.",
-		);
-		expect(crewUpdate.safeParse({ capacityMinutes: 600 }).success).toBe(true);
-		expect(crewMembersInput.safeParse({ userIds: ["a", "b"] }).success).toBe(true);
 	});
 
 	it("plantillas, protocolos y renombrar", () => {

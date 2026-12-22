@@ -54,27 +54,27 @@ describe("configuración", () => {
 				})}
 			/>,
 		);
-		expect(await screen.findByText("Reprocesos permitidos")).toBeInTheDocument();
+		expect(await screen.findByText("Límite de luminometría")).toBeInTheDocument();
 		expect(
 			screen.getAllByText(/EJEMPLO — validar con el Comité de Infecciones/).length,
 		).toBeGreaterThan(0);
 
 		fireEvent.click(screen.getByRole("button", { name: "Tablero, alertas y resumen diario" }));
-		const item = (await screen.findByText("Aviso de orden por vencer")).closest(
+		const item = (await screen.findByText("Aviso de ronda sin firmar")).closest(
 			"li",
 		) as HTMLElement;
 		fireEvent.click(within(item).getByRole("button", { name: "Cambiar" }));
-		const input = within(item).getByLabelText("Aviso de orden por vencer");
-		fireEvent.change(input, { target: { value: "500" } });
+		const input = within(item).getByLabelText("Aviso de ronda sin firmar");
+		fireEvent.change(input, { target: { value: "900" } });
 		fireEvent.click(within(item).getByRole("button", { name: "Guardar versión nueva" }));
-		expect(await within(item).findByText("El máximo es 168.")).toBeInTheDocument();
+		expect(await within(item).findByText("El máximo es 720.")).toBeInTheDocument();
 		expect(calls.some((c) => c.method === "PUT")).toBe(false);
 
 		fireEvent.change(input, { target: { value: "12" } });
 		fireEvent.click(within(item).getByRole("button", { name: "Guardar versión nueva" }));
 		await vi.waitFor(() => expect(calls.some((c) => c.method === "PUT")).toBe(true));
 		const put = calls.find((c) => c.method === "PUT");
-		expect(put?.url).toContain("/admin/config/settings/alerts.due_soon_hours");
+		expect(put?.url).toContain("/admin/config/settings/alerts.signature_pending_hours");
 		expect(JSON.parse(put?.body ?? "{}")).toEqual({ value: 12, expectedVersion: 1 });
 	});
 });

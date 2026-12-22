@@ -1,16 +1,19 @@
-import { useEffect, useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import type { PChartResult } from "../../shared/kpi/p-chart.ts";
 import { formatPercent } from "../../shared/format.ts";
 
 /** Ancho real del contenedor, para dibujar el SVG sin deformar textos. */
 export function useWidth<T extends HTMLElement>(fallback = 640) {
 	const ref = useRef<T>(null);
-	const [width, setWidth] = useState(fallback);
-	useEffect(() => {
+	// Cero hasta medir: dibujada con el ancho de reserva, la gráfica desbordaba la página un instante.
+	const [width, setWidth] = useState(() => (typeof ResizeObserver === "undefined" ? fallback : 0));
+	useLayoutEffect(() => {
 		const node = ref.current;
 		if (!node || typeof ResizeObserver === "undefined") return;
+		const fit = (value: number) => setWidth(Math.max(280, Math.round(value)));
+		fit(node.getBoundingClientRect().width);
 		const observer = new ResizeObserver(([entry]) => {
-			if (entry) setWidth(Math.max(280, Math.round(entry.contentRect.width)));
+			if (entry) fit(entry.contentRect.width);
 		});
 		observer.observe(node);
 		return () => observer.disconnect();
@@ -81,6 +84,7 @@ export function ControlChart({
 	const lastLcl = points.findLast((p) => p.lcl !== null);
 	const outCount = points.filter((p) => p.outOfControl).length;
 
+	if (width === 0) return <div ref={ref} className="h-60 w-full" />;
 	return (
 		<div ref={ref} className="w-full">
 			<svg

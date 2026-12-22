@@ -1,6 +1,7 @@
-import { DownloadSimpleIcon, FileZipIcon, PrinterIcon } from "@phosphor-icons/react";
+import { DownloadSimpleIcon, FileTextIcon, PrinterIcon } from "@phosphor-icons/react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
+import { Link } from "@tanstack/react-router";
 import { createPortal } from "react-dom";
 import {
 	formatDateTime,
@@ -10,19 +11,16 @@ import {
 	formatPercent,
 	formatPointDelta,
 } from "../../../shared/format.ts";
+import type { WorkOrderStatus } from "../../../shared/work-order/states.ts";
 import { rolesOf, useSession } from "../../auth/session.ts";
 import { ApiProblem, api } from "../../lib/api.ts";
-import { Button } from "../../ui/Button.tsx";
+import { Button, buttonClasses } from "../../ui/Button.tsx";
 import { cx } from "../../ui/cx.ts";
 import { Message } from "../../ui/Message.tsx";
+import { SkeletonList } from "../../ui/motion.tsx";
 import { Select } from "../../ui/Select.tsx";
 import { PageHeader } from "../common/PageHeader.tsx";
-import {
-	downloadAtpCsv,
-	downloadAtpXlsx,
-	downloadCertificatesZip,
-	fetchAtpRows,
-} from "./exports.ts";
+import { downloadAtpCsv, downloadAtpXlsx, fetchAtpRows } from "./exports.ts";
 
 interface MonthlyReport {
 	month: string;
@@ -49,33 +47,27 @@ interface MonthlyReport {
 		floor: string;
 		metrics: Record<string, number | null>;
 	}>;
-	issuesPareto: Array<{ label: string; n: number; share: number; cumulative: number }>;
-	hotspots: Array<{
-		checkpoint: string;
-		assetType: string;
-		fails: number;
-		n: number;
-		failRate: number;
-	}>;
-	acceptedNonconformities: Array<{
+	hotspots: Array<{ surface: string; fails: number; n: number; failRate: number }>;
+	/** Lo que no se hizo en el mes: sigue vencido o pasó al siguiente. */
+	notDone: Array<{
 		id: string;
 		code: string;
+		assetCode: string;
 		asset: string;
 		unit: string;
-		justification: string;
-		acceptedAt: string;
+		scheduledDate: string;
+		status: WorkOrderStatus;
 	}>;
-	cycleHours: { n: number; median: number | null };
 	notes: Array<{ id: string; body: string; createdAt: string; author: string }>;
 	generatedAt: string;
 }
 
 const UNIT_COLUMNS = [
 	["program_compliance", "Cumplimiento"],
-	["timeliness", "Oportunidad"],
-	["atp_first_pass", "ATP 1.er intento"],
-	["checkpoint_pass", "Conformidad por punto"],
-	["rework_rate", "Reproceso"],
+	["timeliness", "A tiempo"],
+	["atp_first_pass", "Luminometría a la primera"],
+	["checkpoint_pass", "Superficies conformes"],
+	["signed_rounds", "Rondas firmadas"],
 ] as const;
 
 function lastMonths(count: number): string[] {
@@ -114,165 +106,155 @@ function ReportBody({ report, print = false }: { report: MonthlyReport; print?: 
 
 			<section aria-label="Indicadores">
 				<h3 className="mb-2 font-semibold">1. Indicadores</h3>
-				<table className="w-full text-sm">
-					<thead>
-						<tr className="border-b border-rule text-xs text-graphite">
-							<th scope="col" className={th}>
-								Indicador
-							</th>
-							<th scope="col" className="py-1.5 pr-2 text-right font-semibold">
-								Mes
-							</th>
-							<th scope="col" className="py-1.5 pr-2 text-right font-semibold">
-								Mes anterior
-							</th>
-							<th scope="col" className="py-1.5 pr-2 text-right font-semibold">
-								Meta
-							</th>
-							<th scope="col" className={th}>
-								Resultado
-							</th>
-						</tr>
-					</thead>
-					<tbody>
-						{report.indicators.map((ind) => (
-							<tr key={ind.key} className="border-b border-rule align-top">
-								<th scope="row" className="py-1.5 pr-2 text-left font-normal">
-									<span className="font-semibold">{ind.label}</span>
-									<span className="block text-2xs text-graphite">{ind.formula}</span>
+				<div
+					className="overflow-x-auto print:overflow-visible"
+					tabIndex={print ? undefined : 0}
+					role="region"
+					aria-label="Tabla (desplazable)"
+				>
+					<table className="w-full text-sm">
+						<thead>
+							<tr className="border-b border-rule text-xs text-graphite">
+								<th scope="col" className={th}>
+									Indicador
 								</th>
-								<td className="py-1.5 pr-2 text-right font-mono font-semibold tabular">
-									{value(ind, ind.value)}
-									{ind.denominator > 0 && ind.unit === "ratio" && (
-										<span className="block text-2xs font-normal text-graphite">
-											{formatInteger(ind.numerator)} de {formatInteger(ind.denominator)}
-										</span>
-									)}
-								</td>
-								<td className="py-1.5 pr-2 text-right font-mono tabular">
-									{value(ind, ind.previous)}
-									{ind.value !== null && ind.previous !== null && ind.unit === "ratio" && (
-										<span className="block text-2xs text-graphite">
-											{formatPointDelta(ind.value - ind.previous)}
-										</span>
-									)}
-								</td>
-								<td className="py-1.5 pr-2 text-right font-mono tabular">
-									{ind.target === null ? "–" : formatPercent(ind.target, 0)}
-									{ind.targetIsExample && (
-										<span className="block text-2xs text-caution">Ejemplo</span>
-									)}
-								</td>
-								<td className="py-1.5 pr-2">
-									{ind.meetsTarget === null ? (
-										<span className="text-graphite">Sin meta o sin datos</span>
-									) : ind.meetsTarget ? (
-										<span className="font-semibold text-ok">✓ Cumple</span>
-									) : (
-										<span className="font-semibold text-fail-strong">✗ No cumple</span>
-									)}
-								</td>
+								<th scope="col" className="py-1.5 pr-2 text-right font-semibold">
+									Mes
+								</th>
+								<th scope="col" className="py-1.5 pr-2 text-right font-semibold">
+									Mes anterior
+								</th>
+								<th scope="col" className="py-1.5 pr-2 text-right font-semibold">
+									Meta
+								</th>
+								<th scope="col" className={th}>
+									Resultado
+								</th>
 							</tr>
-						))}
-					</tbody>
-				</table>
+						</thead>
+						<tbody>
+							{report.indicators.map((ind) => (
+								<tr key={ind.key} className="border-b border-rule align-top">
+									<th scope="row" className="py-1.5 pr-2 text-left font-normal">
+										<span className="font-semibold">{ind.label}</span>
+										<span className="block text-2xs text-graphite max-sm:hidden print:block">
+											{ind.formula}
+										</span>
+									</th>
+									<td className="py-1.5 pr-2 text-right font-mono font-semibold tabular">
+										{value(ind, ind.value)}
+										{ind.denominator > 0 && ind.unit === "ratio" && (
+											<span className="block text-2xs font-normal whitespace-nowrap text-graphite">
+												{formatInteger(ind.numerator)} de {formatInteger(ind.denominator)}
+											</span>
+										)}
+									</td>
+									<td className="py-1.5 pr-2 text-right font-mono tabular">
+										{value(ind, ind.previous)}
+										{ind.value !== null && ind.previous !== null && ind.unit === "ratio" && (
+											<span className="block text-2xs text-graphite">
+												{formatPointDelta(ind.value - ind.previous)}
+											</span>
+										)}
+									</td>
+									<td className="py-1.5 pr-2 text-right font-mono tabular">
+										{ind.target === null ? "–" : formatPercent(ind.target, 0)}
+										{ind.targetIsExample && (
+											<span className="block text-2xs text-caution">Ejemplo</span>
+										)}
+									</td>
+									<td className="py-1.5 pr-2">
+										{ind.meetsTarget === null ? (
+											<span className="text-graphite">Sin meta o sin datos</span>
+										) : ind.meetsTarget ? (
+											<span className="font-semibold whitespace-nowrap text-ok">✓ Cumple</span>
+										) : (
+											<span className="font-semibold whitespace-nowrap text-fail-strong">
+												✗ No cumple
+											</span>
+										)}
+									</td>
+								</tr>
+							))}
+						</tbody>
+					</table>
+				</div>
 				<p className="mt-1 text-2xs text-graphite">
-					Tiempo de ciclo (mediana del registro de la ejecución al cierre):{" "}
-					{report.cycleHours.median === null
-						? "sin datos"
-						: `${report.cycleHours.median.toLocaleString("es-CO", { maximumFractionDigits: 1 })} h (n ${formatInteger(report.cycleHours.n)})`}
-					. Las metas marcadas «Ejemplo» deben validarse con el Comité de Infecciones.
+					Las metas marcadas «Ejemplo» deben validarse con el Comité de Infecciones.
 				</p>
 			</section>
 
 			<section aria-label="Por servicio">
 				<h3 className="mb-2 font-semibold">2. Por servicio</h3>
-				<table className="w-full text-sm">
-					<thead>
-						<tr className="border-b border-rule text-xs text-graphite">
-							<th scope="col" className={th}>
-								Servicio
-							</th>
-							{UNIT_COLUMNS.map(([key, label]) => (
-								<th key={key} scope="col" className="py-1.5 pr-2 text-right font-semibold">
-									{label}
+				<div
+					className="overflow-x-auto print:overflow-visible"
+					tabIndex={print ? undefined : 0}
+					role="region"
+					aria-label="Tabla (desplazable)"
+				>
+					<table className="w-full text-sm">
+						<thead>
+							<tr className="border-b border-rule text-xs text-graphite">
+								<th scope="col" className={th}>
+									Servicio
 								</th>
-							))}
-						</tr>
-					</thead>
-					<tbody>
-						{report.units.map((u) => (
-							<tr key={u.unitId} className="border-b border-rule">
-								<th scope="row" className="py-1.5 pr-2 text-left font-normal">
-									<span className="font-semibold">{u.unit}</span>
-									{u.unit !== u.floor && <span className="text-graphite"> · {u.floor}</span>}
-								</th>
-								{UNIT_COLUMNS.map(([key]) => (
-									<td key={key} className="py-1.5 pr-2 text-right font-mono tabular">
-										{u.metrics[key] == null ? "–" : formatPercent(u.metrics[key] as number)}
-									</td>
+								{UNIT_COLUMNS.map(([key, label]) => (
+									<th key={key} scope="col" className="py-1.5 pr-2 text-right font-semibold">
+										{label}
+									</th>
 								))}
 							</tr>
-						))}
-					</tbody>
-				</table>
+						</thead>
+						<tbody>
+							{report.units.map((u) => (
+								<tr key={u.unitId} className="border-b border-rule">
+									<th scope="row" className="py-1.5 pr-2 text-left font-normal">
+										<span className="font-semibold">{u.unit}</span>
+										{u.unit !== u.floor && <span className="text-graphite"> · {u.floor}</span>}
+									</th>
+									{UNIT_COLUMNS.map(([key]) => (
+										<td key={key} className="py-1.5 pr-2 text-right font-mono tabular">
+											{u.metrics[key] == null ? "–" : formatPercent(u.metrics[key] as number)}
+										</td>
+									))}
+								</tr>
+							))}
+						</tbody>
+					</table>
+				</div>
 			</section>
 
-			<div className="grid grid-cols-1 gap-6 md:grid-cols-2 print:grid-cols-2">
-				<section aria-label="Puntos calientes">
-					<h3 className="mb-2 font-semibold">3. Puntos calientes</h3>
-					{report.hotspots.length === 0 ? (
-						<p className="text-sm text-graphite">
-							Sin puntos con 10 lecturas o más y no conformidades.
-						</p>
-					) : (
-						<ol className="flex flex-col text-sm">
-							{report.hotspots.map((h) => (
-								<li
-									key={`${h.checkpoint}-${h.assetType}`}
-									className="flex justify-between gap-2 border-b border-rule py-1"
-								>
-									<span>
-										{h.checkpoint} <span className="text-graphite">· {h.assetType}</span>
-									</span>
-									<span className="font-mono tabular">
-										{formatPercent(h.failRate)} ({h.fails}/{h.n})
-									</span>
-								</li>
-							))}
-						</ol>
-					)}
-				</section>
-				<section aria-label="Novedades">
-					<h3 className="mb-2 font-semibold">4. Novedades por motivo</h3>
-					{report.issuesPareto.length === 0 ? (
-						<p className="text-sm text-graphite">Sin novedades en el mes.</p>
-					) : (
-						<ol className="flex flex-col text-sm">
-							{report.issuesPareto.map((d) => (
-								<li key={d.label} className="flex justify-between gap-2 border-b border-rule py-1">
-									<span>{d.label}</span>
-									<span className="font-mono tabular">
-										{formatInteger(d.n)} · acum. {formatPercent(d.cumulative, 0)}
-									</span>
-								</li>
-							))}
-						</ol>
-					)}
-				</section>
-			</div>
-
-			<section aria-label="No conformidades aceptadas">
-				<h3 className="mb-2 font-semibold">5. No conformidades aceptadas por Coordinación</h3>
-				{report.acceptedNonconformities.length === 0 ? (
-					<p className="text-sm text-graphite">Ninguna en el mes.</p>
+			<section aria-label="Superficies que más fallan">
+				<h3 className="mb-2 font-semibold">3. Superficies que más fallan</h3>
+				{report.hotspots.length === 0 ? (
+					<p className="text-sm text-graphite">Ninguna superficie falló en la primera medición.</p>
 				) : (
-					<ul className="flex flex-col text-sm">
-						{report.acceptedNonconformities.map((n) => (
-							<li key={n.id} className="border-b border-rule py-1">
-								<span className="font-mono font-semibold">{n.code}</span> · {n.asset} · {n.unit} ·{" "}
-								{formatDateTime(n.acceptedAt)}
-								<span className="block text-graphite">{n.justification}</span>
+					<ol className="flex flex-col text-sm">
+						{report.hotspots.map((h) => (
+							<li key={h.surface} className="flex justify-between gap-2 border-b border-rule py-1">
+								<span>{h.surface}</span>
+								<span className="font-mono tabular">
+									{formatPercent(h.failRate)} ({h.fails} de {h.n})
+								</span>
+							</li>
+						))}
+					</ol>
+				)}
+			</section>
+
+			<section aria-label="Visitas sin realizar">
+				<h3 className="mb-2 font-semibold">4. Visitas que quedaron sin realizar</h3>
+				{report.notDone.length === 0 ? (
+					<p className="text-sm text-graphite">Todo lo programado hasta la fecha se realizó.</p>
+				) : (
+					<ul className="text-sm md:columns-2 md:gap-6 print:columns-2">
+						{report.notDone.map((n) => (
+							<li key={n.id} className="break-inside-avoid border-b border-rule py-1">
+								<span className="font-mono font-semibold">{n.assetCode}</span> · {n.unit}
+								<span className="block text-xs text-graphite">
+									{formatIsoDay(n.scheduledDate)} ·{" "}
+									{n.status === "cancelled" ? "pasó al mes siguiente" : "sigue vencida"}
+								</span>
 							</li>
 						))}
 					</ul>
@@ -280,7 +262,7 @@ function ReportBody({ report, print = false }: { report: MonthlyReport; print?: 
 			</section>
 
 			<section aria-label="Acciones de mejora">
-				<h3 className="mb-2 font-semibold">6. Acciones de mejora</h3>
+				<h3 className="mb-2 font-semibold">5. Acciones de mejora</h3>
 				{report.notes.length === 0 && !print && (
 					<p className="text-sm text-graphite">Aún no hay acciones registradas para este mes.</p>
 				)}
@@ -368,29 +350,17 @@ function Exports({ from, to, siteId }: { from: string; to: string; siteId: strin
 	const [status, setStatus] = useState<string | null>(null);
 	const [error, setError] = useState<string | null>(null);
 	const range = { from, to, siteId: siteId || undefined };
-	const run = async (kind: "csv" | "xlsx" | "zip") => {
+	const run = async (kind: "csv" | "xlsx") => {
 		setError(null);
 		try {
-			if (kind === "zip") {
-				setStatus("Preparando actas…");
-				const result = await downloadCertificatesZip(range, (done, total) =>
-					setStatus(`Descargando actas: ${done} de ${total}`),
-				);
-				setStatus(
-					result.count === 0
-						? "No hay actas firmadas en el mes."
-						: `${formatInteger(result.count)} actas descargadas${result.truncated ? " (máximo 500; acorte el rango)" : ""}.`,
-				);
-				return;
-			}
-			setStatus("Reuniendo lecturas…");
+			setStatus("Reuniendo mediciones…");
 			const { rows, truncated } = await fetchAtpRows(range, (n) =>
-				setStatus(`Reuniendo lecturas: ${formatInteger(n)}`),
+				setStatus(`Reuniendo mediciones: ${formatInteger(n)}`),
 			);
 			if (kind === "csv") await downloadAtpCsv(range, rows);
 			else await downloadAtpXlsx(range, rows);
 			setStatus(
-				`${formatInteger(rows.length)} lecturas exportadas${truncated ? " (se alcanzó el máximo; acorte el rango)" : ""}.`,
+				`${formatInteger(rows.length)} mediciones exportadas${truncated ? " (se alcanzó el máximo; acorte el rango)" : ""}.`,
 			);
 		} catch (e) {
 			setStatus(null);
@@ -403,7 +373,7 @@ function Exports({ from, to, siteId }: { from: string; to: string; siteId: strin
 		<section className="surface flex flex-col gap-3 p-4" aria-label="Exportaciones">
 			<h2 className="font-semibold">Exportaciones del mes</h2>
 			<p className="text-xs text-graphite">
-				Se arman en este navegador. Las lecturas no incluyen datos de pacientes.
+				Se arman en este navegador. No incluyen datos de pacientes.
 			</p>
 			<div className="flex flex-wrap gap-2">
 				<Button
@@ -411,17 +381,14 @@ function Exports({ from, to, siteId }: { from: string; to: string; siteId: strin
 					onClick={() => run("xlsx")}
 					icon={<DownloadSimpleIcon size={16} />}
 				>
-					Lecturas ATP en Excel
+					Luminometría en Excel
 				</Button>
 				<Button
 					variant="secondary"
 					onClick={() => run("csv")}
 					icon={<DownloadSimpleIcon size={16} />}
 				>
-					Lecturas ATP en CSV
-				</Button>
-				<Button variant="secondary" onClick={() => run("zip")} icon={<FileZipIcon size={16} />}>
-					Actas de entrega en ZIP
+					Luminometría en CSV
 				</Button>
 			</div>
 			<p role="status" className="text-sm">
@@ -439,7 +406,9 @@ function Exports({ from, to, siteId }: { from: string; to: string; siteId: strin
 /** Informes (§4.7): informe mensual imprimible al Comité de Infecciones y exportaciones. */
 export function ReportsPage() {
 	const roles = rolesOf(useSession());
-	const canNote = roles.some((r) => r === "coordinator" || r === "quality" || r === "admin");
+	const canNote = roles.some(
+		(r) => r === "coordinator" || r === "biomedical" || r === "quality" || r === "admin",
+	);
 	const months = lastMonths(13);
 	const [month, setMonth] = useState(months[1] as string);
 	const [siteId, setSiteId] = useState("");
@@ -454,17 +423,23 @@ export function ReportsPage() {
 				title="Informes"
 				eyebrow="Comité de Infecciones"
 				actions={
-					<Button
-						onClick={() => window.print()}
-						disabled={!report.data}
-						icon={<PrinterIcon size={18} />}
-					>
-						Imprimir informe
-					</Button>
+					<>
+						<Link to="/ronda/informe" className={buttonClasses("secondary")}>
+							<FileTextIcon aria-hidden="true" size={18} />
+							Informe de rondas
+						</Link>
+						<Button
+							onClick={() => window.print()}
+							disabled={!report.data}
+							icon={<PrinterIcon size={18} />}
+						>
+							Imprimir informe
+						</Button>
+					</>
 				}
 			>
-				Informe mensual con indicadores, puntos calientes, novedades y acciones de mejora. Use
-				«Imprimir informe» y elija «Guardar como PDF» para enviarlo.
+				Informe mensual con indicadores, superficies que fallan, visitas sin realizar y acciones de
+				mejora. Use «Imprimir informe» y elija «Guardar como PDF» para enviarlo.
 			</PageHeader>
 			<div className="flex flex-wrap items-end gap-4 border-b border-rule px-4 py-3 md:px-8">
 				<Select
@@ -485,7 +460,7 @@ export function ReportsPage() {
 			</div>
 			<div className="grid grid-cols-1 gap-6 px-4 py-6 md:px-8 xl:grid-cols-[minmax(0,1fr)_22rem]">
 				<div className="surface min-w-0 p-4 md:p-6">
-					{report.isPending && <p className="text-graphite">Preparando el informe…</p>}
+					{report.isPending && <SkeletonList label="Preparando el informe…" />}
 					{report.error && (
 						<Message tone="fail" title="No se pudo cargar el informe">
 							{report.error instanceof ApiProblem

@@ -1,33 +1,44 @@
 import { describe, expect, it } from "vite-plus/test";
-import { homePathFor, navFor, shellFor } from "../../../src/shared/auth/roles.ts";
+import { ACTIVE_ROLES, homePathFor, NAV, navFor } from "../../../src/shared/auth/roles.ts";
 
 describe("navegación por rol", () => {
-	it("usa el shell de campo solo para roles de piso", () => {
-		expect(shellFor(["operator"])).toBe("field");
-		expect(shellFor(["operator", "atp_verifier"])).toBe("field");
-		expect(shellFor(["operator", "coordinator"])).toBe("desk");
-		expect(shellFor([])).toBe("desk");
-	});
-
 	it("lleva a cada rol a su pantalla de inicio", () => {
-		// ADR 0022: el operario no usa la app; Biomédica registra en campo.
-		expect(homePathFor(["operator"])).toBe("/perfil");
-		expect(homePathFor(["biomedical"])).toBe("/campo");
-		expect(homePathFor(["receiver"])).toBe("/campo/entregas");
+		expect(homePathFor(["biomedical"])).toBe("/seguimiento");
+		expect(homePathFor(["biomedical", "coordinator"])).toBe("/tablero");
 		expect(homePathFor(["coordinator"])).toBe("/tablero");
 		expect(homePathFor(["management"])).toBe("/tablero");
-		expect(homePathFor(["requester"])).toBe("/solicitudes");
+		// Los roles retirados no dan acceso a ninguna sección (ADR 0028).
+		expect(homePathFor(["requester"])).toBe("/perfil");
 		expect(homePathFor([])).toBe("/perfil");
 	});
 
 	it("muestra solo las secciones permitidas", () => {
+		expect(navFor(["admin"]).map((i) => i.label)).toEqual([
+			"Tablero",
+			"Programación",
+			"Órdenes",
+			"Seguimiento Biomédica",
+			"Ronda actividades desincrustación",
+			"Informes",
+			"Catálogo",
+			"Usuarios",
+			"Configuración",
+		]);
 		expect(navFor(["management"]).map((i) => i.label)).toEqual(["Tablero", "Informes"]);
-		expect(navFor(["admin"]).map((i) => i.label)).toContain("Usuarios");
-		expect(navFor(["operator"]).map((i) => i.label)).toEqual(["Perfil"]);
-		expect(navFor(["biomedical"]).map((i) => i.label)).toEqual(["Mi turno", "Entregas", "Perfil"]);
-		expect(navFor(["receiver"]).map((i) => i.label)).toEqual(["Entregas", "Perfil"]);
-		expect(navFor(["receiver", "requester"]).map((i) => i.label)).toContain("Entregas");
-		expect(navFor(["admin"]).map((i) => i.label)).toContain("Política de firma");
-		expect(navFor(["coordinator"]).map((i) => i.label)).toContain("Seguimiento");
+		expect(navFor(["biomedical"]).map((i) => i.to)).toEqual([
+			"/tablero",
+			"/programacion",
+			"/ordenes",
+			"/seguimiento",
+			"/ronda",
+			"/informes",
+		]);
+		expect(navFor(["operator", "receiver", "requester"])).toEqual([]);
+	});
+
+	it("cada sección tiene un lugar propio en la barra del teléfono y solo roles vigentes", () => {
+		expect(new Set(NAV.map((i) => i.mobile)).size).toBe(NAV.length);
+		for (const item of NAV)
+			for (const role of item.roles) expect(ACTIVE_ROLES as readonly string[]).toContain(role);
 	});
 });
