@@ -14,7 +14,7 @@ jobs:
   backup:
     name: Exportar D1 a R2
     runs-on: ubuntu-latest
-    environment: production
+    # Sin el entorno "production": su aprobación manual dejaba cada respaldo en espera (ADR 0043).
     env:
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
       CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}

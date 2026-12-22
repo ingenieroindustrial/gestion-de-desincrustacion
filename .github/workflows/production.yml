@@ -33,5 +33,15 @@ jobs:
       - run: npm test
       - name: Preparar D1 y R2 de producción
         run: scripts/ci-d1-migrate.sh production
+      # Solo actúa en la primera salida; después encuentra producción cargada y no copia nada (ADR 0043).
+      - name: Pasar la configuración de staging a producción
+        run: scripts/ci-d1-promote.sh
       - name: Desplegar
         run: npx cf deploy --mode production --tag "${{ github.event.release.tag_name }}" --message "release ${{ github.event.release.tag_name }}"
+      - name: Instalar Chromium de Playwright
+        run: npx playwright install --with-deps chromium
+      # Humo de solo lectura contra producción recién desplegada.
+      - name: Pruebas de humo
+        env:
+          PREVIEW_URL: https://gestion-desincrustacion.ingenieroindustrial.workers.dev
+        run: npx playwright test -c playwright.smoke.config.ts
