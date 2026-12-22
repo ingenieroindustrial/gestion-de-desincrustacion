@@ -144,8 +144,7 @@ export function Signatures({
 						<SignForm
 							key={role}
 							role={role}
-							order={order}
-							content={content}
+							targets={[{ order, content }]}
 							acceptanceText={acceptanceText ?? DEFAULT_ACCEPTANCE_TEXT}
 							onDone={() => setRole(null)}
 						/>
@@ -156,16 +155,20 @@ export function Signatures({
 	);
 }
 
-function SignForm({
+export interface SignTarget {
+	order: RoundOrder;
+	content: RoundContent;
+}
+
+export function SignForm({
 	role,
-	order,
-	content,
+	targets,
 	acceptanceText,
 	onDone,
 }: {
 	role: SignatureRole;
-	order: RoundOrder;
-	content: RoundContent;
+	/** Una ronda, o todas las de la hoja del día: se firma una vez y vale para cada una. */
+	targets: readonly SignTarget[];
 	acceptanceText: string;
 	onDone: () => void;
 }) {
@@ -182,14 +185,19 @@ function SignForm({
 	);
 	const [busy, setBusy] = useState(false);
 
+	const refresh = () =>
+		Promise.all([
+			client.invalidateQueries({ queryKey: ROUNDS_KEY }),
+			client.invalidateQueries({ queryKey: ORDERS_KEY }),
+		]);
+
 	const sign = async () => {
 		setProblem(null);
-		const parsed = roundSignSchema.safeParse({
+		const parsed = roundSignSchema.omit({ contentSha256: true }).safeParse({
 			role,
 			fullName,
 			jobTitle,
 			signatureSvg: pad.current?.export()?.svg ?? "",
-			contentSha256: await sha256Hex(canonicalJson(roundHashInput(order.code, content))),
 			accepted,
 			signedAt: new Date().toISOString(),
 		});
@@ -201,18 +209,21 @@ function SignForm({
 		if (!parsed.success || Object.keys(next).length > 0) return;
 		setBusy(true);
 		try {
-			await submit({
-				orderId: order.id,
-				assetCode: order.assetCode,
-				action: "signature",
-				label: `Firma de ${SIGNATURE_ROLE_LABELS[role].toLowerCase()}`,
-				path: `/rounds/${order.id}/signatures`,
-				body: parsed.data,
-			});
-			await Promise.all([
-				client.invalidateQueries({ queryKey: ROUNDS_KEY }),
-				client.invalidateQueries({ queryKey: ORDERS_KEY }),
-			]);
+			// Cada ronda guarda la huella de su propio contenido. Si una falla, las anteriores quedan
+			// firmadas y el reintento sigue con las que faltan.
+			for (const { order, content } of targets)
+				await submit({
+					orderId: order.id,
+					assetCode: order.assetCode,
+					action: "signature",
+					label: `Firma de ${SIGNATURE_ROLE_LABELS[role].toLowerCase()}`,
+					path: `/rounds/${order.id}/signatures`,
+					body: {
+						...parsed.data,
+						contentSha256: await sha256Hex(canonicalJson(roundHashInput(order.code, content))),
+					},
+				});
+			await refresh();
 			onDone();
 		} catch (e) {
 			setProblem(
@@ -220,6 +231,7 @@ function SignForm({
 					? { title: e.problem.title, detail: e.problem.detail }
 					: { title: "No se pudo guardar la firma", detail: "Intente de nuevo." },
 			);
+			if (targets.length > 1) await refresh();
 		} finally {
 			setBusy(false);
 		}
@@ -235,8 +247,17 @@ function SignForm({
 		>
 			<details className="surface group p-4" open={role !== "delivered"}>
 				<summary className="min-h-8 cursor-pointer font-semibold">Lo que va a firmar</summary>
-				<div className="pt-3">
-					<RoundSummary order={order} round={content} />
+				<div className="flex flex-col gap-6 pt-3">
+					{targets.map(({ order, content }) => (
+						<div key={order.id} className="flex flex-col gap-2">
+							{targets.length > 1 && (
+								<h3 className="font-semibold">
+									{order.assetCode} · {order.assetName}
+								</h3>
+							)}
+							<RoundSummary order={order} round={content} />
+						</div>
+					))}
 				</div>
 			</details>
 			<Field

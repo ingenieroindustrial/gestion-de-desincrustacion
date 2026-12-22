@@ -18,6 +18,7 @@ const SCREENS: { user: keyof typeof USERS | null; paths: string[] }[] = [
 			"/tablero/sala",
 			"/tablero/detalle?indicador=overdue",
 			"/programacion",
+			"/programacion/parametros",
 			"/programacion/lotes",
 			"/programacion/importar",
 			"/programacion/exportar",

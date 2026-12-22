@@ -5,13 +5,25 @@
 
 1. Abra **Programación** y elija la sede y el mes.
 2. Elija **Habitaciones** o **Equipos**. La lista y el calendario muestran el servicio, la última visita y la fecha programada.
-3. **Generar programación** propone una visita para cada habitación y cada equipo. Primero van las vencidas y después lo que lleva más tiempo sin visita. Usa solo días hábiles, sin festivos. Si el mes ya tiene órdenes, el botón dice **Programar lo que falta**.
+3. **Generar programación** propone una visita para cada habitación y cada equipo que toque ese mes. Primero van las vencidas y después lo que lleva más tiempo sin visita. Usa solo días hábiles, sin festivos. Si el mes ya tiene órdenes, el botón dice **Programar lo que falta**.
 4. Ajuste lo que quiera: toque una fila para cambiar su fecha o quitarla de la propuesta.
 5. **Confirmar programación.** Hasta ese momento no se guarda nada.
 
 Lo que quedó vencido del mes anterior pasa al mes nuevo con prioridad (ADR 0027).
 
 Para cambiar una fecha ya confirmada, toque la fila o arrastre la visita en el calendario.
+
+## Parámetros de cada habitación y equipo
+![Parámetros](img/parametros-1440.webp)
+
+En **Programación › Parámetros** usted define cómo entra cada habitación y equipo al generar el mes (ADR 0033):
+- **Incluir** o **Solo a mano**.
+- **Frecuencia:** cada mes o cada 2, 3, 4, 6 o 12 meses desde la última visita.
+- **Semana y día preferidos.**
+- **Grupo:** escriba el mismo nombre en las habitaciones y los equipos que deben ir el mismo día.
+- **Duración**, si es distinta a la de su tipo.
+
+Para cambiar varios a la vez, márquelos y elija **Cambiar parámetros**. Rigen desde la siguiente vez que genere la programación.
 
 ## Historial de programaciones
 Cada programación, importación o cambio en bloque queda como un lote. **Deshacer** cancela las órdenes que siguen pendientes y no borra nada. Un lote se deshace una sola vez (ADR 0020).

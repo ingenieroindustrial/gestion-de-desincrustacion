@@ -1,5 +1,6 @@
-import type { ReactNode } from "react";
+import { Fragment, type ReactNode } from "react";
 import { formatInteger, formatIsoDay } from "../../../shared/format.ts";
+import { dailyRole, dailySummary } from "../../../shared/round/daily.ts";
 import {
 	equipmentStateLabel,
 	readingMeets,
@@ -46,21 +47,64 @@ function Blank({ rows, columns }: { rows: number; columns: number }) {
 	);
 }
 
-/**
- * La ronda con la cuadrícula del formato en papel, sin el encabezado de control documental
- * (ADR 0029). Se ve igual en pantalla, impresa o en PDF.
- */
-export function RoundSheet({ order, round }: { order: RoundOrder; round: StoredRound }) {
-	const signature = (role: (typeof SIGNATURE_ROLES)[number]) =>
-		round.signatures.find((s) => s.role === role);
+/** Con varias visitas en la hoja, cada bloque empieza por la habitación o el equipo. */
+function VisitHead({
+	visit,
+	columns,
+	empty,
+}: {
+	visit: SheetVisit;
+	columns: number;
+	empty: string | null;
+}) {
+	const { order, round } = visit;
 	return (
-		<article className="round-sheet" aria-label={`Ronda de ${order.assetCode}`}>
+		<tr className="sheet-visit">
+			<th colSpan={columns} scope="rowgroup">
+				<span className="sheet-code">{order.assetCode}</span> · {order.assetName}
+				{round?.startTime && ` · ${round.startTime} a ${round.endTime ?? "—"}`}
+				{empty && <em> · {empty}</em>}
+			</th>
+		</tr>
+	);
+}
+
+export interface SheetVisit {
+	order: RoundOrder;
+	visitDate: string;
+	round: StoredRound | null;
+}
+
+/**
+ * La hoja del día de un servicio, con la cuadrícula del formato en papel y sin el encabezado de
+ * control documental (ADR 0029 y 0031). Reúne todas las visitas de ese día en el servicio. Se ve
+ * igual en pantalla, impresa o en PDF.
+ */
+export function RoundSheet({ visits }: { visits: readonly SheetVisit[] }) {
+	const [first] = visits;
+	if (!first) return null;
+	const { order } = first;
+	const many = visits.length > 1;
+	const day = dailySummary(visits);
+	const equipmentRows = visits.reduce(
+		(n, v) => n + (v.round?.equipment.length ?? 0) + Number(many),
+		0,
+	);
+	const readingRows = visits.reduce(
+		(n, v) => n + (v.round?.readings.length ?? 0) + Number(many),
+		0,
+	);
+	return (
+		<article
+			className="round-sheet"
+			aria-label={`Ronda de ${order.unitName}, ${formatIsoDay(first.visitDate)}`}
+		>
 			<h2>{ROUND_TITLE}</h2>
 			<div className="sheet-head">
-				<Pair label="Fecha">{formatIsoDay(round.roundDate)}</Pair>
-				<Pair label="Hora de inicio">{round.startTime ?? ""}</Pair>
+				<Pair label="Fecha">{formatIsoDay(first.visitDate)}</Pair>
+				<Pair label="Hora de inicio">{day.startTime ?? ""}</Pair>
 				<Pair label="Servicio">{order.unitName}</Pair>
-				<Pair label="Ubicación específica">{round.specificLocation}</Pair>
+				<Pair label="Ubicación específica">{day.locations.join(" · ")}</Pair>
 			</div>
 
 			<table>
@@ -89,17 +133,34 @@ export function RoundSheet({ order, round }: { order: RoundOrder; round: StoredR
 					</tr>
 				</thead>
 				<tbody>
-					{round.equipment.map((e, i) => (
-						<tr key={i}>
-							<td>{e.name}</td>
-							<td className="sheet-code">{e.serial ?? "—"}</td>
-							<td className="sheet-center">{equipmentStateLabel(e.physicalState)}</td>
-							<td className="sheet-center">{equipmentStateLabel(e.functionalState)}</td>
-							<td className="sheet-center">{e.reportNumber ?? "—"}</td>
-							<td>{e.notes ?? "—"}</td>
-						</tr>
+					{visits.map((v) => (
+						<Fragment key={v.order.id}>
+							{many && (
+								<VisitHead
+									visit={v}
+									columns={6}
+									empty={
+										v.round === null
+											? "Sin registrar"
+											: v.round.equipment.length === 0
+												? "Sin equipos"
+												: null
+									}
+								/>
+							)}
+							{v.round?.equipment.map((e, i) => (
+								<tr key={i}>
+									<td>{e.name}</td>
+									<td className="sheet-code">{e.serial ?? "—"}</td>
+									<td className="sheet-center">{equipmentStateLabel(e.physicalState)}</td>
+									<td className="sheet-center">{equipmentStateLabel(e.functionalState)}</td>
+									<td className="sheet-center">{e.reportNumber ?? "—"}</td>
+									<td>{e.notes ?? "—"}</td>
+								</tr>
+							))}
+						</Fragment>
 					))}
-					<Blank rows={MIN_EQUIPMENT - round.equipment.length} columns={6} />
+					<Blank rows={MIN_EQUIPMENT - equipmentRows} columns={6} />
 				</tbody>
 			</table>
 
@@ -110,9 +171,9 @@ export function RoundSheet({ order, round }: { order: RoundOrder; round: StoredR
 					</tr>
 				</thead>
 				<tbody>
-					{round.otherNotes ? (
+					{day.otherNotes ? (
 						<tr>
-							<td className="sheet-notes">{round.otherNotes}</td>
+							<td className="sheet-notes">{day.otherNotes}</td>
 						</tr>
 					) : (
 						<Blank rows={2} columns={1} />
@@ -142,15 +203,26 @@ export function RoundSheet({ order, round }: { order: RoundOrder; round: StoredR
 					</tr>
 				</thead>
 				<tbody>
-					{round.readings.map((r, i) => (
-						<tr key={i}>
-							<td>{r.surface}</td>
-							<td className="sheet-center sheet-code">{values(r)}</td>
-							<td className="sheet-center">{meetsText(readingMeets(r))}</td>
-							<td>{r.notes ?? "—"}</td>
-						</tr>
+					{visits.map((v) => (
+						<Fragment key={v.order.id}>
+							{many && (
+								<VisitHead
+									visit={v}
+									columns={4}
+									empty={v.round?.readings.length ? null : "Sin luminometría"}
+								/>
+							)}
+							{v.round?.readings.map((r, i) => (
+								<tr key={i}>
+									<td>{r.surface}</td>
+									<td className="sheet-center sheet-code">{values(r)}</td>
+									<td className="sheet-center">{meetsText(readingMeets(r))}</td>
+									<td>{r.notes ?? "—"}</td>
+								</tr>
+							))}
+						</Fragment>
 					))}
-					<Blank rows={MIN_READINGS - round.readings.length} columns={4} />
+					<Blank rows={MIN_READINGS - readingRows} columns={4} />
 				</tbody>
 			</table>
 
@@ -172,33 +244,48 @@ export function RoundSheet({ order, round }: { order: RoundOrder; round: StoredR
 					</tr>
 					<tr>
 						<td className="sheet-center">
-							{round.batteryConnected === true && <span aria-label="Marcado">✓</span>}
+							{day.batteryConnected === true && <span aria-label="Marcado">✓</span>}
 						</td>
 						<td className="sheet-center">
-							{round.batteryConnected === false && <span aria-label="Marcado">✓</span>}
+							{day.batteryConnected === false && <span aria-label="Marcado">✓</span>}
 						</td>
-						<td>{round.batteryReason ?? "—"}</td>
+						<td className="sheet-notes">{day.batteryReason ?? "—"}</td>
 					</tr>
 				</tbody>
 			</table>
 
 			<div className="sheet-end">
-				<Pair label="Hora final">{round.endTime ?? ""}</Pair>
+				<Pair label="Hora final">{day.endTime ?? ""}</Pair>
 			</div>
 
 			<div className="sheet-signatures">
 				{SIGNATURE_ROLES.map((role) => {
-					const s = signature(role);
+					const { signatures, unsigned } = dailyRole(visits, role);
 					return (
 						<section key={role}>
 							<h3>{SIGNATURE_ROLE_LABELS[role]}:</h3>
 							<p>
-								<span className="sheet-label">Nombre:</span> {s?.fullName}
-								{s?.jobTitle && <small>{s.jobTitle}</small>}
+								<span className="sheet-label">Nombre:</span>{" "}
+								{signatures.map((s) => s.fullName).join(", ")}
+								{signatures.length > 0 && (
+									<small>
+										{[...new Set(signatures.flatMap((s) => s.jobTitle ?? []))].join(", ")}
+										{unsigned.length > 0 &&
+											` (falta en ${unsigned.map((v) => v.order.assetCode).join(", ")})`}
+									</small>
+								)}
 							</p>
 							<div>
 								<span className="sheet-label">Firma:</span>
-								{s && <img src={signatureSrc(s.signatureSvg)} alt={`Firma de ${s.fullName}`} />}
+								<span className="sheet-strokes">
+									{signatures.map((s) => (
+										<img
+											key={s.signatureSvg}
+											src={signatureSrc(s.signatureSvg)}
+											alt={`Firma de ${s.fullName}`}
+										/>
+									))}
+								</span>
 							</div>
 						</section>
 					);
@@ -206,7 +293,8 @@ export function RoundSheet({ order, round }: { order: RoundOrder; round: StoredR
 			</div>
 			<footer>
 				<span>
-					Orden {order.code} · {order.siteName}, {order.floorName}
+					{many ? `${visits.length} visitas` : `Orden ${order.code}`} · {order.siteName},{" "}
+					{order.floorName}
 				</span>
 				<span>Equipo: {TEAM_NAME}</span>
 			</footer>

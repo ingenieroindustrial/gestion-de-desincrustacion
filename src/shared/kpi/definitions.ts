@@ -72,7 +72,7 @@ export const KPI_DEFINITIONS: ReadonlyArray<KpiDefinition> = [
 		higherIsBetter: true,
 		source: "live",
 		formula:
-			"Habitaciones y equipos visitados en el mes en curso ÷ habitaciones y equipos activos.",
+			"Habitaciones y equipos con su visita al día, según su frecuencia ÷ habitaciones y equipos en la programación automática.",
 	},
 ];
 

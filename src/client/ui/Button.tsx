@@ -7,12 +7,12 @@ export type ButtonSize = "field" | "desk";
 
 const VARIANTS: Record<ButtonVariant, string> = {
 	primary:
-		"bg-brand text-on-brand border-brand shadow-(--shadow-control) hover:bg-brand-strong hover:border-brand-strong active:translate-y-px active:shadow-(--shadow-pressed)",
+		"bg-brand text-on-brand border-brand shadow-(--shadow-control) hover:bg-brand-strong hover:border-brand-strong hover:-translate-y-0.5 active:translate-y-px active:shadow-(--shadow-pressed)",
 	secondary:
-		"bg-paper-raised text-ink border-control shadow-(--shadow-control) hover:bg-paper-sunk active:translate-y-px active:shadow-(--shadow-pressed)",
-	quiet: "bg-transparent text-brand border-transparent hover:bg-paper-sunk",
+		"bg-paper-raised/80 text-ink border-control/80 shadow-(--shadow-control) hover:bg-paper-raised hover:-translate-y-0.5 active:translate-y-px active:shadow-(--shadow-pressed)",
+	quiet: "bg-transparent text-brand border-transparent hover:bg-highlight/60",
 	danger:
-		"bg-paper-raised text-fail-strong border-fail shadow-(--shadow-control) hover:bg-fail-wash active:translate-y-px active:shadow-(--shadow-pressed)",
+		"bg-paper-raised text-fail-strong border-fail shadow-(--shadow-control) hover:bg-fail-wash hover:-translate-y-0.5 active:translate-y-px active:shadow-(--shadow-pressed)",
 };
 
 const SIZES: Record<ButtonSize, string> = {
@@ -37,7 +37,7 @@ export function buttonClasses(
 	return cx(
 		"inline-flex items-center justify-center rounded-sm border font-semibold whitespace-nowrap no-underline",
 		"transition-[background-color,border-color,transform,box-shadow] duration-(--duration-quick) ease-(--ease-settle)",
-		"disabled:cursor-not-allowed disabled:opacity-45 disabled:active:translate-y-0",
+		"disabled:cursor-not-allowed disabled:opacity-45 disabled:translate-y-0",
 		VARIANTS[variant],
 		SIZES[size],
 		block && "w-full",

@@ -1,5 +1,6 @@
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import type { WorkOrderKind } from "../../../shared/schemas/scheduling.ts";
+import type { ScheduleRule } from "../../../shared/scheduling/rules.ts";
 import type { WorkOrderQuery } from "../../../shared/schemas/work-orders.ts";
 import type { WorkOrderStatus } from "../../../shared/work-order/states.ts";
 import { api } from "../../lib/api.ts";
@@ -87,7 +88,7 @@ export function useOrderSummary(q: Partial<WorkOrderQuery>) {
 
 // ── Programación mensual (ADR 0027) ────────────────────────────────────
 
-export interface MonthAsset {
+export interface MonthAsset extends ScheduleRule {
 	id: string;
 	code: string;
 	name: string;
@@ -98,8 +99,11 @@ export interface MonthAsset {
 	floorName: string;
 	floorLevel: number;
 	minutes: number;
+	/** Duración del tipo de activo; `minutes` ya trae la propia si la tiene. */
+	typeMinutes: number;
 	lastVisit: string | null;
 	overdueSince: string | null;
+	plannedBefore: string | null;
 }
 export interface MonthOrder {
 	id: string;

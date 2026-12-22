@@ -685,3 +685,21 @@ export const visitHistory = sqliteTable(
 	},
 	(t) => [uniqueIndex("visit_history_uq").on(t.assetId, t.date)],
 );
+
+/**
+ * Parámetros de la programación automática por habitación o equipo (ADR 0033).
+ * Sin fila se usan los valores por defecto de `DEFAULT_RULE`.
+ */
+export const scheduleRules = sqliteTable("schedule_rules", {
+	assetId: text("asset_id")
+		.primaryKey()
+		.references(() => assets.id),
+	included: integer("included", { mode: "boolean" }).notNull().default(true),
+	everyMonths: integer("every_months").notNull().default(1),
+	preferredWeek: integer("preferred_week"),
+	preferredWeekday: integer("preferred_weekday"),
+	ownMinutes: integer("own_minutes"),
+	groupName: text("group_name"),
+	updatedAt: text("updated_at").notNull(),
+	updatedBy: text("updated_by").references(() => users.id),
+});

@@ -2,6 +2,7 @@ import { z } from "zod";
 import { isoDateSchema } from "../schemas/common.ts";
 import { addDays } from "../schemas/work-orders.ts";
 import { isoWeekday, monthRange } from "./days.ts";
+import { groupKey, preferredDays } from "./rules.ts";
 
 /**
  * Programación mensual automática (ADR 0027). Módulo puro: el navegador arma la propuesta,
@@ -10,6 +11,7 @@ import { isoWeekday, monthRange } from "./days.ts";
  * Reglas: cada habitación y equipo entra una vez al mes; primero lo que quedó vencido,
  * después lo que lleva más tiempo sin visita. La carga se reparte por minutos entre los
  * días hábiles (lunes a viernes, sin festivos) y se prefiere agrupar por piso.
+ * Los parámetros de cada activo (ADR 0033) fijan antes su semana, su día y su grupo.
  */
 
 export interface MonthlyAsset {
@@ -21,6 +23,10 @@ export interface MonthlyAsset {
 	lastVisit: string | null;
 	/** Tiene una orden vencida de un mes anterior: pasa a este mes con prioridad. */
 	overdue: boolean;
+	preferredWeek?: number | null;
+	preferredWeekday?: number | null;
+	/** Lo que comparte grupo queda el mismo día. */
+	groupName?: string | null;
 }
 
 export interface MonthlyItem {
@@ -34,6 +40,16 @@ export interface MonthlyInput {
 	days: readonly string[];
 	/** Minutos ya programados por día. */
 	load?: Readonly<Record<string, number>>;
+	/** Día que ya tiene cada grupo este mes, por `groupKey`. */
+	groupDays?: Readonly<Record<string, string>>;
+}
+
+/** Lo que se programa junto: un activo suelto o un grupo completo. */
+interface Block {
+	lead: MonthlyAsset;
+	assets: MonthlyAsset[];
+	minutes: number;
+	groupDay: string | undefined;
 }
 
 /** Cuántas prioridades siguientes se miran para agrupar el día por piso. */
@@ -61,32 +77,88 @@ export function byPriority(a: MonthlyAsset, b: MonthlyAsset): number {
 	);
 }
 
-/** Reparte los activos entre los días hábiles. Sin días disponibles no propone nada. */
-export function proposeMonth({ assets, days, load = {} }: MonthlyInput): MonthlyItem[] {
-	const queue = [...assets].sort(byPriority);
+/** Arma los bloques en orden de prioridad; el grupo toma la del primero de los suyos. */
+function toBlocks(
+	assets: readonly MonthlyAsset[],
+	groupDays: Readonly<Record<string, string>>,
+): Block[] {
+	const blocks: Block[] = [];
+	const groups = new Map<string, Block>();
+	for (const asset of [...assets].sort(byPriority)) {
+		const key = groupKey(asset.groupName ?? null);
+		const block = key === null ? undefined : groups.get(key);
+		if (block) {
+			block.assets.push(asset);
+			block.minutes += asset.minutes;
+			continue;
+		}
+		const created: Block = {
+			lead: asset,
+			assets: [asset],
+			minutes: asset.minutes,
+			groupDay: key === null ? undefined : groupDays[key],
+		};
+		blocks.push(created);
+		if (key !== null) groups.set(key, created);
+	}
+	return blocks;
+}
+
+/**
+ * Reparte los activos entre los días hábiles. Primero ubica lo que tiene día, semana o grupo
+ * ya definido, en el día menos cargado que cumpla; con el resto completa la carga del mes.
+ * Sin días disponibles no propone nada.
+ */
+export function proposeMonth({
+	assets,
+	days,
+	load = {},
+	groupDays = {},
+}: MonthlyInput): MonthlyItem[] {
+	if (days.length === 0) return [];
 	const out: MonthlyItem[] = [];
+	const used: Record<string, number> = Object.fromEntries(days.map((d) => [d, load[d] ?? 0]));
+	const place = (block: Block, date: string) => {
+		for (const a of block.assets) out.push({ assetId: a.id, date });
+		used[date] = (used[date] ?? 0) + block.minutes;
+	};
+	const queue: Block[] = [];
+	for (const block of toBlocks(assets, groupDays)) {
+		if (block.groupDay && days.includes(block.groupDay)) {
+			place(block, block.groupDay);
+			continue;
+		}
+		const wants = block.assets.find((a) => a.preferredWeek || a.preferredWeekday);
+		if (!wants) {
+			queue.push(block);
+			continue;
+		}
+		const options = preferredDays(wants, days, isoWeekday);
+		place(
+			block,
+			options.reduce((best, d) => ((used[d] ?? 0) < (used[best] ?? 0) ? d : best)),
+		);
+	}
 	let pending =
-		queue.reduce((sum, a) => sum + a.minutes, 0) + days.reduce((sum, d) => sum + (load[d] ?? 0), 0);
+		queue.reduce((sum, b) => sum + b.minutes, 0) + days.reduce((sum, d) => sum + (used[d] ?? 0), 0);
 	days.forEach((date, i) => {
 		const last = i === days.length - 1;
 		const target = pending / (days.length - i);
-		let used = load[date] ?? 0;
 		let floor: number | null = null;
 		while (queue.length > 0) {
 			const same: number =
 				floor === null
 					? 0
-					: queue.slice(0, FLOOR_LOOKAHEAD).findIndex((a) => a.floorLevel === floor);
+					: queue.slice(0, FLOOR_LOOKAHEAD).findIndex((b) => b.lead.floorLevel === floor);
 			const index = same < 0 ? 0 : same;
-			const next = queue[index] as MonthlyAsset;
+			const next = queue[index] as Block;
 			// Se acepta si acerca el día a su cuota más de lo que la pasa.
-			if (!last && used + next.minutes / 2 > target) break;
+			if (!last && (used[date] ?? 0) + next.minutes / 2 > target) break;
 			queue.splice(index, 1);
-			out.push({ assetId: next.id, date });
-			used += next.minutes;
-			floor = next.floorLevel;
+			place(next, date);
+			floor = next.lead.floorLevel;
 		}
-		pending -= used;
+		pending -= used[date] ?? 0;
 	});
 	return out;
 }

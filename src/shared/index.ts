@@ -15,6 +15,7 @@ export * from "./scheduling/schedule-import.ts";
 export * from "./scheduling/days.ts";
 export * from "./scheduling/budget.ts";
 export * from "./scheduling/monthly.ts";
+export * from "./scheduling/rules.ts";
 export * from "./export/schedule.ts";
 export * from "./round/records.ts";
 export * from "./round/schemas.ts";

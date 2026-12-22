@@ -123,6 +123,20 @@ beforeAll(async () => {
 });
 
 describe("tablero", () => {
+	it("la cobertura respeta los parámetros de programación (ADR 0033)", async () => {
+		const cover = async () => (await get(coordinator, "?weeks=4")).body.live.coverage;
+		const before = await cover();
+		const asset = await env.DB.prepare(
+			"SELECT id FROM assets WHERE active = 1 AND status = 'active' AND room_id IS NULL ORDER BY id LIMIT 1",
+		).first<{ id: string }>();
+		await run(
+			"INSERT INTO schedule_rules (asset_id, included, updated_at) VALUES (?, 0, '2026-01-01')",
+			asset?.id,
+		);
+		expect((await cover()).total).toBe(before.total - 1);
+		await run("DELETE FROM schedule_rules");
+	});
+
 	it("calcula indicadores, periodo anterior, tendencia y gráfico de control", async () => {
 		const { status, body } = await get(coordinator, "?weeks=4");
 		expect(status).toBe(200);

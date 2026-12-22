@@ -1,6 +1,9 @@
 import { useId, useLayoutEffect, useRef, useState } from "react";
 import { cx } from "./cx.ts";
 
+type Tone = "pending" | "fail" | "ok";
+const FILL: Record<Tone, string> = { pending: "bg-pending", fail: "bg-fail-strong", ok: "bg-ok" };
+
 /**
  * Selector de opciones excluyentes (radio nativo, navegable con flechas). La marca de
  * selección se desliza entre opciones. Con `size="field"` cada opción mide 56 px.
@@ -15,7 +18,8 @@ export function Segmented<T extends string>({
 	error,
 }: {
 	legend: string;
-	options: ReadonlyArray<{ value: T; label: string }>;
+	/** `tone` colorea la opción cuando está elegida; el texto sigue diciendo el estado. */
+	options: ReadonlyArray<{ value: T; label: string; tone?: Tone }>;
 	value: T | null;
 	onChange: (value: T) => void;
 	size?: "field" | "desk";
@@ -23,6 +27,8 @@ export function Segmented<T extends string>({
 	error?: string | undefined;
 }) {
 	const name = useId();
+	const tone = options.find((o) => o.value === value)?.tone;
+	const fill = tone ? FILL[tone] : "bg-ink";
 	const track = useRef<HTMLDivElement>(null);
 	const [thumb, setThumb] = useState<{ x: number; y: number; w: number; h: number } | null>(null);
 	useLayoutEffect(() => {
@@ -56,14 +62,17 @@ export function Segmented<T extends string>({
 			<div
 				ref={track}
 				className={cx(
-					"relative flex flex-wrap rounded-md border bg-paper-raised p-0.5",
-					error ? "border-2 border-fail" : "border-control",
+					"relative flex flex-wrap rounded-md border bg-paper-sunk/80 p-1 shadow-[inset_0_1px_3px_rgb(15_35_64/0.12)]",
+					error ? "border-2 border-fail" : "border-control/80",
 				)}
 			>
 				{thumb && (
 					<span
 						aria-hidden="true"
-						className="absolute top-0 left-0 rounded-sm bg-ink shadow-(--shadow-control) transition-[transform,width] duration-(--duration-settle) ease-(--ease-settle)"
+						className={cx(
+							"absolute top-0 left-0 rounded-sm shadow-(--shadow-control) transition-[transform,width,background-color] duration-(--duration-settle) ease-(--ease-settle)",
+							fill,
+						)}
 						style={{
 							transform: `translate(${thumb.x}px, ${thumb.y}px)`,
 							width: thumb.w,
@@ -82,7 +91,7 @@ export function Segmented<T extends string>({
 							option.value === value
 								? thumb
 									? "text-paper"
-									: "bg-ink text-paper"
+									: cx(fill, "text-paper")
 								: "text-graphite hover:text-ink",
 						)}
 					>

@@ -1,9 +1,13 @@
 import { describe, expect, it } from "vite-plus/test";
 import type { MonthAsset, MonthOrder } from "../../../src/client/routes/schedule/api.ts";
+import { DEFAULT_RULE } from "../../../src/shared/index.ts";
 import {
 	buildEntries,
 	groupByDate,
 	hours,
+	ruleSummary,
+	SKIPPED,
+	skipReason,
 } from "../../../src/client/routes/schedule/month-model.ts";
 
 const asset = (id: string): MonthAsset => ({
@@ -19,6 +23,9 @@ const asset = (id: string): MonthAsset => ({
 	minutes: 30,
 	lastVisit: null,
 	overdueSince: null,
+	plannedBefore: null,
+	typeMinutes: 30,
+	...DEFAULT_RULE,
 });
 const order = (assetId: string, status: MonthOrder["status"], date: string): MonthOrder => ({
 	id: `${assetId}-${date}`,
@@ -31,6 +38,7 @@ const order = (assetId: string, status: MonthOrder["status"], date: string): Mon
 describe("mes de programación", () => {
 	const context = {
 		today: "2027-01-15",
+		month: "2027-01",
 		assets: ["a", "b", "c", "d", "e"].map(asset),
 		orders: [
 			order("a", "scheduled", "2027-01-20"),
@@ -70,5 +78,34 @@ describe("mes de programación", () => {
 
 	it("escribe la carga en horas y minutos", () => {
 		expect([0, 45, 60, 150].map(hours)).toEqual(["0 min", "45 min", "1 h", "2 h 30 min"]);
+	});
+
+	it("separa lo que no entra este mes y dice por qué", () => {
+		const manual = { ...asset("m"), included: false };
+		const quarterly = { ...asset("t"), everyMonths: 3, lastVisit: "2026-12-04" };
+		const planned = { ...asset("p"), everyMonths: 2, plannedBefore: "2026-12-30" };
+		const entries = buildEntries(
+			{ ...context, assets: [manual, quarterly, planned, asset("n")], orders: [] },
+			[{ assetId: "m", date: "2027-01-21" }],
+		);
+		// Lo que se pone a mano en la propuesta entra aunque no sea automático.
+		expect(entries.map((e) => e.state)).toEqual(["proposed", "skipped", "skipped", "none"]);
+		expect(groupByDate(entries).map(([d]) => d)).toEqual(["", "2027-01-21", SKIPPED]);
+		expect(skipReason(manual)).toBe("Solo a mano");
+		expect(skipReason(quarterly)).toMatch(/^Toca en marzo/);
+	});
+
+	it("resume los parámetros en una frase", () => {
+		expect(ruleSummary(DEFAULT_RULE)).toBe("cada mes, cualquier día hábil");
+		expect(
+			ruleSummary({
+				...DEFAULT_RULE,
+				everyMonths: 2,
+				preferredWeek: 1,
+				preferredWeekday: 2,
+				groupName: "UCI",
+			}),
+		).toBe("cada 2 meses, primera semana, martes, en el grupo UCI");
+		expect(ruleSummary({ ...DEFAULT_RULE, included: false })).toMatch(/a mano/);
 	});
 });

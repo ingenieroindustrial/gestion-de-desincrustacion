@@ -8,7 +8,7 @@ Guía rápida para el celular (ADR 0028). El trabajo lo hace siempre **GRUPO ELI
 Abra la aplicación en el navegador del celular y elija «Agregar a la pantalla de inicio». Así abre aunque no haya señal.
 
 ## Marcar una visita
-1. Abra **Seguimiento**. Arriba está el avance del mes; debajo, las visitas **vencidas**, **para hoy**, de los **próximos 7 días** y **más adelante**. Cada una dice hace cuánto venció o cuándo toca.
+1. Abra **Seguimiento**. Arriba está el avance del mes; debajo, las visitas **vencidas**, **para hoy**, de los **próximos 7 días** y **más adelante**. Cada una dice hace cuánto venció o cuándo toca. El color ayuda a ubicarse: **naranja** lo pendiente, **rojo** lo vencido y **verde** lo realizado.
 2. Separe **Habitaciones** o **Equipos**, y filtre por sede, piso o servicio.
 3. Toque **Realizada**. La visita entra sola en el [informe de rondas](ronda-e-informe.md) con la fecha de hoy.
 4. El aviso verde ofrece lo que suele seguir:

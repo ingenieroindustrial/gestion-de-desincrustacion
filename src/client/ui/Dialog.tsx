@@ -4,7 +4,7 @@ import { cx } from "./cx.ts";
 
 /**
  * Hoja lateral sobre `<dialog>` nativo: atrapa el foco, cierra con Escape y
- * devuelve el foco al control que la abrió. En teléfono ocupa toda la pantalla.
+ * devuelve el foco al control que la abrió. En escritorio flota separada del borde. En teléfono ocupa toda la pantalla.
  */
 export function Dialog({
 	open,
@@ -35,8 +35,8 @@ export function Dialog({
 			aria-labelledby={titleId}
 			onClose={onClose}
 			className={cx(
-				"sheet m-0 ml-auto h-dvh max-h-none w-full max-w-none bg-paper p-0 text-ink backdrop:bg-night/40",
-				"md:w-[480px] md:border-l md:border-rule md:shadow-(--shadow-raised)",
+				"sheet m-0 ml-auto h-dvh max-h-none w-full max-w-none p-0 text-ink backdrop:bg-night/35",
+				"md:my-3 md:mr-3 md:h-[calc(100dvh-1.5rem)] md:w-[480px] md:rounded-lg md:border md:border-(--rim) md:shadow-(--shadow-float)",
 			)}
 		>
 			{open && (

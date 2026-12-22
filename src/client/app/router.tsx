@@ -38,6 +38,7 @@ const HolidaysPage = lazyNamed(
 	() => import("../routes/schedule/plans/HolidaysPage.tsx"),
 	"HolidaysPage",
 );
+const RulesPage = lazyNamed(() => import("../routes/schedule/RulesPage.tsx"), "RulesPage");
 const MonthPage = lazyNamed(() => import("../routes/schedule/MonthPage.tsx"), "MonthPage");
 const OrdersPage = lazyNamed(() => import("../routes/schedule/OrdersPage.tsx"), "OrdersPage");
 const RoundsPage = lazyNamed(() => import("../routes/round/RoundsPage.tsx"), "RoundsPage");
@@ -258,6 +259,15 @@ const scheduleRoute = createRoute({
 	path: "/programacion",
 	component: () => <MonthPage />,
 });
+const scheduleRulesRoute = createRoute({
+	getParentRoute: () => appRoute,
+	path: "/programacion/parametros",
+	validateSearch: z.object({ buscar: z.string().optional().catch(undefined) }),
+	component: function ScheduleRules() {
+		const { buscar } = scheduleRulesRoute.useSearch();
+		return <RulesPage key={buscar} initialSearch={buscar ?? ""} />;
+	},
+});
 const batchesRoute = createRoute({
 	getParentRoute: () => appRoute,
 	path: "/programacion/lotes",
@@ -363,6 +373,7 @@ export const router = createRouter({
 			assetQrRoute,
 			scheduleRoute,
 			ordersRoute,
+			scheduleRulesRoute,
 			batchesRoute,
 			holidaysRoute,
 			scheduleImportRoute,

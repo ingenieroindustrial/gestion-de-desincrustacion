@@ -15,9 +15,11 @@ const fresh = () =>
 				specificLocation: "Cubículo 101",
 				equipment: [{ name: "Monitor", serial: "MN-1" }],
 				surfaces: ["Baranda", "Manija"],
+				minutes: 40,
 			},
 		},
 		"2027-01-15",
+		"10:20",
 	);
 
 /** Borrador con el equipo revisado y la primera superficie sin cumplir. */
@@ -35,6 +37,7 @@ describe("borrador de la ronda", () => {
 	it("empieza con los equipos y superficies de la visita anterior", () => {
 		const draft = fresh();
 		expect(draft.specificLocation).toBe("Cubículo 101");
+		expect([draft.startTime, draft.endTime]).toEqual(["09:40", "10:20"]);
 		expect(draft.equipment.map((e) => [e.name, e.serial])).toEqual([["Monitor", "MN-1"]]);
 		expect(draft.readings.map((r) => r.surface)).toEqual(["Baranda", "Manija"]);
 	});
@@ -47,7 +50,7 @@ describe("borrador de la ronda", () => {
 		expect(result.ok && result.content.readings).toEqual([
 			{ surface: "Baranda", rlu: 900, meets: false, retestRlu: 40, retestMeets: true, notes: null },
 		]);
-		expect(result.ok && result.content.startTime).toBeNull();
+		expect(result.ok && result.content.startTime).toBe("09:40");
 	});
 
 	it("descarta la segunda medición si la primera pasa a cumplir", () => {

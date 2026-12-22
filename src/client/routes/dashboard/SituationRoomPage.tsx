@@ -87,7 +87,7 @@ export function SituationRoomPage({ search }: { search: DashboardSearch }) {
 	};
 
 	return (
-		<div ref={root} className="fixed inset-0 z-40 flex flex-col overflow-auto bg-paper text-ink">
+		<div ref={root} className="fixed inset-0 z-40 flex flex-col ambient overflow-auto text-ink">
 			<header className="flex flex-wrap items-center justify-between gap-4 border-b border-rule px-6 py-4">
 				<div>
 					<p className="eyebrow">Sala de situación · desincrustación</p>

@@ -3,6 +3,7 @@ import {
 	type RoundContent,
 	roundContentSchema,
 } from "../../../shared/round/schemas.ts";
+import { autoTimes } from "../../../shared/round/hours.ts";
 import type { RoundDetail } from "./api.ts";
 
 /** Lo que se escribe en pantalla: textos y elecciones todavía sin validar. */
@@ -89,12 +90,15 @@ export function fromContent(c: RoundContent): RoundDraft {
 }
 
 /** Una ronda nueva empieza con los equipos y las superficies de la visita anterior. */
-export function freshDraft(detail: Pick<RoundDetail, "suggestions">, today: string): RoundDraft {
+export function freshDraft(
+	detail: Pick<RoundDetail, "suggestions">,
+	date: string,
+	markedAt: string,
+): RoundDraft {
 	const { suggestions } = detail;
 	return {
-		roundDate: today,
-		startTime: "",
-		endTime: "",
+		roundDate: date,
+		...autoTimes(markedAt, suggestions.minutes ?? 45),
 		specificLocation: suggestions.specificLocation,
 		equipment: suggestions.equipment.map((e) => newEquipment(e.name, e.serial ?? "")),
 		otherNotes: "",

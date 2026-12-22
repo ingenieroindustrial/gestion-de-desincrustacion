@@ -46,6 +46,7 @@ interface RoundOrder {
 	assetCode: string;
 	assetName: string;
 	assetClass: "room" | "equipment";
+	unitId: string;
 	unitName: string;
 	floorName: string;
 	siteId: string;
@@ -54,7 +55,7 @@ interface RoundOrder {
 
 const ORDER_SELECT = `SELECT w.id, w.code, w.status, w.scheduled_date AS scheduledDate, w.done_at AS doneAt,
 	w.closed_at AS closedAt, a.id AS assetId, a.code AS assetCode, a.name AS assetName, a.class AS assetClass,
-	u.name AS unitName, f.name AS floorName, f.site_id AS siteId, s.name AS siteName`;
+	a.unit_id AS unitId, u.name AS unitName, f.name AS floorName, f.site_id AS siteId, s.name AS siteName`;
 const ORDER_FROM = `FROM work_orders w JOIN assets a ON a.id = w.asset_id JOIN units u ON u.id = a.unit_id
 	JOIN floors f ON f.id = u.floor_id JOIN sites s ON s.id = f.site_id`;
 
@@ -189,7 +190,7 @@ async function rluLimit(db: D1Database): Promise<number | null> {
 async function suggestions(db: D1Database, order: RoundOrder) {
 	const lastRound = `SELECT r.id FROM rounds r JOIN work_orders w ON w.id = r.work_order_id
 		WHERE w.asset_id = ?1 AND w.id <> ?2 AND w.status <> 'cancelled' ORDER BY r.round_date DESC LIMIT 1`;
-	const [equipment, surfaces, roomAssets, checkpoints] = await db.batch([
+	const [equipment, surfaces, roomAssets, checkpoints, duration] = await db.batch([
 		db
 			.prepare(
 				`SELECT name, serial FROM round_equipment WHERE round_id = (${lastRound}) ORDER BY sort_order`,
@@ -214,12 +215,19 @@ async function suggestions(db: D1Database, order: RoundOrder) {
 				ORDER BY c.sort_order`,
 			)
 			.bind(order.assetId),
+		db
+			.prepare(
+				"SELECT COALESCE(r.own_minutes, t.standard_minutes) AS minutes FROM assets a JOIN asset_types t ON t.id = a.asset_type_id LEFT JOIN schedule_rules r ON r.asset_id = a.id WHERE a.id = ?",
+			)
+			.bind(order.assetId),
 	]);
 	const pick = <T>(first: D1Result | undefined, second: D1Result | undefined) =>
 		((first?.results.length ? first.results : second?.results) ?? []) as T[];
 	return {
 		specificLocation: `${order.assetName} · ${order.assetCode}`,
 		equipment: pick<{ name: string; serial: string | null }>(equipment, roomAssets),
+		/** Duración estándar del tipo de activo, para proponer la hora de inicio. */
+		minutes: (duration?.results[0] as { minutes: number | null } | undefined)?.minutes ?? 45,
 		surfaces: pick<{ surface: string }>(surfaces, checkpoints).map((s) => s.surface),
 	};
 }

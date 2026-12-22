@@ -266,7 +266,7 @@ function ParametersTab({ canWrite }: { canWrite: boolean }) {
 								type="button"
 								aria-current={group === g.key ? "true" : undefined}
 								onClick={() => setGroup(g.key)}
-								className={`min-h-10 w-full rounded-sm px-3 text-left text-sm ${group === g.key ? "bg-highlight font-semibold text-ink" : "text-graphite hover:bg-paper-sunk"}`}
+								className={`min-h-10 w-full rounded-sm px-3 text-left text-sm ${group === g.key ? "bg-highlight font-semibold text-ink" : "text-graphite hover:bg-highlight/50"}`}
 							>
 								{g.label}
 							</button>
@@ -275,7 +275,7 @@ function ParametersTab({ canWrite }: { canWrite: boolean }) {
 				</ul>
 			</nav>
 			<section aria-label={SETTING_GROUPS.find((g) => g.key === group)?.label}>
-				<ul className="flex flex-col">
+				<ul className="surface flex flex-col px-5 py-1 [&>li:first-child]:border-t-0">
 					{rows.map((row) => (
 						<SettingEditor key={`${row.key}-${row.version}`} row={row} canWrite={canWrite} />
 					))}
@@ -332,75 +332,79 @@ function TargetsTab({ canWrite }: { canWrite: boolean }) {
 					{problemText(save.error)}
 				</Message>
 			)}
-			<table className="w-full max-w-4xl text-sm">
-				<thead>
-					<tr className="border-b border-rule text-left text-xs text-graphite">
-						<th scope="col" className="py-2 font-semibold">
-							Indicador
-						</th>
-						<th scope="col" className="py-2 font-semibold">
-							Meta vigente
-						</th>
-						<th scope="col" className="py-2 font-semibold">
-							Nueva meta
-						</th>
-					</tr>
-				</thead>
-				<tbody>
-					{targets.data.map((t) => (
-						<tr key={t.kpiKey} className="border-b border-rule align-top">
-							<th scope="row" className="py-2 pr-3 text-left font-normal">
-								<span className="font-semibold">{t.label}</span>
-								<span className="block text-xs text-graphite">
-									{t.higherIsBetter ? "Mayor es mejor" : "Menor es mejor"}
-								</span>
+			<div className="surface table-panel max-w-4xl overflow-x-auto">
+				<table className="w-full text-sm">
+					<thead>
+						<tr className="border-b border-rule text-left text-xs text-graphite">
+							<th scope="col" className="py-2 font-semibold">
+								Indicador
 							</th>
-							<td className="py-2 pr-3">
-								<span className="font-mono font-semibold tabular">
-									{t.target === null ? "Sin meta" : formatPercent(t.target, 1)}
-								</span>
-								{t.isExample && <span className="block text-2xs text-caution">{EXAMPLE_NOTE}</span>}
-								{t.validFrom && (
-									<span className="block text-2xs text-graphite">
-										Desde {formatDateTime(t.validFrom)}
-									</span>
-								)}
-							</td>
-							<td className="py-2">
-								{canWrite && (
-									<form
-										className="flex items-end gap-2"
-										onSubmit={(e) => {
-											e.preventDefault();
-											const n = Number(drafts[t.kpiKey]);
-											if (Number.isFinite(n)) save.mutate({ kpiKey: t.kpiKey, target: n / 100 });
-										}}
-									>
-										<Field
-											label={`Nueva meta de ${t.label}`}
-											className="w-28"
-											type="number"
-											min={0}
-											max={100}
-											step={0.1}
-											suffix="%"
-											value={drafts[t.kpiKey] ?? ""}
-											onChange={(e) => setDrafts({ ...drafts, [t.kpiKey]: e.target.value })}
-										/>
-										<Button
-											type="submit"
-											variant="secondary"
-											disabled={!drafts[t.kpiKey] || save.isPending}
-										>
-											Guardar
-										</Button>
-									</form>
-								)}
-							</td>
+							<th scope="col" className="py-2 font-semibold">
+								Meta vigente
+							</th>
+							<th scope="col" className="py-2 font-semibold">
+								Nueva meta
+							</th>
 						</tr>
-					))}
-				</tbody>
-			</table>
+					</thead>
+					<tbody>
+						{targets.data.map((t) => (
+							<tr key={t.kpiKey} className="border-b border-rule align-top">
+								<th scope="row" className="py-2 pr-3 text-left font-normal">
+									<span className="font-semibold">{t.label}</span>
+									<span className="block text-xs text-graphite">
+										{t.higherIsBetter ? "Mayor es mejor" : "Menor es mejor"}
+									</span>
+								</th>
+								<td className="py-2 pr-3">
+									<span className="font-mono font-semibold tabular">
+										{t.target === null ? "Sin meta" : formatPercent(t.target, 1)}
+									</span>
+									{t.isExample && (
+										<span className="block text-2xs text-caution">{EXAMPLE_NOTE}</span>
+									)}
+									{t.validFrom && (
+										<span className="block text-2xs text-graphite">
+											Desde {formatDateTime(t.validFrom)}
+										</span>
+									)}
+								</td>
+								<td className="py-2">
+									{canWrite && (
+										<form
+											className="flex items-end gap-2"
+											onSubmit={(e) => {
+												e.preventDefault();
+												const n = Number(drafts[t.kpiKey]);
+												if (Number.isFinite(n)) save.mutate({ kpiKey: t.kpiKey, target: n / 100 });
+											}}
+										>
+											<Field
+												label={`Nueva meta de ${t.label}`}
+												className="w-28"
+												type="number"
+												min={0}
+												max={100}
+												step={0.1}
+												suffix="%"
+												value={drafts[t.kpiKey] ?? ""}
+												onChange={(e) => setDrafts({ ...drafts, [t.kpiKey]: e.target.value })}
+											/>
+											<Button
+												type="submit"
+												variant="secondary"
+												disabled={!drafts[t.kpiKey] || save.isPending}
+											>
+												Guardar
+											</Button>
+										</form>
+									)}
+								</td>
+							</tr>
+						))}
+					</tbody>
+				</table>
+			</div>
 		</div>
 	);
 }

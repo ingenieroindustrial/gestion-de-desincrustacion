@@ -1,6 +1,7 @@
 import {
 	CalendarPlusIcon,
 	CheckCircleIcon,
+	MinusCircleIcon,
 	ClockIcon,
 	PencilSimpleIcon,
 	SparkleIcon,
@@ -10,7 +11,14 @@ import { formatIsoDay } from "../../../shared/format.ts";
 import { isoWeekday, WEEKDAY_LABELS } from "../../../shared/scheduling/days.ts";
 import { cx } from "../../ui/cx.ts";
 import { step } from "../../ui/motion.tsx";
-import { type Entry, type EntryState, groupByDate, hours } from "./month-model.ts";
+import {
+	type Entry,
+	type EntryState,
+	groupByDate,
+	hours,
+	SKIPPED,
+	skipReason,
+} from "./month-model.ts";
 
 export const ENTRY_STATES: Record<
 	EntryState,
@@ -21,6 +29,12 @@ export const ENTRY_STATES: Record<
 		Icon: CalendarPlusIcon,
 		tone: "text-graphite",
 		chip: "border-dashed border-control bg-paper text-ink",
+	},
+	skipped: {
+		label: "No entra este mes",
+		Icon: MinusCircleIcon,
+		tone: "text-graphite",
+		chip: "border-rule bg-paper-sunk text-graphite",
 	},
 	proposed: {
 		label: "Propuesta",
@@ -62,52 +76,56 @@ export function MonthList({
 }) {
 	return (
 		<div className="flex flex-col gap-4">
-			{groupByDate(entries).map(([date, list], i) => (
-				<section
-					key={date || "sin-fecha"}
-					aria-label={date ? formatIsoDay(date) : "Sin programar"}
-					className="rise surface overflow-hidden md:grid md:grid-cols-[11rem_1fr]"
-					style={step(i)}
-				>
-					<header
-						className={cx(
-							"flex items-center gap-4 border-b border-rule px-4 py-3 md:flex-col md:items-start md:gap-1 md:border-r md:border-b-0 md:py-4",
-							date === today ? "bg-highlight" : "bg-paper-sunk/60",
-						)}
+			{groupByDate(entries).map(([key, list], i) => {
+				const date = key === SKIPPED ? "" : key;
+				const heading = key === SKIPPED ? "No entran este mes" : "Sin programar";
+				return (
+					<section
+						key={key || "sin-fecha"}
+						aria-label={date ? formatIsoDay(date) : heading}
+						className="rise surface overflow-hidden md:grid md:grid-cols-[11rem_1fr]"
+						style={step(i)}
 					>
-						{date ? (
-							<>
+						<header
+							className={cx(
+								"flex items-center gap-4 border-b border-rule px-4 py-3 md:flex-col md:items-start md:gap-1 md:border-r md:border-b-0 md:py-4",
+								date === today ? "bg-highlight" : "bg-paper-sunk/60",
+							)}
+						>
+							{date ? (
+								<>
+									<p className="flex flex-col">
+										<span className="text-xs text-graphite">
+											{date === today ? "Hoy, " : ""}
+											{WEEKDAY_LABELS[isoWeekday(date)].toLowerCase()}
+										</span>
+										<time dateTime={date} className="font-mono text-lg font-semibold">
+											{formatIsoDay(date)}
+										</time>
+									</p>
+									<p className="text-xs text-graphite tabular max-md:ml-auto max-md:text-right">
+										{list.length} {list.length === 1 ? names.one : names.many}
+										<br />
+										{hours(list.reduce((sum, e) => sum + e.asset.minutes, 0))}
+									</p>
+								</>
+							) : (
 								<p className="flex flex-col">
+									<span className="font-semibold">{heading}</span>
 									<span className="text-xs text-graphite">
-										{date === today ? "Hoy, " : ""}
-										{WEEKDAY_LABELS[isoWeekday(date)].toLowerCase()}
+										{list.length} {list.length === 1 ? names.one : names.many}
 									</span>
-									<time dateTime={date} className="font-mono text-lg font-semibold">
-										{formatIsoDay(date)}
-									</time>
 								</p>
-								<p className="text-xs text-graphite tabular max-md:ml-auto max-md:text-right">
-									{list.length} {list.length === 1 ? names.one : names.many}
-									<br />
-									{hours(list.reduce((sum, e) => sum + e.asset.minutes, 0))}
-								</p>
-							</>
-						) : (
-							<p className="flex flex-col">
-								<span className="font-semibold">Sin programar</span>
-								<span className="text-xs text-graphite">
-									{list.length} {list.length === 1 ? names.one : names.many}
-								</span>
-							</p>
-						)}
-					</header>
-					<ul className="divide-y divide-rule">
-						{list.map((e) => (
-							<EntryRow key={e.asset.id} entry={e} onOpen={onOpen} />
-						))}
-					</ul>
-				</section>
-			))}
+							)}
+						</header>
+						<ul className="divide-y divide-rule">
+							{list.map((e) => (
+								<EntryRow key={e.asset.id} entry={e} onOpen={onOpen} />
+							))}
+						</ul>
+					</section>
+				);
+			})}
 		</div>
 	);
 }
@@ -143,7 +161,7 @@ function EntryRow({ entry, onOpen }: { entry: Entry; onOpen: (entry: Entry) => v
 					)}
 				>
 					<Icon aria-hidden="true" size={16} />
-					{label}
+					{state === "skipped" ? skipReason(asset) : label}
 				</span>
 				<PencilSimpleIcon
 					aria-hidden="true"

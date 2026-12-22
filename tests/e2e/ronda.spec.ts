@@ -1,5 +1,13 @@
 import { expect, type Page, test } from "@playwright/test";
-import { expectAccessible, login, orders, pickPending, statusOf, USERS } from "./helpers.ts";
+import {
+	expectAccessible,
+	getJson,
+	login,
+	orders,
+	pickPending,
+	statusOf,
+	USERS,
+} from "./helpers.ts";
 
 /**
  * Flujo completo del rediseño (ADR 0027 a 0029): programar el mes, marcar en Seguimiento
@@ -142,9 +150,69 @@ test("ronda: se llena con luminometría, la firman los tres y sale el informe", 
 	await expect.poll(() => statusOf(page, room.id)).toBe("closed");
 	const [signed] = await orders(page, `q=${room.code}`);
 	expect(signed).toMatchObject({ round: "signed", signatures: 3 });
-	await page.getByRole("link", { name: "Ver informe" }).click();
+	await page.getByRole("link", { name: "Ver hoja del día" }).first().click();
 	await expect(
-		page.getByRole("region", { name: "Vista previa del informe" }).getByText("Persona de Ejemplo"),
+		page
+			.getByRole("region", { name: /^Hoja de / })
+			.getByRole("img", { name: /Persona de Ejemplo/ }),
 	).toHaveCount(3);
 	await expectAccessible(page);
+});
+
+test("informe por servicio: las visitas del día van en una hoja y se firman una sola vez", async ({
+	page,
+}) => {
+	await login(page, USERS.biomedical);
+	const pending = await orders(
+		page,
+		"statuses=scheduled&round=none&assetClass=equipment&sort=date",
+	);
+	const first = pending.find((a) => pending.some((b) => b !== a && b.unitId === a.unitId));
+	const pair = pending.filter((o) => o.unitId === first?.unitId).slice(0, 2);
+	expect(pair).toHaveLength(2);
+	// Un día sin más visitas, para que la hoja tenga solo estas dos.
+	let day = "";
+	for (let i = 1; i <= 28 && !day; i++) {
+		const candidate = `2026-01-${String(i).padStart(2, "0")}`;
+		const report = await getJson<{ items: unknown[] }>(
+			page,
+			`/rounds/report?from=${candidate}&to=${candidate}`,
+		);
+		if (report.items.length === 0) day = candidate;
+	}
+	for (const o of pair) {
+		await page.request.post(`/api/v1/work-orders/${o.id}/done`, { data: { doneOn: day } });
+		const saved = await page.request.post(`/api/v1/rounds/${o.id}`, {
+			data: {
+				roundDate: day,
+				startTime: "08:00",
+				endTime: "09:00",
+				specificLocation: o.assetCode,
+				equipment: [{ name: "Monitor", physicalState: "ok", functionalState: "ok" }],
+				readings: [{ surface: "Pantalla", rlu: 40, meets: true }],
+				batteryConnected: true,
+				capturedAt: new Date().toISOString(),
+			},
+		});
+		expect(saved.ok()).toBe(true);
+	}
+	await page.goto(`/ronda/informe?from=${day}&to=${day}`);
+	await expect(page.getByText("2 visitas realizadas en 1 hoja")).toBeVisible();
+	await page.getByRole("link", { name: /^Ver hoja y firmar/ }).click();
+	const sheet = page.getByRole("region", { name: /^Hoja de / });
+	await expect(sheet).toHaveCount(1);
+	for (const o of pair) await expect(sheet.getByText(o.assetCode).first()).toBeAttached();
+	await expectAccessible(page);
+
+	for (const role of ["entregado por", "recibido por"]) {
+		await page.getByRole("button", { name: `Firmar la hoja: ${role}` }).click();
+		const dialog = page.getByRole("dialog");
+		await dialog.getByLabel("Nombre completo").fill("Persona de Ejemplo");
+		await drawSignature(page);
+		await dialog.getByRole("checkbox").check();
+		await dialog.getByRole("button", { name: "Firmar" }).click();
+		await expect(dialog).toBeHidden();
+	}
+	for (const o of pair) await expect.poll(() => statusOf(page, o.id)).toBe("closed");
+	await expect(sheet.getByRole("img", { name: /Persona de Ejemplo/ })).toHaveCount(2);
 });

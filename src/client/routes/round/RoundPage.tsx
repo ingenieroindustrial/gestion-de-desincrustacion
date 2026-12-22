@@ -16,6 +16,7 @@ import {
 	type RoundSave,
 	type RoundSign,
 } from "../../../shared/round/schemas.ts";
+import { bogotaHhmm } from "../../../shared/schemas/work-orders.ts";
 import { todayInBogota } from "../../../shared/work-order/overdue.ts";
 import { rolesOf, useSession } from "../../auth/session.ts";
 import { api, ApiProblem } from "../../lib/api.ts";
@@ -33,7 +34,7 @@ import { OutboxBar } from "../../ui/OutboxBar.tsx";
 import { PageHeader } from "../common/PageHeader.tsx";
 import { ORDERS_KEY } from "../schedule/api.ts";
 import { TeamTag } from "../schedule/filters.tsx";
-import { type RoundDetail, ROUNDS_KEY, roundQuery } from "./api.ts";
+import { type RoundDetail, type RoundOrder, ROUNDS_KEY, roundQuery } from "./api.ts";
 import {
 	type DraftErrors,
 	fingerprint,
@@ -67,10 +68,30 @@ interface LocalRound {
 	doneOn: string | null;
 }
 
-const newDraft = (detail: RoundDetail, local: LocalRound) => {
-	const { doneAt } = detail.order;
-	return freshDraft(detail, local.doneOn ?? todayInBogota(doneAt ? new Date(doneAt) : new Date()));
+/** Día en que se realizó, en hora de Bogotá. */
+const visitDay = (order: RoundOrder) =>
+	order.doneAt ? todayInBogota(new Date(order.doneAt)) : null;
+
+/** La hoja del servicio en el día de la visita; si sigue pendiente, solo esta ronda. */
+const sheetOf = (order: RoundOrder) => {
+	const day = visitDay(order);
+	return day
+		? {
+				from: day,
+				to: day,
+				siteId: order.siteId,
+				unitId: order.unitId,
+				view: "sheets" as const,
+			}
+		: { ids: order.id };
 };
+
+const newDraft = (detail: RoundDetail, local: LocalRound) =>
+	freshDraft(
+		detail,
+		local.doneOn ?? visitDay(detail.order) ?? todayInBogota(),
+		bogotaHhmm(detail.order.doneAt ?? new Date().toISOString()),
+	);
 
 /** Ronda de una visita (ADR 0029): llenar, firmar y ver el informe. */
 export function RoundPage({ id }: { id: string }) {
@@ -117,9 +138,13 @@ export function RoundPage({ id }: { id: string }) {
 							</Link>
 						)}
 						{detail.data?.round && (
-							<Link to="/ronda/informe" search={{ ids: id }} className={buttonClasses("secondary")}>
+							<Link
+								to="/ronda/informe"
+								search={sheetOf(detail.data.order)}
+								className={buttonClasses("secondary")}
+							>
 								<PrinterIcon aria-hidden="true" size={18} />
-								Ver informe
+								Ver hoja del día
 							</Link>
 						)}
 					</>
@@ -306,8 +331,13 @@ function RoundBody({ id, detail, local }: { id: string; detail: RoundDetail; loc
 							aria-label="Ronda guardada"
 						>
 							<RoundSheet
-								order={order}
-								round={{ ...content, signatures: round?.signatures ?? [] }}
+								visits={[
+									{
+										order,
+										visitDate: visitDay(order) ?? content.roundDate,
+										round: { ...content, signatures: round?.signatures ?? [] },
+									},
+								]}
 							/>
 						</div>
 					</>
@@ -425,6 +455,14 @@ function RoundBody({ id, detail, local }: { id: string; detail: RoundDetail; loc
 					canSign={canWrite}
 					blockedBy={!locked && dirty && content ? "Guarde los cambios para poder firmar." : null}
 				/>
+			)}
+			{canWrite && order.status === "done" && signatures.length < 3 && (
+				<p className="text-sm">
+					Si ese día hay más visitas de {order.unitName}, salen en la misma hoja y se firman juntas.{" "}
+					<Link to="/ronda/informe" search={sheetOf(order)}>
+						Ver la hoja del día
+					</Link>
+				</p>
 			)}
 			{canWrite &&
 				signatures.length > 0 &&

@@ -473,7 +473,7 @@ function Preview({
 					);
 				})}
 			</ul>
-			<div className="hidden overflow-x-auto md:block">
+			<div className="surface table-panel hidden overflow-x-auto md:block">
 				<table className="w-full border-collapse text-left text-sm">
 					<caption className="sr-only">Resultado por fila</caption>
 					<thead>

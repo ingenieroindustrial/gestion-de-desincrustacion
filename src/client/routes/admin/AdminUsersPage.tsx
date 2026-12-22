@@ -374,7 +374,7 @@ export function AdminUsersPage() {
 					)}
 					{users && users.length > 0 && (
 						<div
-							className="overflow-x-auto border-t border-ink"
+							className="surface table-panel overflow-x-auto"
 							tabIndex={0}
 							role="region"
 							aria-label="Usuarios (desplazable)"
