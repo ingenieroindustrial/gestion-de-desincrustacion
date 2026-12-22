@@ -18,6 +18,8 @@ Un instrumento clínico calibrado: papel y tinta en azul, números protagonistas
 - **Relieve:** `--shadow-control` en botones y selectores, `--shadow-pressed` al pulsar y `--shadow-float` en capas flotantes.
 - **Movimiento (ADR 0030):** 120, 180 y 220 ms con `ease-settle` en controles. Entradas `rise` (340 ms, escalonadas con `--i`), `pop`, `draw`, `grow-x`, `grow-y` y salida `leaving`; ninguna pasa de 620 ms. Con `prefers-reduced-motion` todo queda en 1 ms y sin retraso.
 
+- **Zero (ADR 0040):** la mascota va en el ingreso, en «¿Cómo funciona?» y en el vacío de Seguimiento. Máximo una en pantalla, siempre quieta antes de 5 s y nunca encima del contenido.
+
 ## Reglas
 - El estado nunca se comunica solo con color: siempre icono (Phosphor regular) y texto.
 - Foco: anillo `highlight` con borde `ink`.
