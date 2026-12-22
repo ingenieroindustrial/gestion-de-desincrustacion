@@ -32,21 +32,13 @@ describe("entradas del catálogo", () => {
 		);
 	});
 
-	it("servicio con ventana válida", () => {
-		const unit = {
-			floorId: "f",
-			name: "Cirugía",
-			riskLevel: "critical",
-			windowStart: "18:00",
-			windowEnd: "22:00",
-			skipSundays: false,
-			skipHolidays: true,
-		};
+	it("servicio", () => {
+		const unit = { floorId: "f", name: "Cirugía", riskLevel: "critical" };
 		expect(unitInput.safeParse(unit).success).toBe(true);
-		const bad = unitInput.safeParse({ ...unit, windowEnd: "17:00" });
-		expect(bad.error?.issues[0]?.path).toEqual(["windowEnd"]);
+		expect(firstMessage(unitInput.safeParse({ ...unit, riskLevel: "alto" }))).toBe(
+			"Elija el nivel de riesgo.",
+		);
 		expect(unitUpdate.safeParse({ name: "Cirugía general" }).success).toBe(true);
-		expect(unitUpdate.safeParse({ windowStart: "10:00", windowEnd: "09:00" }).success).toBe(false);
 	});
 
 	it("tipo de activo", () => {

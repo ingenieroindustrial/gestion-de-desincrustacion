@@ -30,6 +30,7 @@ import {
 	type Unit,
 	useCatalogList,
 } from "./api.ts";
+import { SiteSelect } from "../schedule/filters.tsx";
 import { type Option, ResourceSection } from "./ResourceSection.tsx";
 
 const can = (roles: Role[], allowed: Role[]) => roles.some((r) => allowed.includes(r));
@@ -52,6 +53,8 @@ export function StructureSection({ roles }: { roles: Role[] }) {
 	const siteName = byId(sites.data);
 	const floorById = byId(floors.data);
 	const siteOptions = opts(sites.data, (s) => s.name);
+	const [siteId, setSiteId] = useState<string>();
+	const search = siteId ? `siteId=${siteId}` : "";
 
 	return (
 		<div className="flex flex-col gap-10">
@@ -71,11 +74,16 @@ export function StructureSection({ roles }: { roles: Role[] }) {
 					{ name: "address", label: "Dirección (opcional)", kind: "text", optional: true },
 				]}
 			/>
+			<div className="self-start">
+				<SiteSelect value={siteId} onChange={setSiteId} />
+			</div>
 			<ResourceSection<Floor>
 				title="Pisos"
 				noun="piso"
 				path="/catalog/floors"
 				queryKey="floors"
+				search={search}
+				{...(siteId ? { defaults: { siteId } } : {})}
 				canWrite={canWrite}
 				rowName={(r) => `${r.name} · ${siteName.get(r.siteId)?.name ?? ""}`}
 				columns={[
@@ -94,17 +102,12 @@ export function StructureSection({ roles }: { roles: Role[] }) {
 			<ResourceSection<Unit>
 				title="Servicios"
 				noun="servicio"
-				description="La ventana horaria y los días que se evitan los usa el plan masivo al repartir la programación."
+				description="Los servicios operan 24 horas. La desincrustación se hace de lunes a viernes, de 7:00 a 17:00."
 				path="/catalog/units"
 				queryKey="units"
+				search={search}
 				canWrite={canWrite}
 				rowName={(r) => r.name}
-				defaults={{
-					windowStart: "07:00",
-					windowEnd: "19:00",
-					skipSundays: true,
-					skipHolidays: true,
-				}}
 				columns={[
 					{ header: "Servicio", cell: (r) => <span className="font-semibold">{r.name}</span> },
 					{
@@ -113,18 +116,6 @@ export function StructureSection({ roles }: { roles: Role[] }) {
 							`${siteName.get(r.siteId)?.name ?? ""} · ${floorById.get(r.floorId)?.name ?? ""}`,
 					},
 					{ header: "Riesgo", cell: (r) => RISK_LEVEL_LABELS[r.riskLevel] },
-					{
-						header: "Ventana",
-						cell: (r) => `${r.windowStart}–${r.windowEnd}`,
-						className: "font-mono tabular-nums whitespace-nowrap",
-					},
-					{
-						header: "Programa",
-						cell: (r) =>
-							[!r.skipSundays && "domingos", !r.skipHolidays && "festivos"].filter(Boolean).length
-								? `También ${[!r.skipSundays && "domingos", !r.skipHolidays && "festivos"].filter(Boolean).join(" y ")}`
-								: "Lunes a sábado hábiles",
-					},
 				]}
 				fields={[
 					{ name: "name", label: "Nombre", kind: "text" },
@@ -140,14 +131,6 @@ export function StructureSection({ roles }: { roles: Role[] }) {
 						kind: "select",
 						options: RISK_LEVELS.map((v) => ({ value: v, label: RISK_LEVEL_LABELS[v] })),
 					},
-					{ name: "windowStart", label: "Ventana desde", kind: "time", hint: "Hora de 24 h." },
-					{ name: "windowEnd", label: "Ventana hasta", kind: "time", hint: "Hora de 24 h." },
-					{ name: "skipSundays", label: "No programar los domingos", kind: "checkbox" },
-					{
-						name: "skipHolidays",
-						label: "No programar los festivos de Colombia",
-						kind: "checkbox",
-					},
 				]}
 			/>
 		</div>
@@ -157,6 +140,7 @@ export function StructureSection({ roles }: { roles: Role[] }) {
 export function AssetsSection({ roles }: { roles: Role[] }) {
 	const canWrite = can(roles, ["admin"]);
 	const [assetClass, setAssetClass] = useState<"room" | "equipment">("room");
+	const [siteId, setSiteId] = useState<string>();
 	const [unitId, setUnitId] = useState("");
 	const units = useCatalogList<Unit>("units", "/catalog/units");
 	const types = useCatalogList<AssetType>("asset-types", "/catalog/asset-types");
@@ -181,7 +165,13 @@ export function AssetsSection({ roles }: { roles: Role[] }) {
 			}
 			path="/catalog/assets"
 			queryKey="assets"
-			search={[`class=${assetClass}`, unitId ? `unitId=${unitId}` : ""].filter(Boolean).join("&")}
+			search={[
+				`class=${assetClass}`,
+				siteId ? `siteId=${siteId}` : "",
+				unitId ? `unitId=${unitId}` : "",
+			]
+				.filter(Boolean)
+				.join("&")}
 			canWrite={canWrite}
 			rowName={(r) => r.code}
 			defaults={{ unitId, status: "active" }}
@@ -197,9 +187,19 @@ export function AssetsSection({ roles }: { roles: Role[] }) {
 							{ value: "equipment", label: "Equipos" },
 						]}
 					/>
+					<SiteSelect
+						value={siteId}
+						onChange={(v) => {
+							setSiteId(v);
+							setUnitId("");
+						}}
+					/>
 					<Select
 						label="Servicio"
-						options={unitOptions}
+						options={opts(
+							units.data?.filter((u) => !siteId || u.siteId === siteId),
+							(u) => u.name,
+						)}
 						placeholder="Todos"
 						value={unitId}
 						onChange={(e) => setUnitId(e.target.value)}

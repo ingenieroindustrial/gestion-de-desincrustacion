@@ -1,4 +1,5 @@
 import { type Context, Hono } from "hono";
+import { WORK_END, WORK_START } from "../../shared/round/hours.ts";
 import { uuidv7, workOrderCode } from "../../shared/ids.ts";
 import {
 	addDays,
@@ -266,7 +267,7 @@ async function createWorkOrder(
 	const asset = await db
 		.prepare(
 			`SELECT a.id, a.code, a.class, a.status, a.active, a.room_id AS roomId, r.code AS roomCode,
-			u.window_start AS unitStart, u.window_end AS unitEnd, f.site_id AS siteId,
+			f.site_id AS siteId,
 			t.checkpoint_template_id AS templateId, t.protocol_id AS protocolId
 			FROM assets a JOIN units u ON u.id = a.unit_id JOIN floors f ON f.id = u.floor_id
 			JOIN asset_types t ON t.id = a.asset_type_id LEFT JOIN assets r ON r.id = a.room_id WHERE a.id = ?`,
@@ -280,8 +281,6 @@ async function createWorkOrder(
 			active: number;
 			roomId: string | null;
 			roomCode: string | null;
-			unitStart: string;
-			unitEnd: string;
 			siteId: string;
 			templateId: string | null;
 			protocolId: string | null;
@@ -329,8 +328,8 @@ async function createWorkOrder(
 		checkpointTemplateVersionId: template?.id ?? null,
 		protocolVersionId: protocol?.id ?? null,
 	};
-	const windowStart = body.windowStart ?? asset.unitStart;
-	const windowEnd = body.windowEnd ?? asset.unitEnd;
+	const windowStart = body.windowStart ?? WORK_START;
+	const windowEnd = body.windowEnd ?? WORK_END;
 	const id = uuidv7();
 	const [code] = await nextCodes(db, Number(body.scheduledDate.slice(0, 4)), 1);
 	await db
@@ -591,7 +590,7 @@ export const workOrderRoutes = new Hono<AppEnv>()
 		}
 		return c.json(result);
 	})
-	/** Cuentas de Seguimiento Biomédica: vencimientos, realizadas del mes y rondas sin firmar. */
+	/** Cuentas de Seguimiento Biomédica: vencimientos, realizadas del mes y rondas por firmar o por llenar. */
 	.get("/summary", async (c) => {
 		const user = c.get("user");
 		requireAny(user, READ_ORDERS);
@@ -609,9 +608,10 @@ export const workOrderRoutes = new Hono<AppEnv>()
 				SUM(wo.status IN ('done', 'closed') AND date(wo.done_at, '-5 hours') = ?1) AS doneToday,
 				SUM(wo.status IN ('done', 'closed') AND substr(wo.scheduled_date, 1, 7) = substr(?1, 1, 7)) AS doneMonth,
 				SUM(wo.status <> 'cancelled' AND substr(wo.scheduled_date, 1, 7) = substr(?1, 1, 7)) AS month,
-				SUM(wo.status = 'done') AS unsigned
+				SUM(wo.status <> 'cancelled' AND ${ROUND_FILTER.draft}) AS unsigned,
+				SUM(wo.status = 'done' AND ${ROUND_FILTER.none}) AS unfilled
 				FROM work_orders wo JOIN assets a ON a.id = wo.asset_id JOIN units u ON u.id = a.unit_id
-				JOIN floors f ON f.id = u.floor_id
+				JOIN floors f ON f.id = u.floor_id LEFT JOIN rounds rd ON rd.work_order_id = wo.id
 				WHERE wo.staged = 0 AND (?3 IS NULL OR f.site_id IN (SELECT value FROM json_each(?3)))
 				AND (?4 IS NULL OR f.site_id = ?4) AND (?5 IS NULL OR u.floor_id = ?5)
 				AND (?6 IS NULL OR a.unit_id = ?6) AND (?7 IS NULL OR a.class = ?7)`,

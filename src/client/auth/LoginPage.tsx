@@ -6,6 +6,7 @@ import logoUrl from "../assets/logo-medical.png";
 import { api, ApiProblem } from "../lib/api.ts";
 import { Button } from "../ui/Button.tsx";
 import { Field } from "../ui/Field.tsx";
+import { LegalFooter } from "../shell/LegalFooter.tsx";
 import { Message } from "../ui/Message.tsx";
 import { queryClient, type Session, sessionQuery } from "./session.ts";
 
@@ -113,6 +114,7 @@ export function LoginPage() {
 					</p>
 				</div>
 			</main>
+			<LegalFooter />
 		</div>
 	);
 }

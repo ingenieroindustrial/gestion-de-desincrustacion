@@ -27,6 +27,7 @@ const SCREENS: { user: keyof typeof USERS | null; paths: string[] }[] = [
 			"/notificaciones",
 			"/catalogo",
 			"/perfil",
+			"/legal",
 		],
 	},
 	{

@@ -45,18 +45,19 @@ describe("orden manual", () => {
 	let id: string;
 	const base = { assetId: "a1", scheduledDate: "2027-01-12", kind: "scheduled" };
 
-	it("crea con la ventana del servicio y el consecutivo del año", async () => {
+	it("crea con la jornada de 7:00 a 17:00 y el consecutivo del año", async () => {
 		const r = await create(coord, base);
 		expect(r.status).toBe(201);
 		const body = await json(r);
 		expect(body).toMatchObject({ code: "DES-2027-000042", status: "scheduled" });
 		id = body.id as string;
 		const row = await env.DB.prepare(
-			"SELECT window_start AS s, versions_snapshot_json AS v FROM work_orders WHERE id = ?",
+			"SELECT window_start AS s, window_end AS e, versions_snapshot_json AS v FROM work_orders WHERE id = ?",
 		)
 			.bind(id)
-			.first<{ s: string; v: string }>();
-		expect(row?.s.startsWith("2027-01-12T")).toBe(true);
+			.first<{ s: string; e: string; v: string }>();
+		// 7:00 y 17:00 de Bogotá, sin importar el horario del servicio (ADR 0034).
+		expect([row?.s, row?.e]).toEqual(["2027-01-12T12:00:00.000Z", "2027-01-12T22:00:00.000Z"]);
 		expect(JSON.parse(row?.v ?? "{}")).toMatchObject({ checkpointTemplateVersionId: "tv1" });
 	});
 
@@ -117,6 +118,9 @@ describe("Seguimiento Biomédica: realizada y pendiente (ADR 0028)", () => {
 		const r = await json(await post(bio, "now", "done"));
 		expect(r).toMatchObject({ status: "done" });
 		expect(await orderRow("now")).toMatchObject({ status: "done", doneBy: "user-bio.wo" });
+		// Realizada sin ronda: está por llenar, todavía no por firmar.
+		const summary = await json(await bio.request("GET", "/api/v1/work-orders/summary"));
+		expect(summary).toMatchObject({ counts: { unsigned: 0, unfilled: 1 } });
 		expect(await orderRow("late")).toMatchObject({ status: "cancelled", reason: "carried_over" });
 		expect((await post(bio, "now", "done")).status).toBe(409);
 	});

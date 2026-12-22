@@ -68,7 +68,7 @@ export function RulesPage({ initialSearch }: { initialSearch: string }) {
 				se programan juntos.
 			</PageHeader>
 			<div className="flex flex-col gap-5 px-4 py-6 md:px-8">
-				{(sites.data?.length ?? 0) > 1 && (
+				{siteId && (
 					<Select
 						label="Sede"
 						className="self-start"

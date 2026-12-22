@@ -270,7 +270,7 @@ export function ScheduleImportPage({ roles }: { roles: Role[] }) {
 							<h2 className="font-semibold text-ink">Cargue el archivo</h2>
 							<p className="text-sm text-graphite">
 								Excel (.xlsx) o CSV, máximo {formatInteger(SCHEDULE_IMPORT_MAX_ROWS)} filas. Si no
-								hay horas, cada orden usa la ventana de su servicio.
+								hay horas, cada orden usa la jornada de 7:00 a 17:00.
 							</p>
 							<div>
 								<label

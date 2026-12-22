@@ -38,6 +38,7 @@ const HolidaysPage = lazyNamed(
 	() => import("../routes/schedule/plans/HolidaysPage.tsx"),
 	"HolidaysPage",
 );
+const LegalPage = lazyNamed(() => import("../routes/common/LegalPage.tsx"), "LegalPage");
 const RulesPage = lazyNamed(() => import("../routes/schedule/RulesPage.tsx"), "RulesPage");
 const MonthPage = lazyNamed(() => import("../routes/schedule/MonthPage.tsx"), "MonthPage");
 const OrdersPage = lazyNamed(() => import("../routes/schedule/OrdersPage.tsx"), "OrdersPage");
@@ -143,6 +144,11 @@ const profileRoute = createRoute({
 	getParentRoute: () => appRoute,
 	path: "/perfil",
 	component: ProfilePage,
+});
+const legalRoute = createRoute({
+	getParentRoute: () => appRoute,
+	path: "/legal",
+	component: () => <LegalPage />,
 });
 const usersRoute = createRoute({
 	getParentRoute: () => appRoute,
@@ -312,7 +318,11 @@ const ordersRoute = createRoute({
 const roundsRoute = createRoute({
 	getParentRoute: () => appRoute,
 	path: "/ronda",
-	component: RoundsPage,
+	validateSearch: z.object({ ver: z.enum(["fill", "sign", "signed"]).optional().catch(undefined) }),
+	component: function Rounds() {
+		const { ver } = roundsRoute.useSearch();
+		return <RoundsPage key={ver} initialView={ver ?? "fill"} />;
+	},
 });
 const roundRoute = createRoute({
 	getParentRoute: () => appRoute,
@@ -355,6 +365,7 @@ export const router = createRouter({
 			indexRoute,
 			changePasswordRoute,
 			profileRoute,
+			legalRoute,
 			usersRoute,
 			dashboardRoute,
 			drillRoute,

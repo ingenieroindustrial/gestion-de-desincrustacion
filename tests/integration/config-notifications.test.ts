@@ -124,7 +124,7 @@ describe("configuración (§4.11)", () => {
 			await admin.request("GET", "/api/v1/admin/config/settings"),
 		);
 		const limit = list.find((s) => s.key === "round.rlu_limit");
-		expect(limit?.value).toBeNull();
+		expect(limit?.value).toBe(50);
 		const version = limit?.version ?? 0;
 		expect(await json(await put(100, version))).toMatchObject({ value: 100 });
 		expect(await json(await put(null, version + 1))).toMatchObject({ value: null });

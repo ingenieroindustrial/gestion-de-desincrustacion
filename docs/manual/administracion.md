@@ -23,11 +23,11 @@
 
 ## Configuración
 **Administración → Configuración.**
-- **Parámetros:** límite de luminometría (vacío mientras el Comité no lo apruebe), avisos, hora del resumen diario y reglas de ingreso. Cada cambio crea una versión con historial.
+- **Parámetros:** límite de luminometría (50 RLU), avisos, hora del resumen diario y reglas de ingreso. Cada cambio crea una versión con historial.
 - **Metas** de los indicadores del tablero.
 - **Festivos:** días en que la programación mensual no propone visitas.
 
 Los valores sembrados dicen «EJEMPLO — validar con el Comité de Infecciones». Cámbielos cuando el Comité apruebe los definitivos.
 
 ## Política de firma
-**Configuración → Texto de la firma** guarda el texto que aceptan quienes entregan, reciben y revisan. Cada cambio es una versión nueva y cada firma queda ligada a la versión vigente (ADR 0029). El texto sembrado es «EJEMPLO — validar con el área jurídica».
+**Configuración → Texto de la firma** guarda el texto que aceptan quienes entregan, reciben y revisan. Cada cambio es una versión nueva y cada firma queda ligada a la versión vigente (ADR 0029). Todos lo pueden leer en **Aviso legal**, enlazado al pie de cada pantalla (ADR 0034).

@@ -15,7 +15,7 @@ import { RoundBadge } from "../../ui/RoundBadge.tsx";
 import { Segmented } from "../../ui/Segmented.tsx";
 import { PageHeader } from "../common/PageHeader.tsx";
 import { useOrders } from "../schedule/api.ts";
-import { ClassPicker, type PlaceFilter } from "../schedule/filters.tsx";
+import { ClassPicker, type PlaceFilter, SiteSelect } from "../schedule/filters.tsx";
 
 type View = "fill" | "sign" | "signed";
 const VIEWS: Record<View, { label: string; query: Partial<WorkOrderQuery>; empty: string }> = {
@@ -37,14 +37,15 @@ const VIEWS: Record<View, { label: string; query: Partial<WorkOrderQuery>; empty
 };
 
 /** Ronda actividades desincrustación (ADR 0029): elegir la visita para llenarla o firmarla. */
-export function RoundsPage() {
-	const [view, setView] = useState<View>("fill");
+export function RoundsPage({ initialView = "fill" }: { initialView?: View }) {
+	const [view, setView] = useState<View>(initialView);
 	const [assetClass, setAssetClass] = useState<PlaceFilter["assetClass"]>();
+	const [siteId, setSiteId] = useState<string>();
 	const [text, setText] = useState("");
 	const q = useDeferredValue(text.trim());
 	const today = todayInBogota();
 	const orders = useOrders(
-		{ ...VIEWS[view].query, assetClass, q: q || undefined },
+		{ ...VIEWS[view].query, siteId, assetClass, q: q || undefined },
 		{ offline: true },
 	);
 	const items = useMemo(() => orders.data?.pages.flatMap((p) => p.items) ?? [], [orders.data]);
@@ -84,6 +85,7 @@ export function RoundsPage() {
 						value={text}
 						onChange={(e) => setText(e.target.value)}
 					/>
+					<SiteSelect size="field" value={siteId} onChange={setSiteId} />
 					<ClassPicker size="field" value={assetClass} onChange={setAssetClass} />
 				</div>
 				{orders.isError ? (

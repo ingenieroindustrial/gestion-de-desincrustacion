@@ -1,5 +1,6 @@
 import { Hono } from "hono";
 import { z } from "zod";
+import { WORK_END, WORK_START } from "../../shared/round/hours.ts";
 import { uuidv7 } from "../../shared/ids.ts";
 import { MAX_BATCH_WRITE_SHARE_KEY } from "../../shared/schemas/catalog.ts";
 import { isoDateSchema } from "../../shared/schemas/common.ts";
@@ -312,8 +313,8 @@ export const scheduleBatchRoutes = new Hono<AppEnv>()
 					kind: r.kind,
 					priority: r.priority,
 					date: r.date,
-					ws: bogotaInstant(r.date, r.windowStart ?? res.windowStart),
-					we: bogotaInstant(r.date, r.windowEnd ?? res.windowEnd),
+					ws: bogotaInstant(r.date, r.windowStart ?? WORK_START),
+					we: bogotaInstant(r.date, r.windowEnd ?? WORK_END),
 					notes: r.notes,
 					snapshot: snaps.get(res.typeId) ?? "{}",
 				});
@@ -541,8 +542,6 @@ function markUndone(db: D1, id: string, userId: string, undo: NonNullable<BatchS
 interface ResolvedRow {
 	assetId: string;
 	typeId: string;
-	windowStart: string;
-	windowEnd: string;
 }
 
 /**
@@ -562,7 +561,7 @@ async function resolveImportRows(
 		db
 			.prepare(
 				`SELECT a.id, a.code, a.name, a.class, a.status, a.active, a.asset_type_id AS typeId,
-				r.code AS roomCode, u.name AS unitName, u.window_start AS windowStart, u.window_end AS windowEnd,
+				r.code AS roomCode, u.name AS unitName,
 				f.site_id AS siteId, s.name AS siteName
 				FROM assets a JOIN units u ON u.id = a.unit_id JOIN floors f ON f.id = u.floor_id
 				JOIN sites s ON s.id = f.site_id LEFT JOIN assets r ON r.id = a.room_id
@@ -589,8 +588,6 @@ async function resolveImportRows(
 		typeId: string;
 		roomCode: string | null;
 		unitName: string;
-		windowStart: string;
-		windowEnd: string;
 		siteId: string;
 		siteName: string;
 	};
@@ -629,8 +626,6 @@ async function resolveImportRows(
 			resolved.set(r.row, {
 				assetId: a.id,
 				typeId: a.typeId,
-				windowStart: a.windowStart,
-				windowEnd: a.windowEnd,
 			});
 	}
 	return { results, resolved };

@@ -22,10 +22,6 @@ export interface Unit {
 	siteId: string;
 	name: string;
 	riskLevel: "critical" | "semicritical" | "noncritical";
-	windowStart: string;
-	windowEnd: string;
-	skipSundays: boolean;
-	skipHolidays: boolean;
 	active: boolean;
 }
 export interface AssetType {

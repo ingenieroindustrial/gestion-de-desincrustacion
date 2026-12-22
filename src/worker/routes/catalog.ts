@@ -322,11 +322,9 @@ const units = resource({
 	create: unitInput,
 	update: unitUpdate,
 	writeRoles: ADMIN,
-	select: `SELECT t.id, t.floor_id AS floorId, f.site_id AS siteId, t.name, t.risk_level AS riskLevel,
-		t.window_start AS windowStart, t.window_end AS windowEnd, t.skip_sundays AS skipSundays,
-		t.skip_holidays AS skipHolidays, t.active FROM units t JOIN floors f ON f.id = t.floor_id`,
+	select: `SELECT t.id, t.floor_id AS floorId, f.site_id AS siteId, t.name, t.risk_level AS riskLevel, t.active FROM units t JOIN floors f ON f.id = t.floor_id`,
 	orderBy: "f.site_id, f.level, t.name",
-	booleans: ["active", "skipSundays", "skipHolidays"],
+	booleans: ["active"],
 	siteOfRow: "(SELECT site_id FROM floors WHERE id = t.floor_id)",
 	siteOfBody: async (db, body) => {
 		const site = await parentSite(db, SITE_OF_FLOOR, body.floorId).catch(() =>

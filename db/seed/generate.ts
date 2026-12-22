@@ -151,7 +151,6 @@ const biomedId = userIds["andres.castro"] as string;
 
 // ---------- estructura física ----------
 /** Servicios que se programan también domingos y festivos (EJEMPLO, configurable). */
-const ALWAYS_OPEN_UNITS = new Set(["urg", "urg_exp", "uci_a", "ucc"]);
 const siteIds: Record<string, string> = {};
 const floorIds: Record<string, string> = {};
 for (const [key, site] of Object.entries(SITES)) {
@@ -184,11 +183,6 @@ for (const u of UNITS) {
 		floor_id: floorIds[`${u.site}-${u.floor}`],
 		name: u.name,
 		risk_level: u.risk,
-		// EJEMPLO — ventanas y días de trabajo los define Coordinación (§4.2).
-		window_start: u.key === "cir" || u.key === "sa_cir" ? "18:00" : "07:00",
-		window_end: u.key === "cir" || u.key === "sa_cir" ? "22:00" : "19:00",
-		skip_sundays: !ALWAYS_OPEN_UNITS.has(u.key),
-		skip_holidays: !ALWAYS_OPEN_UNITS.has(u.key),
 		active: true,
 		created_at: createdAt,
 		updated_at: createdAt,
@@ -725,7 +719,7 @@ for (const month of months) {
 			priority: 3,
 			scheduled_date: date,
 			window_start: bogota(date, 7),
-			window_end: bogota(date, 19),
+			window_end: bogota(date, 17),
 			status,
 			attempt: 1,
 			rework_count: 0,

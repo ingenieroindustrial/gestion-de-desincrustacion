@@ -35,6 +35,12 @@ const policyJson = (p: PolicyRow) => ({
 	publishedAt: p.publishedAt,
 });
 
+/** Política de firma vigente para el aviso legal: la lee cualquier usuario con sesión. */
+export const legalRoutes = new Hono<AppEnv>().use(requireAuth).get("/", async (c) => {
+	const policy = await currentPolicy(c.env.DB);
+	return c.json({ policy: policy && policyJson(policy) });
+});
+
 export const signaturePolicyRoutes = new Hono<AppEnv>()
 	.use(requireAuth, requireRole("admin"))
 	.get("/", async (c) => {

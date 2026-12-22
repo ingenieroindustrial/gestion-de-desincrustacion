@@ -72,7 +72,15 @@ export function useOrders(q: Partial<WorkOrderQuery>, { offline = false } = {}) 
 export interface OrderSummary {
 	today: string;
 	counts: Record<
-		"overdue" | "today" | "week" | "later" | "doneToday" | "doneMonth" | "month" | "unsigned",
+		| "overdue"
+		| "today"
+		| "week"
+		| "later"
+		| "doneToday"
+		| "doneMonth"
+		| "month"
+		| "unsigned"
+		| "unfilled",
 		number
 	>;
 }
