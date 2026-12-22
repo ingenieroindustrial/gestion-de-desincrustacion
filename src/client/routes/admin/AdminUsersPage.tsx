@@ -338,7 +338,7 @@ export function AdminUsersPage() {
 
 	return (
 		<>
-			<PageHeader title="Usuarios" eyebrow="Administración">
+			<PageHeader guide="users" title="Usuarios" eyebrow="Administración">
 				Cree cuentas, asigne contraseñas y active o desactive el acceso. Cada cambio queda en la
 				bitácora de auditoría, sin la contraseña.
 			</PageHeader>

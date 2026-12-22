@@ -261,6 +261,7 @@ export function DashboardPage({ search }: { search: DashboardSearch }) {
 	return (
 		<div className="flex flex-col">
 			<PageHeader
+				guide="dashboard"
 				title="Tablero"
 				eyebrow="Control de desincrustación"
 				actions={

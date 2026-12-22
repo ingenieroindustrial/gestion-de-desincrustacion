@@ -71,6 +71,7 @@ export function MonthPage() {
 	return (
 		<>
 			<PageHeader
+				guide="schedule"
 				title="Programación"
 				eyebrow="Plan mensual de desincrustación"
 				actions={

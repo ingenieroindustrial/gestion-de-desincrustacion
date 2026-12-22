@@ -79,6 +79,7 @@ export function OrdersPage({ roles }: { roles: Role[] }) {
 	return (
 		<>
 			<PageHeader
+				guide="orders"
 				title="Órdenes"
 				eyebrow="Lo que ya está programado"
 				actions={

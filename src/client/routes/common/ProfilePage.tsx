@@ -4,6 +4,7 @@ import { ACTIVE_ROLES, ROLE_LABELS } from "../../../shared/auth/roles.ts";
 import { useSession } from "../../auth/session.ts";
 import { useSignOut } from "../../shell/Shell.tsx";
 import { Button, buttonClasses } from "../../ui/Button.tsx";
+import { GuidePreference } from "../../mascot/GuidePreference.tsx";
 import { PageHeader } from "./PageHeader.tsx";
 import { NotificationPreferences } from "../notifications/NotificationPreferences.tsx";
 
@@ -43,6 +44,7 @@ export function ProfilePage() {
 						Salir
 					</Button>
 				</div>
+				<GuidePreference userId={session.id} />
 				<NotificationPreferences />
 			</div>
 		</>

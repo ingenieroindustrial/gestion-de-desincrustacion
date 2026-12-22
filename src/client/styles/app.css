@@ -694,6 +694,140 @@ input::-ms-reveal {
 	}
 }
 
+/* ── Zero, la mascota (ADR 0040) ───────────────────────────────────────
+ * Entra, respira, mueve las orejas y parpadea menos de 5 s, y queda quieto. */
+@keyframes zero-in {
+	0% {
+		opacity: 0;
+		transform: translateY(18%) scale(0.9, 0.82);
+	}
+	60% {
+		opacity: 1;
+		transform: translateY(-2%) scale(0.99, 1.03);
+	}
+}
+@keyframes zero-breathe {
+	50% {
+		transform: scale(0.996, 1.014);
+	}
+}
+@keyframes zero-mop {
+	25% {
+		transform: rotate(-1.6deg);
+	}
+	75% {
+		transform: translateX(1.5%) rotate(1.6deg);
+	}
+}
+@keyframes zero-scrub {
+	30% {
+		transform: translateX(-2%) rotate(-0.8deg);
+	}
+	70% {
+		transform: translateX(2%) rotate(0.8deg);
+	}
+}
+@keyframes zero-nod {
+	20%,
+	60% {
+		transform: rotate(-1.4deg);
+	}
+	40%,
+	80% {
+		transform: rotate(1deg);
+	}
+}
+@keyframes zero-jump {
+	0%,
+	100% {
+		transform: scale(1.03, 0.96);
+	}
+	45% {
+		transform: translateY(-7%) scale(0.98, 1.03);
+	}
+}
+@keyframes zero-ear {
+	0%,
+	45%,
+	100% {
+		transform: none;
+	}
+	58%,
+	82% {
+		transform: rotate(calc(var(--side) * 2.2deg));
+	}
+	70% {
+		transform: rotate(calc(var(--side) * -1.2deg));
+	}
+}
+@keyframes zero-blink {
+	0%,
+	24%,
+	28%,
+	66%,
+	70%,
+	73%,
+	77%,
+	100% {
+		opacity: 0;
+	}
+	25%,
+	27%,
+	67%,
+	69%,
+	74%,
+	76% {
+		opacity: 1;
+	}
+}
+@layer components {
+	.zero {
+		position: relative;
+		flex: none;
+		visibility: hidden;
+	}
+	.zero-ready {
+		visibility: visible;
+		animation: zero-in 520ms var(--ease-settle) backwards;
+	}
+	.zero-figure {
+		position: absolute;
+		inset: 0;
+		transform-origin: 50% 98%;
+	}
+	.zero-figure > img {
+		position: absolute;
+		inset: 0;
+		width: 100%;
+		height: 100%;
+		user-select: none;
+	}
+	.zero-lids {
+		opacity: 0;
+	}
+	.zero-ready .zero-figure {
+		animation: zero-breathe 2.2s ease-in-out 2;
+	}
+	.zero-ready[data-pose="mop"] .zero-figure {
+		animation: zero-mop 1.4s ease-in-out 3;
+	}
+	.zero-ready[data-pose="kneel"] .zero-figure {
+		animation: zero-scrub 0.9s ease-in-out 4;
+	}
+	.zero-ready:is([data-pose="clipboard"], [data-pose="squeegee"]) .zero-figure {
+		animation: zero-nod 2.2s ease-in-out 2;
+	}
+	.zero-ready[data-pose="celebrate"] .zero-figure {
+		animation: zero-jump 0.62s ease-in-out 4;
+	}
+	.zero-ready .zero-ear {
+		animation: zero-ear 2.2s ease-in-out 2;
+	}
+	.zero-ready .zero-lids {
+		animation: zero-blink 4.4s linear;
+	}
+}
+
 /* Cambio de pantalla: entra el contenido; el encabezado y la navegación quedan quietos. */
 @keyframes page-in {
 	from {

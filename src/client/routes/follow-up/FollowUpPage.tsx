@@ -34,6 +34,7 @@ import { OrderStateBadge } from "../../ui/OrderStateBadge.tsx";
 import { OutboxBar } from "../../ui/OutboxBar.tsx";
 import { RoundBadge } from "../../ui/RoundBadge.tsx";
 import { Segmented } from "../../ui/Segmented.tsx";
+import { Zero } from "../../mascot/Zero.tsx";
 import { PageHeader } from "../common/PageHeader.tsx";
 import { ROUNDS_KEY, roundQuery } from "../round/api.ts";
 import { type OrderItem, ORDERS_KEY, useOrders, useOrderSummary } from "../schedule/api.ts";
@@ -168,7 +169,11 @@ export function FollowUpPage() {
 
 	return (
 		<>
-			<PageHeader title="Seguimiento Biomédica" eyebrow="Realizadas, pendientes y vencimientos">
+			<PageHeader
+				guide="followUp"
+				title="Seguimiento Biomédica"
+				eyebrow="Realizadas, pendientes y vencimientos"
+			>
 				<span className="leading-7">
 					Marque cada visita de <TeamTag /> cuando se realice.
 				</span>
@@ -284,6 +289,7 @@ export function FollowUpPage() {
 					<SkeletonList label="Cargando el seguimiento…" />
 				) : items.length === 0 ? (
 					<EmptyState
+						art={view === "pending" && <Zero pose="celebrate" className="h-36" />}
 						title={
 							view === "pending" ? "No hay visitas pendientes" : "Aún no hay visitas realizadas"
 						}

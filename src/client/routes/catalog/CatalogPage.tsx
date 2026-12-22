@@ -16,7 +16,7 @@ export const CATALOG_TABS = [
 export function CatalogPage() {
 	return (
 		<>
-			<PageHeader title="Catálogo" eyebrow="Datos maestros">
+			<PageHeader guide="catalog" title="Catálogo" eyebrow="Datos maestros">
 				Estructura física, activos, tipos, plantillas, protocolos e insumos. Nada se borra: lo que
 				ya no se usa se archiva.
 			</PageHeader>

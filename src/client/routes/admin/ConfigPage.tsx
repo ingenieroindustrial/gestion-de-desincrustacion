@@ -416,7 +416,7 @@ export function ConfigPage() {
 	const [tab, setTab] = useState<Tab>("parametros");
 	return (
 		<div className="flex flex-col">
-			<PageHeader title="Configuración" eyebrow="Administración">
+			<PageHeader guide="settings" title="Configuración" eyebrow="Administración">
 				Todo cambio crea una versión nueva con fecha y autor; nada se sobrescribe.
 				{!canWrite && " Su rol puede consultar, no cambiar."}
 			</PageHeader>

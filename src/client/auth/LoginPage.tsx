@@ -7,6 +7,7 @@ import { api, ApiProblem } from "../lib/api.ts";
 import { Button } from "../ui/Button.tsx";
 import { Field } from "../ui/Field.tsx";
 import { LegalFooter } from "../shell/LegalFooter.tsx";
+import { Zero } from "../mascot/Zero.tsx";
 import { Message } from "../ui/Message.tsx";
 import { queryClient, type Session, sessionQuery } from "./session.ts";
 
@@ -46,6 +47,11 @@ export function LoginPage() {
 	return (
 		<div className="flex min-h-dvh flex-col">
 			<main className="mx-auto flex w-full max-w-md flex-1 flex-col justify-center px-4 py-10">
+				{/* De pie sobre la tarjeta; en pantallas bajas cede el espacio al formulario. */}
+				<Zero
+					pose="thumbs"
+					className="relative z-10 -mb-2 h-40 self-center [@media(height<46rem)]:hidden"
+				/>
 				<div className="rise surface flex flex-col gap-8 p-6 shadow-(--shadow-float) sm:p-8">
 					<div className="flex items-center gap-4">
 						<img
