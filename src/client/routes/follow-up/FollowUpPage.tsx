@@ -168,7 +168,11 @@ export function FollowUpPage() {
 
 	return (
 		<>
-			<PageHeader title="Seguimiento Biomédica" eyebrow="Realizadas, pendientes y vencimientos">
+			<PageHeader
+				guide="followUp"
+				title="Seguimiento Biomédica"
+				eyebrow="Realizadas, pendientes y vencimientos"
+			>
 				<span className="leading-7">
 					Marque cada visita de <TeamTag /> cuando se realice.
 				</span>

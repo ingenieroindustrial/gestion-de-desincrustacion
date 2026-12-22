@@ -38,7 +38,7 @@ test("la aplicación sirve el ingreso con sus encabezados de seguridad", async (
 });
 
 test("una ruta privada sin sesión lleva al ingreso", async ({ page }) => {
-	await page.goto("/tablero");
+	await page.goto("/dashboard");
 	await expect(page).toHaveURL(/\/ingresar/);
 });
 

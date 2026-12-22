@@ -59,7 +59,7 @@ describe("configuración", () => {
 			screen.getAllByText(/EJEMPLO — validar con el Comité de Infecciones/).length,
 		).toBeGreaterThan(0);
 
-		fireEvent.click(screen.getByRole("button", { name: "Tablero, alertas y resumen diario" }));
+		fireEvent.click(screen.getByRole("button", { name: "Dashboard, alertas y resumen diario" }));
 		const item = (await screen.findByText("Aviso de ronda sin firmar")).closest(
 			"li",
 		) as HTMLElement;

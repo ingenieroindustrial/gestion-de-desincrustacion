@@ -7,7 +7,7 @@ Cada rol ve solo su menú. Empiece por la guía de su rol.
 | Administrador | Usuarios, catálogo, configuración y política de firma | [Administración](administracion.md) |
 | Líder de desincrustación | Programa el mes y sigue las órdenes | [Programación y órdenes](programacion-coordinacion.md) |
 | Biomédico | Marca las visitas y registra la ronda con luminometría y firmas | [Seguimiento Biomédica](campo-biomedica.md) · [Ronda e informe](ronda-e-informe.md) |
-| Calidad, Gerencia | Consultan el tablero y, Calidad, las rondas | [Tablero e informes](tablero-e-informes.md) |
+| Calidad, Gerencia | Consultan el Dashboard y, Calidad, las rondas | [Dashboard e informes](dashboard-e-informes.md) |
 
 La tabla completa de permisos está en [Roles y permisos](roles.md).
 
@@ -18,5 +18,8 @@ Para el equipo técnico: [Usuarios de staging y previews](usuarios-entorno.md) �
 ## Para todos
 - **Ingresar:** usuario y contraseña que le entrega el Administrador. En el primer ingreso la aplicación le pide cambiarla.
 - **Olvidé mi contraseña:** pídale al Administrador una contraseña nueva. Tras 5 intentos fallidos la cuenta se bloquea 15 minutos o hasta que el Administrador la desbloquee.
+- **¿Cómo funciona?:** junto al título de cada módulo, Zero lo explica en tres pasos. Aparece solo la primera vez; en **Perfil** puede activarlo o apagarlo.
+
+  ![Zero explica el Seguimiento](img/zero-seguimiento-1440.webp)
 - **Perfil:** cambie su contraseña y las notificaciones que quiere recibir.
 - Fechas en `dd/mm/aaaa`, hora de 24 h y hora de Colombia.

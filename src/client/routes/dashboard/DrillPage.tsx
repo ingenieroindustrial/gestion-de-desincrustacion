@@ -31,15 +31,15 @@ export function DrillPage({ search }: { search: DrillSearch }) {
 		<div className="flex flex-col">
 			<PageHeader
 				title={data?.label ?? "Detalle del indicador"}
-				eyebrow="Tablero · detalle"
+				eyebrow="Dashboard · detalle"
 				actions={
 					<Link
-						to="/tablero"
+						to="/dashboard"
 						search={back}
 						className="inline-flex items-center gap-1 text-sm font-semibold"
 					>
 						<ArrowLeftIcon aria-hidden size={16} />
-						Volver al tablero
+						Volver al Dashboard
 					</Link>
 				}
 			>

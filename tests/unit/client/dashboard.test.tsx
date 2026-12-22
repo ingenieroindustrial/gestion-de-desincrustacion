@@ -231,7 +231,7 @@ afterEach(() => {
 
 describe("tablero", () => {
 	it("muestra el avance del mes, lo pendiente, indicadores, control p, superficies críticas y plano", async () => {
-		renderAt("/tablero");
+		renderAt("/dashboard");
 		const firstPass = await screen.findByRole("region", {
 			name: "Luminometría conforme a la primera",
 		});
@@ -271,7 +271,7 @@ describe("tablero", () => {
 	});
 
 	it("profundiza: lista las órdenes con su resultado y enlaza al detalle", async () => {
-		renderAt("/tablero/detalle?indicador=atp_first_pass");
+		renderAt("/dashboard/detalle?indicador=atp_first_pass");
 		expect(
 			await screen.findByRole("heading", { name: "Luminometría conforme a la primera" }),
 		).toBeInTheDocument();
@@ -284,15 +284,9 @@ describe("tablero", () => {
 		).toBe(true);
 	});
 
-	it("abre la sala de situación en tema nocturno con rotación que se puede pausar", async () => {
-		const { unmount } = renderAt("/tablero/sala");
-		expect(await screen.findByRole("heading", { name: "Indicadores" })).toBeInTheDocument();
-		expect(document.documentElement.dataset.theme).toBe("night");
-		fireEvent.click(screen.getByRole("button", { name: "Pausar rotación" }));
-		expect(screen.getByRole("button", { name: "Reanudar rotación" })).toBeInTheDocument();
-		fireEvent.click(screen.getByRole("button", { name: "Plano en vivo" }));
-		expect(await screen.findByRole("img", { name: /Cubículo 101: No cumple/ })).toBeInTheDocument();
-		unmount();
-		expect(document.documentElement.dataset.theme).toBeUndefined();
+	it("ya no tiene sala de situación y los enlaces anteriores llegan al Dashboard (ADR 0041)", async () => {
+		renderAt("/tablero");
+		expect(await screen.findByRole("heading", { level: 1, name: "Dashboard" })).toBeInTheDocument();
+		expect(screen.queryByRole("link", { name: /sala de situación/ })).toBeNull();
 	});
 });

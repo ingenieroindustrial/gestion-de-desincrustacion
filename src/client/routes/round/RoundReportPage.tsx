@@ -115,6 +115,7 @@ export function RoundReportPage({
 	return (
 		<>
 			<PageHeader
+				guide="roundReport"
 				title="Informe de rondas"
 				eyebrow="Ronda actividades desincrustación"
 				actions={

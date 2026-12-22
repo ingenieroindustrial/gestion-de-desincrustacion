@@ -53,6 +53,7 @@ export function RoundsPage({ initialView = "fill" }: { initialView?: View }) {
 	return (
 		<>
 			<PageHeader
+				guide="round"
 				title="Ronda actividades desincrustación"
 				eyebrow="Registro de campo"
 				actions={

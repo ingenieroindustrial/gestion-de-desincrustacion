@@ -1,4 +1,4 @@
-import { ArrowRightIcon, FileTextIcon, MonitorIcon } from "@phosphor-icons/react";
+import { ArrowRightIcon, FileTextIcon } from "@phosphor-icons/react";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import type { ReactNode } from "react";
@@ -82,7 +82,7 @@ export function DrillLink({
 }) {
 	return (
 		<Link
-			to="/tablero/detalle"
+			to="/dashboard/detalle"
 			search={{ ...search, indicador: metric, ...extra }}
 			className="inline-flex min-h-6 items-center gap-1 text-xs font-semibold"
 		>
@@ -175,7 +175,7 @@ function Overdue({
 						<dt>
 							{b.n > 0 ? (
 								<Link
-									to="/tablero/detalle"
+									to="/dashboard/detalle"
 									search={{ ...search, indicador: "overdue", tramo: b.key }}
 								>
 									{b.label}
@@ -245,7 +245,7 @@ export function DashboardPage({ search }: { search: DashboardSearch }) {
 	const isAdmin = rolesOf(useSession()).includes("admin");
 	const setSearch = (patch: Partial<DashboardSearch>) =>
 		navigate({
-			to: "/tablero",
+			to: "/dashboard",
 			search: (prev: DashboardSearch) => ({ ...prev, ...patch }),
 			replace: true,
 		});
@@ -261,21 +261,16 @@ export function DashboardPage({ search }: { search: DashboardSearch }) {
 	return (
 		<div className="flex flex-col">
 			<PageHeader
-				title="Tablero"
+				guide="dashboard"
+				title="Dashboard"
 				eyebrow="Control de desincrustación"
 				actions={
-					<>
-						{isAdmin && (
-							<Link to="/informes" className={buttonClasses("secondary", "desk")}>
-								<FileTextIcon aria-hidden size={18} />
-								Informe mensual
-							</Link>
-						)}
-						<Link to="/tablero/sala" search={search} className={buttonClasses("primary", "desk")}>
-							<MonitorIcon aria-hidden size={18} />
-							Abrir sala de situación
+					isAdmin && (
+						<Link to="/informes" className={buttonClasses("secondary", "desk")}>
+							<FileTextIcon aria-hidden size={18} />
+							Informe mensual
 						</Link>
-					</>
+					)
 				}
 			>
 				{data && (
@@ -343,7 +338,7 @@ export function DashboardPage({ search }: { search: DashboardSearch }) {
 				<div className="p-4 md:px-8">
 					<Message
 						tone="fail"
-						title="No se pudo cargar el tablero"
+						title="No se pudo cargar el Dashboard"
 						action={
 							<Button variant="secondary" onClick={() => refetch()}>
 								Reintentar

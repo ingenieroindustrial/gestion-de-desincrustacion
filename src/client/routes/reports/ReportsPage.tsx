@@ -431,6 +431,7 @@ export function ReportsPage() {
 	return (
 		<div className="flex flex-col">
 			<PageHeader
+				guide="reports"
 				title="Informes"
 				eyebrow="Comité de Infecciones"
 				actions={

@@ -86,6 +86,7 @@ export function InventoryPage({
 	return (
 		<>
 			<PageHeader
+				guide="inventory"
 				title={INVENTORY[assetClass].title}
 				eyebrow="Programación"
 				actions={
