@@ -156,7 +156,7 @@ describe("notificaciones (§4.8)", () => {
 		await run(order, "w2", "D-2", "-2 days", "done", twoDaysAgo);
 		await run(order, "w0", "D-0", "+1 days", "scheduled", null);
 
-		// Un barrido deja todos los avisos: dos por persona, para Coordinación y Biomédica.
+		// Un barrido deja todos los avisos: dos por persona, para Líder y Biomédica.
 		expect(await scanNotifications(env.DB)).toBeGreaterThanOrEqual(4);
 		expect(await scanNotifications(env.DB)).toBe(0);
 

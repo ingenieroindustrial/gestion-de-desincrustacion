@@ -23,7 +23,7 @@ const TODAY = "date('now', '-5 hours')";
 const wants = (kind: NotificationKind) =>
 	`NOT EXISTS (SELECT 1 FROM notification_preferences p WHERE p.user_id = us.id AND p.kind = '${kind}' AND p.enabled = 0)`;
 
-/** Coordinación y Biomédica con alcance sobre la sede y el servicio de la OD, un aviso por persona. */
+/** Líder y Biomédica con alcance sobre la sede y el servicio de la OD, un aviso por persona. */
 const TEAM_OF_ORDER = `JOIN user_roles ur ON (ur.scope_site_id IS NULL OR ur.scope_site_id = f.site_id)
 		AND (ur.scope_unit_id IS NULL OR ur.scope_unit_id = a.unit_id)
 	JOIN roles ro ON ro.id = ur.role_id AND ro.key IN ('coordinator', 'biomedical')
@@ -61,7 +61,7 @@ export function notificationScanSql(): string[] {
 			"Ronda sin firmar",
 			"'/ronda/' || w.id",
 		),
-		// Luminómetros por verificar y lotes de hisopos por vencer: a Coordinación y Administración.
+		// Luminómetros por verificar y lotes de hisopos por vencer: al Líder y Administración.
 		`INSERT OR IGNORE INTO notifications (id, user_id, kind, entity_id, title, body, link, created_at, updated_at)
 SELECT ${NEW_ID}, us.id, 'supplies_expiring', s.entity, s.title, s.body, '/catalogo', ${NOW}, ${NOW}
 FROM (

@@ -1,4 +1,4 @@
-# Ronda actividades desincrustación · Biomédica y Coordinación
+# Ronda actividades desincrustación · Biomédica y Líder
 
 La pestaña **Ronda actividades desincrustación** tiene el formato en papel, sin el encabezado: equipos revisados, luminometría y firmas (ADR 0029).
 

@@ -71,7 +71,7 @@ export const SETTINGS: ReadonlyArray<SettingDef> = [
 		key: "notifications.daily_summary_time",
 		group: "dashboard",
 		label: "Hora del resumen diario",
-		help: "Hora de Colombia en que Coordinación y Biomédica reciben el resumen diario en la app.",
+		help: "Hora de Colombia en que el Líder y Biomédica reciben el resumen diario en la app.",
 		kind: { type: "time" },
 		defaultValue: "06:30",
 	},
