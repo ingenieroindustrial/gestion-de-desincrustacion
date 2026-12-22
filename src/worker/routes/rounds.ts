@@ -184,18 +184,14 @@ async function rluLimit(db: D1Database): Promise<number | null> {
 }
 
 /**
- * Con qué empieza una ronda nueva: los equipos y superficies de la última ronda del mismo
- * activo. La primera vez, los equipos del catálogo y los puntos de la plantilla de su tipo.
+ * Con qué empieza una ronda nueva: los equipos que el catálogo ubica en la habitación (o el
+ * propio equipo) y las superficies de la última ronda. La primera vez, los puntos de la
+ * plantilla de su tipo. Los equipos agregados en otra visita no se arrastran (ADR 0035).
  */
 async function suggestions(db: D1Database, order: RoundOrder) {
 	const lastRound = `SELECT r.id FROM rounds r JOIN work_orders w ON w.id = r.work_order_id
 		WHERE w.asset_id = ?1 AND w.id <> ?2 AND w.status <> 'cancelled' ORDER BY r.round_date DESC LIMIT 1`;
-	const [equipment, surfaces, roomAssets, checkpoints, duration] = await db.batch([
-		db
-			.prepare(
-				`SELECT name, serial FROM round_equipment WHERE round_id = (${lastRound}) ORDER BY sort_order`,
-			)
-			.bind(order.assetId, order.id),
+	const [surfaces, roomAssets, checkpoints, duration] = await db.batch([
 		db
 			.prepare(
 				`SELECT surface FROM round_readings WHERE round_id = (${lastRound}) ORDER BY sort_order`,
@@ -225,7 +221,7 @@ async function suggestions(db: D1Database, order: RoundOrder) {
 		((first?.results.length ? first.results : second?.results) ?? []) as T[];
 	return {
 		specificLocation: `${order.assetName} · ${order.assetCode}`,
-		equipment: pick<{ name: string; serial: string | null }>(equipment, roomAssets),
+		equipment: (roomAssets?.results ?? []) as { name: string; serial: string | null }[],
 		/** Duración estándar del tipo de activo, para proponer la hora de inicio. */
 		minutes: (duration?.results[0] as { minutes: number | null } | undefined)?.minutes ?? 45,
 		surfaces: pick<{ surface: string }>(surfaces, checkpoints).map((s) => s.surface),
@@ -346,6 +342,27 @@ export const roundRoutes = new Hono<AppEnv>()
 			policy: policy ? { title: policy.title, acceptanceText: policy.acceptanceText } : null,
 			addenda: addenda.results,
 		});
+	})
+	/** Equipos de la sede realizados en un día: los únicos que se pueden agregar a la ronda (ADR 0035). */
+	.get("/:id/equipment", async (c) => {
+		const user = c.get("user");
+		requireAny(user, READ_REPORTS);
+		const db = c.env.DB;
+		const date = isoDateSchema.safeParse(c.req.query("date"));
+		if (!date.success)
+			throw new ApiError(422, "invalid_query", "Fecha no válida", "Elija la fecha de la ronda.");
+		const order = await loadOrder(db, c.req.param("id"));
+		await ensureScope(db, user, READ_REPORTS, order.siteId);
+		const { results } = await db
+			.prepare(
+				`SELECT DISTINCT a.code, a.name, COALESCE(a.serial, a.code) AS serial, u.name AS unitName
+				${ORDER_FROM} WHERE w.staged = 0 AND w.status IN ('done', 'closed') AND a.class = 'equipment'
+				AND date(w.done_at, '-5 hours') = ?1 AND f.site_id = ?2 AND a.id <> ?3
+				ORDER BY a.unit_id <> ?4, u.name, a.code`,
+			)
+			.bind(date.data, order.siteId, order.assetId, order.unitId)
+			.all();
+		return c.json({ items: results });
 	})
 	/** Guarda la ronda completa. Se puede repetir hasta la primera firma. */
 	.post("/:id", idempotent, async (c) => {

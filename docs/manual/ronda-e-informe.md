@@ -7,7 +7,7 @@ La pestaña **Ronda actividades desincrustación** tiene el formato en papel, si
 ## Llenar la ronda
 1. Entre por **Ronda** y elija la visita, o toque **Registrar ronda y luminometría** al marcarla como realizada en Seguimiento.
 2. **Visita:** la fecha y las horas llegan puestas. La hora final es la hora en que se marcó la visita y la de inicio se calcula con la duración estándar, siempre entre las 7:00 y las 17:00. Cámbielas si fueron distintas. Si caen fuera de la jornada o en fin de semana, la pantalla le avisa.
-3. **Equipos revisados:** aparecen los de la visita anterior. Marque estado físico y funcional (OK, Falla o N/A). Con **Falla**, escriba el número de reporte si lo tiene.
+3. **Equipos revisados:** aparecen los que el catálogo ubica en la habitación. En **Agregar equipo** elija entre los equipos marcados como realizados ese mismo día; el nombre y el serial no se escriben a mano. Marque estado físico y funcional (OK, Falla o N/A). Con **Falla**, escriba el número de reporte si lo tiene.
 4. **Medición luminometría:** escriba la superficie y el valor en RLU. Hasta 50 RLU la app propone **Cumple** y por encima **No cumple**; usted lo confirma. Las superficies que deje sin valor no se guardan. Si no cumple y limpiaron de nuevo, registre la **segunda medición**.
 5. **Cierre:** equipos con batería conectados y hora final, si hay que corregirla.
 6. **Guardar cambios**, o **Guardar como realizada** si aún no la había marcado. Puede guardar por partes y completar después.
@@ -34,4 +34,4 @@ Hay tres firmas: **Entregado por**, **Recibido por** y **Revisado por**. Cada pe
 Filtre por fechas, sede, servicio, habitaciones o equipos. Una visita que aún no se registra sale en la hoja como «Sin registrar».
 
 ## Límite de luminometría
-La aplicación no trae ningún umbral. Si el Comité de Infecciones aprueba uno, el Administrador lo escribe en **Configuración → Parámetros → Límite de luminometría**. Desde entonces la aplicación propone Cumple o No cumple al escribir el valor, y la persona lo confirma.
+El límite es de 50 RLU. La aplicación propone Cumple hasta 50 y No cumple por encima, y la persona lo confirma. El Administrador lo cambia en **Configuración → Parámetros → Límite de luminometría**.

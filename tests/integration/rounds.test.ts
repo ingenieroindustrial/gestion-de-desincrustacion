@@ -113,11 +113,27 @@ describe("llenar la ronda (ADR 0029)", () => {
 		expect((await save("w1", { specificLocation: "" })).status).toBe(422);
 	});
 
-	it("la visita siguiente empieza con los equipos y superficies de la anterior", async () => {
+	it("solo ofrece equipos de la sede realizados el mismo día", async () => {
+		await createOrder("eq-hoy", { asset: "e2", status: "done", date: addDays(today, -10) });
+		await run("UPDATE work_orders SET done_at = ? WHERE id = 'eq-hoy'", `${today}T15:00:00.000Z`);
+		const list = async (id: string, date: string) =>
+			(await json(await bio.request("GET", `/api/v1/rounds/${id}/equipment?date=${date}`))).items;
+		const asset = await one<{ code: string }>("SELECT code FROM assets WHERE id = 'e2'");
+		expect(await list("w1", today)).toEqual([expect.objectContaining({ code: asset?.code })]);
+		expect(await list("w1", addDays(today, -1))).toEqual([]);
+		// El propio equipo de la visita ya está en su ronda.
+		expect(await list("w4", today)).toEqual([]);
+		expect((await bio.request("GET", "/api/v1/rounds/w1/equipment")).status).toBe(422);
+		const other = await bioSantaAna.request("GET", `/api/v1/rounds/w1/equipment?date=${today}`);
+		expect(other.status).toBe(403);
+		await run("UPDATE work_orders SET status = 'cancelled' WHERE id = 'eq-hoy'");
+	});
+
+	it("la visita siguiente empieza con sus equipos del catálogo y las superficies de la anterior", async () => {
 		await save("w3", { specificLocation: "Bodega" });
 		const detail = await json(await bio.request("GET", "/api/v1/rounds/w4"));
 		expect(detail.suggestions).toMatchObject({
-			equipment: [{ name: "Monitor de signos vitales", serial: "MN-1" }],
+			equipment: [{ name: "Monitor de transporte", serial: "EQ-0002" }],
 			surfaces: ["Baranda de cama", "Manija de puerta"],
 		});
 	});

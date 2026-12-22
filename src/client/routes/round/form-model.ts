@@ -89,7 +89,7 @@ export function fromContent(c: RoundContent): RoundDraft {
 	};
 }
 
-/** Una ronda nueva empieza con los equipos y las superficies de la visita anterior. */
+/** Una ronda nueva empieza con los equipos del catálogo y las superficies de la visita anterior. */
 export function freshDraft(
 	detail: Pick<RoundDetail, "suggestions">,
 	date: string,
