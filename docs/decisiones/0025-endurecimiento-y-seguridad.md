@@ -12,7 +12,7 @@ Antes de usar la app con datos reales se revisan las pruebas de punta a punta, l
 3. **Previews enlazadas a su D1 por id.** Con solo el nombre, las previews respondían 500 en toda consulta. Se sigue la guía de Worker Previews.
 4. **Presupuesto de rendimiento en la CI:** JS inicial menor de 200 KB y CSS menor de 30 KB, con gzip. Para cumplirlo, Dexie se carga aparte al abrir la base de campo y se quitan de Phosphor los pesos que no se usan.
 5. **Zod sin JIT** en el cliente: la CSP no permite `eval` y la prueba de Zod 4 dejaba un error de CSP en cada carga.
-6. **Límite de intentos de ingreso por IP** (Rate Limiting de Workers, 20 por minuto y por ubicación). El bloqueo por cuenta (5 intentos, 15 minutos) se mantiene. Este límite frena a quien prueba muchas cuentas distintas desde el mismo equipo.
+6. **Límite de intentos de ingreso por IP** (Rate Limiting de Workers, 20 por minuto y por ubicación). El bloqueo por cuenta (5 intentos, 15 minutos) se mantiene. Este límite frena a quien prueba muchas cuentas distintas desde el mismo equipo. No aplica en `cf dev` (desarrollo y E2E), donde todas las pruebas ingresan desde la misma IP.
 7. **Fotos verificadas por su firma.** Además del tipo declarado y el tamaño, el servidor revisa los primeros bytes (JPEG, PNG o WebP) antes de guardar en R2.
 8. **Matriz de autorización automática** por rol para cada grupo de la API (`tests/integration/seguridad.test.ts`).
 9. **Dependencias:** Dependabot semanal y `npm audit --omit=dev --audit-level=critical` en la CI. Los avisos altos que hoy quedan vienen de `exceljs` (descompresión de ZIP en Node). No aplican porque el Excel se lee y escribe en el navegador, nunca en el Worker. Se revisa de nuevo cuando `exceljs` publique una versión sin ellos.

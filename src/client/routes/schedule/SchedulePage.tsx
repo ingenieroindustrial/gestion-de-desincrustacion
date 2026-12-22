@@ -59,7 +59,8 @@ export function SchedulePage({
 	roles: Role[];
 	mode?: "schedule" | "orders";
 }) {
-	const canWrite = mode === "schedule" && roles.some((r) => r === "coordinator" || r === "admin");
+	// Órdenes y Programación comparten la tabla: quien programa también reasigna, mueve o cancela desde Órdenes.
+	const canWrite = roles.some((r) => r === "coordinator" || r === "admin");
 	const initial = mode === "orders" ? { ...DEFAULT_FILTERS, statuses: undefined } : DEFAULT_FILTERS;
 	const [filters, setFilters] = useState<Filters>(initial);
 	const [selected, setSelected] = useState<Set<string>>(new Set());
