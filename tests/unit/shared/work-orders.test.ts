@@ -1,12 +1,10 @@
 import { describe, expect, it } from "vite-plus/test";
 import {
 	addDays,
-	assignSchema,
 	bogotaHhmm,
 	bogotaInstant,
 	bulkRequestSchema,
-	rescheduleSchema,
-	savedFilterSchema,
+	markDoneSchema,
 	workOrderCreateSchema,
 	workOrderQuerySchema,
 	workOrderUpdateSchema,
@@ -39,12 +37,11 @@ describe("programación: esquemas", () => {
 		expect(bad.error?.issues[0]?.path).toEqual(["windowEnd"]);
 	});
 
-	it("edición, asignación y reprogramación", () => {
+	it("edición y fecha de realización", () => {
 		expect(workOrderUpdateSchema.safeParse({}).success).toBe(false);
 		expect(workOrderUpdateSchema.safeParse({ priority: 1 }).success).toBe(true);
-		expect(assignSchema.safeParse({}).success).toBe(false);
-		expect(assignSchema.safeParse({ crewId: "c" }).success).toBe(true);
-		expect(rescheduleSchema.safeParse({ scheduledDate: "2027-01-20" }).success).toBe(true);
+		expect(markDoneSchema.parse({})).toEqual({});
+		expect(markDoneSchema.safeParse({ doneOn: "20/01/2027" }).success).toBe(false);
 	});
 
 	it("acciones masivas", () => {
@@ -55,25 +52,11 @@ describe("programación: esquemas", () => {
 		expect(bulkRequestSchema.safeParse({ ids: [], action: "cancel", reason: "Obra" }).success).toBe(
 			false,
 		);
-		expect(
-			bulkRequestSchema.safeParse({
-				ids: ["a"],
-				action: "window",
-				windowStart: "15:00",
-				windowEnd: "14:00",
-			}).success,
-		).toBe(false);
-		expect(
-			bulkRequestSchema.safeParse({ ids: ["a"], action: "reassign", crewId: "c", assigneeId: null })
-				.success,
-		).toBe(true);
 	});
 
 	it("filtros", () => {
 		expect(workOrderQuerySchema.parse({})).toEqual({ sort: "date", dir: "asc" });
 		expect(workOrderQuerySchema.safeParse({ statuses: ["nope"] }).success).toBe(false);
-		expect(savedFilterSchema.safeParse({ view: "schedule", name: "X", query: {} }).success).toBe(
-			false,
-		);
+		expect(workOrderQuerySchema.safeParse({ round: "signed", overdue: true }).success).toBe(true);
 	});
 });

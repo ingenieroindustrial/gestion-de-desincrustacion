@@ -17,7 +17,14 @@ function mockSession(session: unknown) {
 		vi.fn(async (url: string) => {
 			if (!session)
 				return respond(401, { title: "Sesión requerida", status: 401, code: "unauthenticated" });
-			if (url.endsWith("/field/shift")) return respond(200, { date: "2026-12-16", orders: [] });
+			if (url.includes("/work-orders/summary"))
+				return respond(200, {
+					today: "2026-12-16",
+					counts: { overdue: 0, month: 0, doneMonth: 0 },
+				});
+			if (url.includes("/catalog/")) return respond(200, []);
+			if (url.includes("/work-orders?"))
+				return respond(200, { items: [], nextCursor: null, total: 0 });
 			return respond(200, session);
 		}),
 	);
@@ -51,17 +58,24 @@ describe("rutas y sesión", () => {
 		expect(r.state.location.pathname).toBe("/ingresar");
 	});
 
-	it("lleva a Biomédica a Mi turno con navegación inferior", async () => {
+	it("lleva a Biomédica a su seguimiento, sin las secciones retiradas", async () => {
 		mockSession(operator);
 		const r = renderAt("/");
-		expect(await screen.findByRole("heading", { level: 1, name: "Mi turno" })).toBeInTheDocument();
-		expect(r.state.location.pathname).toBe("/campo");
-		expect(screen.getByRole("link", { name: "Perfil" })).toBeInTheDocument();
+		expect(
+			await screen.findByRole("heading", { level: 1, name: "Seguimiento Biomédica" }),
+		).toBeInTheDocument();
+		expect(r.state.location.pathname).toBe("/seguimiento");
+		expect(await screen.findByText("No hay visitas pendientes")).toBeInTheDocument();
+		expect(
+			screen.getAllByRole("link", { name: "Ronda actividades desincrustación" }).length,
+		).toBeGreaterThan(0);
+		for (const gone of [/Mi turno/, /Solicitudes/, /Entregas/, /Cuadrillas/])
+			expect(screen.queryByRole("link", { name: gone })).toBeNull();
 	});
 
 	it("obliga a cambiar la contraseña temporal", async () => {
 		mockSession({ ...operator, mustChangePassword: true });
-		const r = renderAt("/campo");
+		const r = renderAt("/seguimiento");
 		expect(
 			await screen.findByRole("heading", { level: 1, name: "Cambiar contraseña" }),
 		).toBeInTheDocument();

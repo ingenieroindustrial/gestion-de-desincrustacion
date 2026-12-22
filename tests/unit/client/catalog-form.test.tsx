@@ -1,9 +1,5 @@
 import { describe, expect, it } from "vite-plus/test";
-import {
-	bogotaDate,
-	formatWorkDays,
-	fromBogotaDate,
-} from "../../../src/client/routes/catalog/format.ts";
+import { bogotaDate, fromBogotaDate } from "../../../src/client/routes/catalog/format.ts";
 import {
 	type FieldDef,
 	toBody,
@@ -30,14 +26,14 @@ const fields: FieldDef[] = [
 describe("formularios del catálogo", () => {
 	it("convierte una fila en valores de formulario", () => {
 		const form = toForm(fields, {
-			name: "Cuadrilla",
+			name: "Bomba",
 			minutes: 90,
 			siteId: "s1",
 			expiresAt: "2026-12-31T05:00:00.000Z",
 			active: true,
 		});
 		expect(form).toMatchObject({
-			name: "Cuadrilla",
+			name: "Bomba",
 			brand: "",
 			minutes: "90",
 			siteId: "s1",
@@ -86,11 +82,8 @@ describe("formularios del catálogo", () => {
 		expect(body).toEqual({ brand: "", roomId: null });
 	});
 
-	it("muestra fechas y días en hora de Bogotá", () => {
+	it("muestra fechas en hora de Bogotá", () => {
 		expect(bogotaDate("2026-01-01T04:59:00.000Z")).toBe("2025-12-31");
 		expect(fromBogotaDate("2026-01-01")).toBe("2026-01-01T00:00:00-05:00");
-		expect(formatWorkDays("1,2,3,4,5")).toBe("Lun a Vie");
-		expect(formatWorkDays("1,2,3,4,5,6,7")).toBe("Todos los días");
-		expect(formatWorkDays("1,3")).toBe("Lun, Mié");
 	});
 });

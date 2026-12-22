@@ -1,22 +1,13 @@
 import { describe, expect, it } from "vite-plus/test";
 import {
-	SCHEDULING_SETTING_KEYS,
-	equipmentStateOptionsSchema,
+	MAX_BATCH_WRITE_SHARE_KEY,
 	protocolStepsSchema,
 } from "../../../src/shared/schemas/catalog.ts";
-import {
-	hhmmSchema,
-	isoDateSchema,
-	minutesOfDay,
-	parseWorkDays,
-	timeWindowSchema,
-	workDaysSchema,
-} from "../../../src/shared/schemas/common.ts";
+import { hhmmSchema, isoDateSchema, minutesOfDay } from "../../../src/shared/schemas/common.ts";
 import {
 	BATCH_SOURCE_LABELS,
 	WORK_ORDER_KINDS,
 	WORK_ORDER_KIND_LABELS,
-	planSelectionSchema,
 } from "../../../src/shared/schemas/scheduling.ts";
 
 const firstMessage = (r: { success: boolean; error?: { issues: Array<{ message: string }> } }) =>
@@ -35,18 +26,8 @@ describe("esquemas comunes de horas, fechas y días", () => {
 		expect(isoDateSchema.safeParse("16/12/2026").success).toBe(false);
 	});
 
-	it("valida y convierte los días de trabajo", () => {
-		expect(workDaysSchema.safeParse("1,2,3,4,5,6").success).toBe(true);
-		expect(workDaysSchema.safeParse("0,8").success).toBe(false);
-		expect(firstMessage(workDaysSchema.safeParse("1,1"))).toBe("Hay días repetidos.");
-		expect(parseWorkDays("1,3,7")).toEqual([1, 3, 7]);
-	});
-
-	it("exige que la ventana termine después de empezar", () => {
+	it("convierte una hora en minutos del día", () => {
 		expect(minutesOfDay("18:45")).toBe(1125);
-		expect(timeWindowSchema.safeParse({ start: "07:00", end: "19:00" }).success).toBe(true);
-		const r = timeWindowSchema.safeParse({ start: "19:00", end: "07:00" });
-		expect(firstMessage(r)).toBe("La hora de fin debe ser posterior a la de inicio.");
 	});
 });
 
@@ -83,39 +64,10 @@ describe("pasos de protocolo", () => {
 	});
 });
 
-describe("opciones de estado de los equipos", () => {
-	it("pide al menos dos opciones distintas", () => {
-		expect(equipmentStateOptionsSchema.safeParse(["Bueno", "Regular", "Malo"]).success).toBe(true);
-		expect(equipmentStateOptionsSchema.safeParse(["Bueno"]).success).toBe(false);
-		expect(firstMessage(equipmentStateOptionsSchema.safeParse(["Bueno", "bueno"]))).toBe(
-			"Hay opciones repetidas.",
-		);
-	});
-
-	it("expone las claves de configuración de la Fase 1", () => {
-		expect(SCHEDULING_SETTING_KEYS.maxBatchWriteShare).toBe("scheduling.max_batch_write_share");
-	});
-});
-
-describe("selección de activos de un plan", () => {
-	it("acepta un criterio y completa los demás vacíos", () => {
-		expect(planSelectionSchema.parse({ unitIds: ["u1"] })).toEqual({
-			classes: [],
-			unitIds: ["u1"],
-			assetTypeIds: [],
-			riskLevels: [],
-			assetIds: [],
-		});
-	});
-
-	it("exige al menos un criterio", () => {
-		expect(firstMessage(planSelectionSchema.safeParse({}))).toBe(
-			"Elija al menos un criterio para seleccionar los activos.",
-		);
-	});
-
+describe("textos de la programación", () => {
 	it("tiene texto de interfaz para cada tipo de OD y cada origen de lote", () => {
 		for (const k of WORK_ORDER_KINDS) expect(WORK_ORDER_KIND_LABELS[k].length).toBeGreaterThan(0);
-		expect(BATCH_SOURCE_LABELS.plan).toBe("Plan masivo");
+		expect(BATCH_SOURCE_LABELS.monthly).toBe("Programación mensual");
+		expect(MAX_BATCH_WRITE_SHARE_KEY).toBe("scheduling.max_batch_write_share");
 	});
 });

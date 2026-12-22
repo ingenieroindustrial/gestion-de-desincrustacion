@@ -18,17 +18,14 @@ import {
 	kpiValue,
 	meetsTarget,
 	overdueBucket,
-	pareto,
 } from "../../../src/shared/kpi/definitions.ts";
 import { NOTIFICATION_KIND_KEYS, NOTIFICATION_KINDS } from "../../../src/shared/notifications.ts";
 import {
-	crossCheck,
 	kpiTargetSchema,
 	SETTING_GROUPS,
 	SETTINGS,
 	SETTINGS_BY_KEY,
 	settingValueSchema,
-	thresholdSetSchema,
 	updateSettingSchema,
 } from "../../../src/shared/settings/registry.ts";
 
@@ -55,23 +52,15 @@ describe("indicadores (§4.7)", () => {
 		expect(meetsTarget(0.5, null, true)).toBeNull();
 	});
 
-	it("clasifica las vencidas por antigüedad", () => {
-		expect(overdueBucket(0)).toBe("lt24h");
-		expect(overdueBucket(23.9)).toBe("lt24h");
-		expect(overdueBucket(24)).toBe("d1to3");
-		expect(overdueBucket(71)).toBe("d1to3");
-		expect(overdueBucket(72)).toBe("gt3d");
-		expect(overdueBucket(Number.POSITIVE_INFINITY)).toBe("gt3d");
-	});
-
-	it("ordena el Pareto y acumula", () => {
-		expect(
-			pareto([{ count: 1 }, { count: 3 }]).map((r) => [r.count, r.share, r.cumulative]),
-		).toEqual([
-			[3, 0.75, 0.75],
-			[1, 0.25, 1],
+	it("clasifica las vencidas por días de calendario", () => {
+		expect([1, 3, 4, 7, 8, Number.POSITIVE_INFINITY].map(overdueBucket)).toEqual([
+			"d1to3",
+			"d1to3",
+			"d4to7",
+			"d4to7",
+			"gt7d",
+			"gt7d",
 		]);
-		expect(pareto([{ count: 0 }])[0]).toMatchObject({ share: 0, cumulative: 0 });
 	});
 
 	it("arma el SQL de reconstrucción sin UNION (D1 limita los compuestos)", () => {
@@ -96,106 +85,57 @@ describe("parámetros configurables (§4.11)", () => {
 		}
 	});
 
-	it("valida enteros, porcentajes, horas, listas y motivos", () => {
-		expect(settingValueSchema(def("rework.max_attempts")).safeParse(2.5).success).toBe(false);
-		expect(settingValueSchema(def("rework.max_attempts")).safeParse(99).success).toBe(false);
-		expect(
-			settingValueSchema(def("scheduling.max_batch_write_share")).safeParse(0.95).success,
-		).toBe(false);
-		expect(
-			settingValueSchema(def("notifications.daily_summary_time")).safeParse("25:00").success,
-		).toBe(false);
-		expect(
-			settingValueSchema(def("notifications.daily_summary_time")).safeParse("06:30").success,
-		).toBe(true);
-		expect(
-			settingValueSchema(def("equipment.physical_states")).safeParse(["Bueno", "bueno"]).success,
-		).toBe(false);
-		expect(settingValueSchema(def("atp.caution_counts_as_pass")).safeParse("sí").success).toBe(
-			false,
-		);
-		const reasons = settingValueSchema(def("issues.reasons"));
-		expect(reasons.safeParse([{ code: "Ocupada", label: "Ocupada" }]).success).toBe(false);
-		expect(
-			reasons.safeParse([
-				{ code: "ocupada", label: "Ocupada" },
-				{ code: "ocupada", label: "Otra" },
-			]).success,
-		).toBe(false);
-		expect(reasons.safeParse([{ code: "ocupada", label: "Habitación ocupada" }]).success).toBe(
-			true,
-		);
+	it("valida enteros, porcentajes, horas y sí o no", () => {
+		const ok = (key: string, value: unknown) =>
+			settingValueSchema(def(key)).safeParse(value).success;
+		expect(ok("alerts.signature_pending_hours", 2.5)).toBe(false);
+		expect(ok("alerts.signature_pending_hours", 9999)).toBe(false);
+		expect(ok("scheduling.max_batch_write_share", 0.95)).toBe(false);
+		expect(ok("notifications.daily_summary_time", "25:00")).toBe(false);
+		expect(ok("notifications.daily_summary_time", "06:30")).toBe(true);
+		expect(ok("auth.force_password_change", "sí")).toBe(false);
 	});
 
-	it("exige coherencia entre estados funcionales y estados que bloquean", () => {
-		const current = (k: string) =>
-			k === "equipment.functional_states"
-				? ["Funciona", "No funciona"]
-				: k === "equipment.blocking_functional_states"
-					? ["No funciona"]
-					: undefined;
-		expect(crossCheck("equipment.blocking_functional_states", ["Otro"], current)).toContain("Otro");
-		expect(crossCheck("equipment.blocking_functional_states", ["No funciona"], current)).toBeNull();
-		expect(crossCheck("equipment.functional_states", ["Funciona"], current)).toContain(
-			"No funciona",
-		);
-		expect(crossCheck("photos.required", true, current)).toBeNull();
+	it("el límite de luminometría empieza sin definir y admite volver a vaciarlo", () => {
+		const limit = settingValueSchema(def("round.rlu_limit"));
+		expect(def("round.rlu_limit").defaultValue).toBeNull();
+		expect(limit.safeParse(null).success).toBe(true);
+		expect(limit.safeParse(100).success).toBe(true);
+		expect(limit.safeParse(0).success).toBe(false);
 	});
 
-	it("valida metas y bandas", () => {
+	it("valida metas y versiones", () => {
 		expect(updateSettingSchema.safeParse({ value: 1, expectedVersion: -1 }).success).toBe(false);
 		expect(kpiTargetSchema.safeParse({ kpiKey: "timeliness", target: 1.2 }).success).toBe(false);
-		const band = {
-			luminometerModel: "M",
-			surfaceCategory: "high_touch",
-			passMax: 100,
-			cautionMax: 200,
-		};
-		expect(thresholdSetSchema.safeParse({ ...band, luminometerModel: "Modelo" }).success).toBe(
-			true,
-		);
-		expect(
-			thresholdSetSchema.safeParse({ ...band, luminometerModel: "Modelo", cautionMax: 50 }).success,
-		).toBe(false);
-		expect(
-			thresholdSetSchema.safeParse({ ...band, luminometerModel: "Modelo", cautionMax: null })
-				.success,
-		).toBe(true);
+		expect(kpiTargetSchema.safeParse({ kpiKey: "timeliness", target: 0.9 }).success).toBe(true);
 	});
 });
 
 describe("exportación de lecturas ATP", () => {
 	const row: AtpExportRow = {
 		id: "r1",
-		measuredAt: "2026-11-02T15:04:00.000Z",
+		roundDate: "2026-11-02",
 		orderCode: "DES-2026-000001",
 		site: "Sede Kennedy",
 		unit: "Urgencias",
 		assetCode: "HAB-101",
 		asset: "Cubículo; 101",
-		assetType: "Cubículo",
-		checkpoint: "=Grifería",
-		surface: "environmental",
-		attempt: 1,
+		surface: "=Grifería",
 		rlu: 1250,
-		band: "fail",
-		luminometerModel: "Neogen Clean-Trace",
-		luminometerSerial: "CT-1",
-		swabLot: "L1",
-		passMax: 250,
-		cautionMax: null,
-		thresholdVersion: 1,
+		meets: 0,
+		retestRlu: 90,
+		retestMeets: 1,
+		notes: null,
 	};
 
 	it("arma un CSV para Excel en español, sin fórmulas inyectadas", () => {
-		const csv = atpCsv([row]);
-		expect(csv.startsWith("\uFEFFFecha y hora;Orden;")).toBe(true);
-		const line = csv.split("\r\n")[1] ?? "";
-		expect(line).toContain("02/11/2026 10:04");
+		const csv = atpCsv([row, { ...row, retestRlu: null, retestMeets: null }]);
+		expect(csv.startsWith("\uFEFFFecha;Orden;")).toBe(true);
+		const [, line = "", single = ""] = csv.split("\r\n");
+		expect(line).toContain("02/11/2026");
 		expect(line).toContain('"Cubículo; 101"');
-		expect(line).toContain("'=Grifería");
-		expect(line).toContain("Ambiental");
-		expect(line).toContain("No conforme");
+		expect(line).toContain("'=Grifería;1250;No cumple;90;Cumple;");
+		expect(single).toContain("1250;No cumple;;No cumple;");
 		expect(line.split(";").length).toBeGreaterThanOrEqual(ATP_EXPORT_COLUMNS.length);
 		expect(exportFileName("lecturas-atp", "2026-11-01", "2026-11-30", "csv")).toBe(
 			"lecturas-atp_2026-11-01_2026-11-30.csv",

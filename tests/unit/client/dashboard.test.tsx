@@ -43,11 +43,9 @@ const dashboard = {
 		siteId: null,
 		unitId: null,
 		assetTypeId: null,
-		crewId: null,
 		heat: "atp_first_pass",
 		assetTypes: [{ id: "at", name: "Bomba de infusión", class: "equipment" }],
-		crews: [{ id: "c1", name: "Cuadrilla Kennedy", siteId: "sk" }],
-		heatOptions: [{ key: "atp_first_pass", label: "Conformidad ATP al primer intento" }],
+		heatOptions: [{ key: "atp_first_pass", label: "Luminometría conforme a la primera" }],
 		sites: [
 			{ id: "sk", name: "Sede Kennedy" },
 			{ id: "ss", name: "Sede Santa Ana" },
@@ -58,8 +56,8 @@ const dashboard = {
 		],
 	},
 	indicators: [
-		indicator("atp_first_pass", "Conformidad ATP al primer intento", 0.9),
-		indicator("timeliness", "Oportunidad", null),
+		indicator("atp_first_pass", "Luminometría conforme a la primera", 0.9),
+		indicator("timeliness", "Realizadas a tiempo", null),
 	],
 	pChart: {
 		centerLine: 0.85,
@@ -83,9 +81,7 @@ const dashboard = {
 	],
 	hotspots: [
 		{
-			checkpointId: "c1",
-			checkpoint: "Teclado de la bomba",
-			assetType: "Bomba de infusión",
+			surface: "Teclado de la bomba",
 			fails: 5,
 			n: 40,
 			failRate: 0.125,
@@ -96,23 +92,22 @@ const dashboard = {
 		overdue: {
 			total: 6,
 			buckets: [
-				{ key: "lt24h", label: "0–24 h", n: 3 },
-				{ key: "d1to3", label: "1–3 días", n: 2 },
-				{ key: "gt3d", label: "Más de 3 días", n: 1 },
+				{ key: "d1to3", label: "1 a 3 días", n: 3 },
+				{ key: "d4to7", label: "4 a 7 días", n: 2 },
+				{ key: "gt7d", label: "Más de 7 días", n: 1 },
 			],
 		},
-		signaturePending: { n: 4, oldestHours: 30, overThreshold: 2 },
-		unfitOpen: { n: 1, oldestHours: 50, overThreshold: 1 },
-		escalated: { n: 0, oldestHours: null, overThreshold: 0 },
-		cycleHours: { n: 80, median: 1.8, p90: 3.2 },
+		unsigned: { n: 4, oldestHours: 30, overThreshold: 2 },
 		coverage: { total: 100, covered: 90, value: 0.9, target: 0.95, targetIsExample: true },
-		acceptedNonconformities: 2,
 	},
-	rluByModel: [{ model: "Neogen Clean-Trace", n: 500, median: 48, p90: 140 }],
-	issuesPareto: [
-		{ code: "room_occupied", label: "Habitación ocupada", n: 8, share: 0.8, cumulative: 0.8 },
-		{ code: "missing_supplies", label: "Falta de insumos", n: 2, share: 0.2, cumulative: 1 },
-	],
+	month: {
+		month: "2026-12",
+		today: "2026-12-16",
+		days: [
+			{ date: "2026-12-15", scheduled: 8, done: 8 },
+			{ date: "2026-12-16", scheduled: 4, done: 1 },
+		],
+	},
 };
 
 const floorPlan = {
@@ -147,7 +142,7 @@ const floorPlan = {
 							isolation: true,
 							orderId: "o2",
 							orderCode: "DES-2",
-							status: "assigned",
+							status: "scheduled",
 							scheduledDate: "2026-12-16",
 							overdue: true,
 							atp: null,
@@ -161,8 +156,8 @@ const floorPlan = {
 
 const drill = {
 	metric: "atp_first_pass",
-	label: "Conformidad ATP al primer intento",
-	formula: "OD con todos los puntos conformes en el intento 1 ÷ OD con luminometría.",
+	label: "Luminometría conforme a la primera",
+	formula: "Rondas conformes ÷ rondas medidas.",
 	from: "2026-11-30",
 	to: "2026-12-16",
 	total: 2,
@@ -172,7 +167,7 @@ const drill = {
 			code: "DES-1",
 			status: "closed",
 			scheduledDate: "2026-12-15",
-			closedAt: null,
+			doneAt: "2026-12-15T15:00:00Z",
 			assetCode: "HAB-101-URG",
 			assetName: "Cubículo 101",
 			unitName: "Urgencias",
@@ -184,7 +179,7 @@ const drill = {
 			code: "DES-2",
 			status: "closed",
 			scheduledDate: "2026-12-14",
-			closedAt: null,
+			doneAt: "2026-12-15T15:00:00Z",
 			assetCode: "HAB-102-URG",
 			assetName: "Cubículo 102",
 			unitName: "Urgencias",
@@ -197,7 +192,6 @@ const drill = {
 function bodyFor(url: string) {
 	if (url.endsWith("/auth/me")) return coordinator;
 	if (url.includes("/dashboard/floor-plan")) return floorPlan;
-	if (url.includes("/dashboard/rlu-distribution")) return { items: [] };
 	if (url.includes("/dashboard/drill")) return drill;
 	if (url.includes("/notifications")) return { items: [], unread: 3, nextBefore: null };
 	return dashboard;
@@ -236,34 +230,33 @@ afterEach(() => {
 });
 
 describe("tablero", () => {
-	it("muestra indicadores, situación actual, control p, Pareto, puntos calientes, mapa de calor y plano", async () => {
+	it("muestra el avance del mes, lo pendiente, indicadores, control p, superficies críticas y plano", async () => {
 		renderAt("/tablero");
 		const firstPass = await screen.findByRole("region", {
-			name: "Conformidad ATP al primer intento",
+			name: "Luminometría conforme a la primera",
 		});
 		expect(within(firstPass).getByText(/^90,0/)).toBeInTheDocument();
 		expect(within(firstPass).getByRole("link", { name: /Ver órdenes/ })).toHaveAttribute(
 			"href",
 			expect.stringContaining("indicador=atp_first_pass"),
 		);
-		expect(screen.getByRole("region", { name: "Oportunidad" })).toHaveTextContent("Sin datos");
-		expect(screen.getByRole("region", { name: "Cobertura" })).toHaveTextContent("90 de 100");
+		expect(screen.getByRole("region", { name: "Realizadas a tiempo" })).toHaveTextContent(
+			"Sin datos",
+		);
+		expect(screen.getByRole("region", { name: "Cobertura del mes" })).toHaveTextContent(
+			"90 de 100",
+		);
 		expect(screen.getByRole("img", { name: /1 semana\(s\) fuera de control/ })).toBeInTheDocument();
 		expect(screen.getByText("Teclado de la bomba")).toBeInTheDocument();
-		expect(screen.getByRole("region", { name: "Vencidas abiertas" })).toHaveTextContent("6");
-		expect(screen.getByRole("link", { name: "Más de 3 días" })).toHaveAttribute(
+		expect(screen.getByRole("img", { name: "9 realizadas de 12 programadas" })).toBeInTheDocument();
+		expect(screen.getByRole("region", { name: "Órdenes vencidas" })).toHaveTextContent("6");
+		expect(screen.getByRole("link", { name: "Más de 7 días" })).toHaveAttribute(
 			"href",
-			expect.stringContaining("tramo=gt3d"),
+			expect.stringContaining("tramo=gt7d"),
 		);
-		expect(screen.getByRole("region", { name: "Firmas de entrega pendientes" })).toHaveTextContent(
-			"4",
-		);
-		expect(screen.getByRole("region", { name: "Pareto de novedades" })).toHaveTextContent(
-			"Habitación ocupada",
-		);
-		expect(screen.getByText("Neogen Clean-Trace")).toBeInTheDocument();
+		expect(screen.getByRole("region", { name: "Rondas sin firmar" })).toHaveTextContent("4");
 		expect(
-			await screen.findByRole("link", { name: /Cubículo 101: ATP no conforme/ }),
+			await screen.findByRole("link", { name: /Cubículo 101: No cumple/ }),
 		).toBeInTheDocument();
 		expect(
 			screen.getByRole("link", { name: /Cubículo 102: Vencida · DES-2 · aislamiento/ }),
@@ -272,7 +265,7 @@ describe("tablero", () => {
 
 		fireEvent.change(screen.getByLabelText("Sede"), { target: { value: "ss" } });
 		const unit = screen.getByLabelText("Servicio");
-		await screen.findByRole("region", { name: "Oportunidad" });
+		await screen.findByRole("region", { name: "Realizadas a tiempo" });
 		expect(within(unit).queryByText(/UCI Adultos/)).toBeNull();
 		expect(calls.some((u) => u.includes("siteId=ss"))).toBe(true);
 	});
@@ -280,7 +273,7 @@ describe("tablero", () => {
 	it("profundiza: lista las órdenes con su resultado y enlaza al detalle", async () => {
 		renderAt("/tablero/detalle?indicador=atp_first_pass");
 		expect(
-			await screen.findByRole("heading", { name: "Conformidad ATP al primer intento" }),
+			await screen.findByRole("heading", { name: "Luminometría conforme a la primera" }),
 		).toBeInTheDocument();
 		const rows = screen.getAllByRole("row");
 		expect(rows[1]).toHaveTextContent("No cumple");
@@ -298,9 +291,7 @@ describe("tablero", () => {
 		fireEvent.click(screen.getByRole("button", { name: "Pausar rotación" }));
 		expect(screen.getByRole("button", { name: "Reanudar rotación" })).toBeInTheDocument();
 		fireEvent.click(screen.getByRole("button", { name: "Plano en vivo" }));
-		expect(
-			await screen.findByRole("img", { name: /Cubículo 101: ATP no conforme/ }),
-		).toBeInTheDocument();
+		expect(await screen.findByRole("img", { name: /Cubículo 101: No cumple/ })).toBeInTheDocument();
 		unmount();
 		expect(document.documentElement.dataset.theme).toBeUndefined();
 	});

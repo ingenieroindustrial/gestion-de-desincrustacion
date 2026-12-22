@@ -11,9 +11,9 @@ test("la API responde y exige sesión", async ({ request }) => {
 	expect(health.ok()).toBe(true);
 	expect(health.headers()["cache-control"]).toContain("no-store");
 
-	const shift = await request.get("/api/v1/field/shift");
-	expect(shift.status()).toBe(401);
-	expect(shift.headers()["content-type"]).toContain("application/problem+json");
+	const orders = await request.get("/api/v1/work-orders");
+	expect(orders.status()).toBe(401);
+	expect(orders.headers()["content-type"]).toContain("application/problem+json");
 });
 
 test("la aplicación sirve el ingreso con sus encabezados de seguridad", async ({ page }) => {
@@ -40,11 +40,6 @@ test("la aplicación sirve el ingreso con sus encabezados de seguridad", async (
 test("una ruta privada sin sesión lleva al ingreso", async ({ page }) => {
 	await page.goto("/tablero");
 	await expect(page).toHaveURL(/\/ingresar/);
-});
-
-test("la verificación pública no revela nada con un código inventado", async ({ page }) => {
-	await page.goto("/verificar/ZZZZ-ZZZZ-ZZZZ");
-	await expect(page.getByText("No encontramos esa acta")).toBeVisible();
 });
 
 test("el manifiesto y el service worker de la PWA están publicados", async ({ request }) => {

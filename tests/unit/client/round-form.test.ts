@@ -1,0 +1,80 @@
+import { describe, expect, it } from "vite-plus/test";
+import {
+	fingerprint,
+	freshDraft,
+	fromContent,
+	newEquipment,
+	parseDraft,
+	type RoundDraft,
+} from "../../../src/client/routes/round/form-model.ts";
+
+const fresh = () =>
+	freshDraft(
+		{
+			suggestions: {
+				specificLocation: "Cubículo 101",
+				equipment: [{ name: "Monitor", serial: "MN-1" }],
+				surfaces: ["Baranda", "Manija"],
+			},
+		},
+		"2027-01-15",
+	);
+
+/** Borrador con el equipo revisado y la primera superficie sin cumplir. */
+function filled(): RoundDraft {
+	const draft = fresh();
+	const [equipment] = draft.equipment;
+	const [reading] = draft.readings;
+	if (!equipment || !reading) throw new Error("borrador vacío");
+	Object.assign(equipment, { physicalState: "ok", functionalState: "na" });
+	Object.assign(reading, { rlu: "900", meets: false, retestRlu: "40", retestMeets: true });
+	return draft;
+}
+
+describe("borrador de la ronda", () => {
+	it("empieza con los equipos y superficies de la visita anterior", () => {
+		const draft = fresh();
+		expect(draft.specificLocation).toBe("Cubículo 101");
+		expect(draft.equipment.map((e) => [e.name, e.serial])).toEqual([["Monitor", "MN-1"]]);
+		expect(draft.readings.map((r) => r.surface)).toEqual(["Baranda", "Manija"]);
+	});
+
+	it("omite las superficies sin medir y las filas de equipo vacías", () => {
+		const draft = filled();
+		draft.equipment.push(newEquipment());
+		const result = parseDraft(draft);
+		expect(result.ok && result.content.equipment).toHaveLength(1);
+		expect(result.ok && result.content.readings).toEqual([
+			{ surface: "Baranda", rlu: 900, meets: false, retestRlu: 40, retestMeets: true, notes: null },
+		]);
+		expect(result.ok && result.content.startTime).toBeNull();
+	});
+
+	it("descarta la segunda medición si la primera pasa a cumplir", () => {
+		const draft = filled();
+		Object.assign(draft.readings[0] as object, { meets: true });
+		const result = parseDraft(draft);
+		expect(result.ok && result.content.readings[0]).toMatchObject({
+			retestRlu: null,
+			retestMeets: null,
+		});
+	});
+
+	it("señala el error en la fila correcta aunque haya filas omitidas antes", () => {
+		const draft = filled();
+		draft.equipment = [newEquipment(), newEquipment("", "BM-7")];
+		const result = parseDraft(draft);
+		const key = draft.equipment[1]?.key;
+		expect(!result.ok && result.errors[`equipment.${key}.name`]).toBeTruthy();
+	});
+
+	it("vuelve de lo guardado sin contar cambios que no existen", () => {
+		const result = parseDraft(filled());
+		if (!result.ok) throw new Error("inválido");
+		const a = fromContent(result.content);
+		const b = fromContent(result.content);
+		expect(a.equipment[0]?.key).not.toBe(b.equipment[0]?.key);
+		expect(fingerprint(a)).toBe(fingerprint(b));
+		expect(parseDraft(a)).toEqual(result);
+	});
+});

@@ -2,7 +2,7 @@ import { type APIRequestContext, expect, type Page, test } from "@playwright/tes
 import { login, USERS } from "./helpers.ts";
 
 /**
- * Fase 5: ingreso, cuentas y permisos (ADR 0002, 0015 y 0016) y solicitudes de servicio.
+ * Fase 5: ingreso, cuentas y permisos (ADR 0002, 0015 y 0016).
  * Cada prueba crea sus propias cuentas para no depender del orden ni bloquear a los
  * usuarios de demostración que usan los demás flujos.
  */
@@ -104,9 +104,9 @@ test("acceso: cinco intentos fallidos bloquean la cuenta y el Administrador la d
 });
 
 test("permisos: cada rol solo llega a lo suyo, en el menú y en la API", async ({ page }) => {
-	// Biomédica no administra usuarios, ni configura, ni programa.
+	// Biomédica programa y llena rondas, pero no administra usuarios ni configura.
 	await login(page, USERS.biomedical);
-	for (const path of ["/admin/users", "/admin/config", "/schedule-batches", "/requests"]) {
+	for (const path of ["/admin/users", "/admin/config/settings", "/admin/signature-policies"]) {
 		const response = await page.request.get(`/api/v1${path}`);
 		expect(response.status(), `biomédico en ${path}`).toBe(403);
 		expect(response.headers()["content-type"]).toContain("application/problem+json");
@@ -114,64 +114,17 @@ test("permisos: cada rol solo llega a lo suyo, en el menú y en la API", async (
 	await page.goto("/admin/usuarios");
 	await expect(page.getByRole("heading", { name: "Usuarios", exact: true })).toHaveCount(0);
 
-	// El receptor-solicitante no ve el tablero ni el campo.
+	// Gerencia consulta el tablero y los informes, no las órdenes ni la programación.
 	await page.context().clearCookies();
-	await login(page, USERS.receiver);
-	for (const path of ["/dashboard/summary", "/field/shift", "/admin/users"]) {
+	await login(page, USERS.management);
+	for (const path of ["/work-orders", "/monthly/context", "/admin/users"]) {
 		const response = await page.request.get(`/api/v1${path}`);
-		expect([403, 404], `receptor en ${path}`).toContain(response.status());
+		expect(response.status(), `gerencia en ${path}`).toBe(403);
 	}
 
 	// Sin sesión, la API responde 401 y la aplicación lleva al ingreso.
 	await page.context().clearCookies();
-	expect((await page.request.get("/api/v1/field/shift")).status()).toBe(401);
+	expect((await page.request.get("/api/v1/work-orders")).status()).toBe(401);
 	await page.goto("/tablero");
 	await expect(page).toHaveURL(/\/ingresar/);
-});
-
-test("solicitudes: el jefe de servicio pide, Coordinación aprueba y se crea la orden", async ({
-	page,
-}) => {
-	await login(page, USERS.receiver);
-	await page.goto("/solicitudes");
-	await page.getByRole("button", { name: "Nueva solicitud" }).click();
-	const dialog = page.getByRole("dialog", { name: "Nueva solicitud" });
-	const places = dialog.getByRole("group", { name: "Lugar o equipo" }).getByRole("radio");
-	await expect(places.first()).toBeVisible();
-	// Usa un activo sin solicitud pendiente: si ya la tiene, la API responde 409 y se prueba el siguiente.
-	const count = await places.count();
-	let asset = "";
-	for (let i = 0; i < count && !asset; i++) {
-		const radio = places.nth(i);
-		await radio.check();
-		await dialog.getByLabel("¿Qué pasó?").fill("Derrame en la habitación durante la ronda.");
-		await dialog.getByRole("button", { name: "Enviar solicitud" }).click();
-		const outcome = await Promise.race([
-			dialog.waitFor({ state: "detached" }).then(() => "ok"),
-			dialog
-				.getByText("Ya hay una solicitud pendiente")
-				.waitFor()
-				.then(() => "pending"),
-		]);
-		if (outcome === "ok") asset = "ok";
-	}
-	expect(asset, "algún activo sin solicitud pendiente").toBe("ok");
-
-	await page.context().clearCookies();
-	await login(page, USERS.coordinator);
-	await page.goto("/solicitudes");
-	const card = page
-		.getByText("Derrame en la habitación durante la ronda.")
-		.first()
-		.locator("xpath=ancestor::li[1]");
-	await card.getByRole("button", { name: "Aprobar y programar" }).click();
-	const approve = page.getByRole("dialog", { name: "Aprobar y programar" });
-	await approve.getByRole("button", { name: "Crear la orden" }).click();
-	await expect(approve).toHaveCount(0);
-
-	await page.context().clearCookies();
-	await login(page, USERS.receiver);
-	await page.goto("/solicitudes");
-	await page.getByRole("radio", { name: "Aprobadas" }).check({ force: true });
-	await expect(page.getByText(/Aprobada por .*: orden DES-/).first()).toBeVisible();
 });

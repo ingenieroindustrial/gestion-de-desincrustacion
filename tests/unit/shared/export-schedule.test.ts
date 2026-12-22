@@ -15,7 +15,7 @@ import {
 const base: ExportOrder = {
 	id: "0190-a",
 	code: "DES-2027-000001",
-	status: "assigned",
+	status: "scheduled",
 	kind: "scheduled",
 	priority: 3,
 	scheduledDate: "2027-01-04",
@@ -27,8 +27,6 @@ const base: ExportOrder = {
 	assetClass: "room",
 	unitName: "Hospitalización 3",
 	siteId: "s1",
-	crewName: "Cuadrilla Kennedy",
-	assigneeName: "Carlos Rojas",
 };
 const order = (patch: Partial<ExportOrder>): ExportOrder => ({ ...base, ...patch });
 const sites = new Map([["s1", "Sede Kennedy"]]);
@@ -45,14 +43,12 @@ describe("filas de exportación", () => {
 			assetClass: "Habitación",
 			kind: "Programada",
 			priority: "Normal",
-			status: "Asignada",
+			status: "Pendiente",
+			team: "GRUPO ELITE",
 			notes: "Ingreso por derrame",
 		});
-		const eq = exportRow(
-			order({ assetClass: "equipment", siteId: "x", crewName: null, assigneeName: null }),
-			sites,
-		);
-		expect(eq).toMatchObject({ assetClass: "Equipo", site: "", crew: "", assignee: "" });
+		const eq = exportRow(order({ assetClass: "equipment", siteId: "x" }), sites);
+		expect(eq).toMatchObject({ assetClass: "Equipo", site: "", notes: "" });
 	});
 
 	it("comparte encabezados con la plantilla de importación", () => {
@@ -64,7 +60,6 @@ describe("filas de exportación", () => {
 			"Hora de inicio",
 			"Hora de fin",
 			"Prioridad",
-			"Cuadrilla",
 			"Notas",
 		]) {
 			expect(headers).toContain(h);
@@ -151,9 +146,9 @@ describe("calendario .ics", () => {
 	const ics = buildIcs(
 		[
 			order({ notes: "Aislamiento, contacto; revisar\nbaño" }),
-			order({ id: "0190-b", status: "cancelled", assigneeName: null }),
+			order({ id: "0190-b", status: "cancelled" }),
 		],
-		{ calendarName: "Cuadrilla Kennedy", now: "2027-01-01T05:00:00.000Z" },
+		{ calendarName: "Sede Kennedy", now: "2027-01-01T05:00:00.000Z" },
 	);
 	const unfolded = ics.replace(/\r\n /g, "");
 
@@ -170,7 +165,7 @@ describe("calendario .ics", () => {
 	it("escapa texto y marca las canceladas", () => {
 		expect(unfolded).toContain("Notas: Aislamiento\\, contacto\\; revisar\\nbaño");
 		expect(unfolded).toContain("STATUS:CANCELLED");
-		expect(unfolded).toContain("Sin operario asignado");
+		expect(unfolded).toContain("Equipo: GRUPO ELITE");
 	});
 
 	it("pliega líneas largas sin partir caracteres", () => {

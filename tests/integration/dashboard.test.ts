@@ -1,7 +1,7 @@
 import { env } from "cloudflare:workers";
 import { beforeAll, describe, expect, it } from "vite-plus/test";
 import { addDays, dashboardPeriod } from "../../src/shared/kpi/period.ts";
-import { todayInBogota } from "../../src/worker/routes/field.ts";
+import { todayInBogota } from "../../src/shared/work-order/overdue.ts";
 import { Client, createUser } from "./helpers.ts";
 
 const coordinator = new Client();
@@ -27,9 +27,14 @@ interface Dashboard {
 	}[];
 	pChart: { centerLine: number | null; points: { p: number | null; n: number }[] };
 	heatmap: { unit: string; cells: { p: number | null; n: number }[] }[];
-	hotspots: { checkpoint: string; fails: number; n: number; failRate: number }[];
+	hotspots: { surface: string; fails: number; n: number; failRate: number }[];
 	hotspotMinReadings: number;
-	live: { overdue: { total: number; buckets: { key: string; n: number }[] } };
+	live: {
+		overdue: { total: number; buckets: { key: string; n: number }[] };
+		unsigned: { n: number; overThreshold: number };
+		coverage: { total: number; covered: number };
+	};
+	month: { days: { scheduled: number; done: number }[] };
 }
 
 async function get(client: Client, query = "") {
@@ -59,60 +64,42 @@ beforeAll(async () => {
 	await run(kpi, current, "uk", "atp_first_pass", 9, 10);
 	await run(kpi, current, "us", "atp_first_pass", 5, 10);
 	await run(kpi, before, "uk", "atp_first_pass", 6, 10);
-	await run(kpi, current, "uk", "rework_rate", 1, 10);
+	await run(kpi, current, "uk", "signed_rounds", 1, 10);
 	await run(
 		"INSERT INTO kpi_targets (id, kpi_key, unit_id, target_x1000, valid_from, is_example) VALUES ('k1', 'atp_first_pass', NULL, 850, '2026-01-01', 1), ('k2', 'atp_first_pass', 'uk', 900, '2026-01-01', 0)",
 	);
 
-	// Una OD vencida hace dos días en Kennedy y una cerrada (no cuenta).
-	await run("INSERT INTO checkpoint_templates (id, name) VALUES ('t', 'Bomba')");
 	await run(
-		"INSERT INTO checkpoint_template_versions (id, template_id, version) VALUES ('tv', 't', 1)",
+		"INSERT INTO assets (id, class, asset_type_id, unit_id, code, name, qr_token) VALUES ('a', 'equipment', 'at', 'uk', 'BI-1', 'Bomba 1', 'qr-a'), ('b', 'equipment', 'at', 'uk', 'BI-2', 'Bomba 2', 'qr-b')",
 	);
-	await run(
-		"INSERT INTO checkpoints (id, template_version_id, name, surface_category, sort_order) VALUES ('cp', 'tv', 'Teclado', 'high_touch', 1)",
-	);
-	await run(
-		"INSERT INTO assets (id, class, asset_type_id, unit_id, code, name, qr_token) VALUES ('a', 'equipment', 'at', 'uk', 'BI-1', 'Bomba 1', 'qr-a')",
-	);
+	const today = todayInBogota();
+	const now = new Date().toISOString();
 	const twoDaysAgo = new Date(Date.now() - 48 * 3_600_000).toISOString();
 	const order =
-		"INSERT INTO work_orders (id, code, asset_id, kind, scheduled_date, window_start, window_end, status, versions_snapshot_json) VALUES (?, ?, 'a', 'scheduled', ?, ?, ?, ?, '{}')";
-	await run(order, "w1", "DES-1", period.from, twoDaysAgo, twoDaysAgo, "assigned");
-	await run(order, "w2", "DES-2", period.from, twoDaysAgo, twoDaysAgo, "closed");
+		"INSERT INTO work_orders (id, code, asset_id, kind, scheduled_date, window_start, window_end, status, done_at, versions_snapshot_json) VALUES (?, ?, 'a', 'scheduled', ?, '', '', ?, ?, '{}')";
+	// Vencida hace dos días, realizada sin firmar hace dos días y otra para hoy.
+	await run(order, "w1", "DES-1", addDays(today, -2), "scheduled", null);
+	await run(order, "w2", "DES-2", today, "done", twoDaysAgo);
 	// Vencida pero en un lote en preparación (ADR 0019): no cuenta.
-	await run(order, "w3", "DES-3", period.from, twoDaysAgo, twoDaysAgo, "assigned");
+	await run(order, "w3", "DES-3", addDays(today, -2), "scheduled", null);
 	await run("UPDATE work_orders SET staged = 1 WHERE id = 'w3'");
+	// Bomba 2 solo tiene una visita del histórico, de este mes.
+	await run(
+		"INSERT INTO visit_history (asset_id, date, source) VALUES ('b', ?, 'Histórico')",
+		today,
+	);
 
-	// Dos lecturas, una no conforme; con n mínimo 2 configurado el punto aparece.
+	await createUser({ username: "operario.t", password: "Operario-Clave-1", roles: ["operator"] });
+	// Dos mediciones, una no conforme; con mínimo 2 configurado la superficie aparece.
 	await run(
-		"INSERT INTO threshold_sets (id, luminometer_model, surface_category, pass_max, version, effective_from) VALUES ('th', 'M', 'high_touch', 250, 1, '2026-01-01')",
+		"INSERT INTO rounds (id, work_order_id, round_date, specific_location, filled_by, captured_at, received_at) VALUES ('o', 'w2', ?, 'Bodega', 'user-operario.t', ?, ?)",
+		today,
+		now,
+		now,
 	);
-	await run("INSERT INTO luminometers (id, brand, model, serial) VALUES ('l', 'N', 'M', 'S1')");
 	await run(
-		"INSERT INTO swab_lots (id, brand, lot, expires_at) VALUES ('s', 'N', 'L1', '2099-01-01')",
+		"INSERT INTO round_readings (id, round_id, sort_order, surface, rlu, meets) VALUES ('r1', 'o', 0, 'Teclado', 900, 0), ('r2', 'o', 1, 'teclado', 40, 1)",
 	);
-	const operatorId = await createUser({
-		username: "operario.t",
-		password: "Operario-Clave-1",
-		roles: ["operator"],
-	});
-	const now = new Date().toISOString();
-	for (const [id, band, rlu] of [
-		["r1", "fail", 900],
-		["r2", "pass", 40],
-	]) {
-		await run(
-			"INSERT INTO atp_readings (id, work_order_id, attempt, checkpoint_id, rlu, band, threshold_set_id, luminometer_id, swab_lot_id, measured_by, measured_at, captured_at, received_at) VALUES (?, 'w2', 1, 'cp', ?, ?, 'th', 'l', 's', ?, ?, ?, ?)",
-			id,
-			rlu,
-			band,
-			operatorId,
-			now,
-			now,
-			now,
-		);
-	}
 	await run(
 		"INSERT INTO settings (key, value_json, version, changed_at) VALUES ('kpi.hotspot_min_readings', '{\"value\":2}', 1, ?)",
 		now,
@@ -152,11 +139,13 @@ describe("tablero", () => {
 		expect(body.pChart.points.map((p) => p.n)).toEqual([10, 0, 0, 20]);
 		expect(body.heatmap.map((r) => r.unit)).toEqual(["Pediatría", "UCI Adultos"]);
 		expect(body.live.overdue.total).toBe(1);
-		expect(body.live.overdue.buckets.map((b) => b.n)).toEqual([0, 1, 0]);
+		expect(body.live.overdue.buckets.map((b) => b.n)).toEqual([1, 0, 0]);
+		expect(body.live.unsigned).toMatchObject({ n: 1, overThreshold: 1 });
+		expect(body.live.coverage.total).toBe(2);
+		expect(body.live.coverage.covered).toBeGreaterThanOrEqual(1);
+		expect(body.month.days.at(-1)).toMatchObject({ scheduled: 1, done: 1 });
 		expect(body.hotspotMinReadings).toBe(2);
-		expect(body.hotspots).toEqual([
-			expect.objectContaining({ checkpoint: "Teclado", fails: 1, n: 2, failRate: 0.5 }),
-		]);
+		expect(body.hotspots).toEqual([expect.objectContaining({ fails: 1, n: 2, failRate: 0.5 })]);
 	});
 
 	it("filtra por servicio y usa la meta propia del servicio", async () => {
@@ -181,19 +170,19 @@ describe("tablero", () => {
 			"/api/v1/dashboard/drill?metric=overdue&bucket=d1to3",
 		);
 		expect(drill.status).toBe(200);
-		const body = (await drill.json()) as { items: { code: string; hours: number }[] };
+		const body = (await drill.json()) as { items: { code: string; days: number }[] };
 		expect(body.items.map((i) => i.code)).toEqual(["DES-1"]);
 		const timely = await coordinator.request(
 			"GET",
 			"/api/v1/dashboard/drill?metric=timeliness&weeks=4",
 		);
 		expect(timely.status).toBe(200);
-		const rlu = await coordinator.request("GET", "/api/v1/dashboard/rlu-distribution?weeks=4");
-		const boxes = (await rlu.json()) as {
-			items: { checkpoint: string; n: number; passMax: number }[];
-		};
-		expect(boxes.items).toEqual([
-			expect.objectContaining({ checkpoint: "Teclado", n: 2, passMax: 250 }),
+		const unsigned = await coordinator.request(
+			"GET",
+			"/api/v1/dashboard/drill?metric=signature_pending",
+		);
+		expect(((await unsigned.json()) as { items: { code: string }[] }).items).toMatchObject([
+			{ code: "DES-2" },
 		]);
 		const plan = await coordinator.request("GET", "/api/v1/dashboard/floor-plan?siteId=sk");
 		expect(plan.status).toBe(200);

@@ -210,42 +210,9 @@ describe("estructura y activos", () => {
 });
 
 describe("alcance por sede", () => {
-	it("el coordinador de Kennedy solo ve y edita cuadrillas de Kennedy", async () => {
-		const own = await coordinatorKennedy.request("POST", "/api/v1/catalog/crews", {
-			name: "Cuadrilla K",
-			siteId: "sk",
-			shift: "Día",
-			shiftStart: "07:00",
-			shiftEnd: "19:00",
-			workDays: "1,2,3,4,5,6",
-			capacityMinutes: 1320,
-		});
-		expect(own.status).toBe(201);
-		const other = await coordinatorKennedy.request("POST", "/api/v1/catalog/crews", {
-			name: "Cuadrilla S",
-			siteId: "ss",
-			shift: "Día",
-			shiftStart: "07:00",
-			shiftEnd: "19:00",
-			workDays: "1,2,3,4,5,6",
-			capacityMinutes: 1320,
-		});
-		expect(other.status).toBe(403);
+	it("el coordinador de Kennedy solo ve Kennedy", async () => {
 		const sites = await json(await coordinatorKennedy.request("GET", "/api/v1/catalog/sites"));
 		expect(sites.map((s) => s.id)).toEqual(["sk"]);
-	});
-
-	it("solo admite operarios activos como miembros", async () => {
-		const crews = await json(await coordinatorKennedy.request("GET", "/api/v1/catalog/crews"));
-		const crewId = crews[0]?.id as string;
-		const bad = await coordinatorKennedy.request("PUT", `/api/v1/catalog/crews/${crewId}/members`, {
-			userIds: ["user-calidad.cat"],
-		});
-		expect(bad.status).toBe(422);
-		const ok = await coordinatorKennedy.request("PUT", `/api/v1/catalog/crews/${crewId}/members`, {
-			userIds: ["user-operario.cat"],
-		});
-		expect(await json(ok)).toEqual({ memberIds: ["user-operario.cat"] });
 	});
 });
 

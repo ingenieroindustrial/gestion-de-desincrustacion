@@ -7,7 +7,6 @@ const admin = new Client();
 const coordinator = new Client();
 const quality = new Client();
 const bio = new Client();
-let bioId = "";
 
 async function run(sql: string, ...params: unknown[]) {
 	return env.DB.prepare(sql)
@@ -22,7 +21,7 @@ beforeAll(async () => {
 	await createUser({ username: "admin.t", password: "Admin-Clave-12", roles: ["admin"] });
 	await createUser({ username: "coord.t", password: "Coord-Clave-12", roles: ["coordinator"] });
 	await createUser({ username: "calidad.t", password: "Calidad-Clave-12", roles: ["quality"] });
-	bioId = await createUser({
+	await createUser({
 		username: "bio.t",
 		password: "Biomedica-Clave-12",
 		roles: ["biomedical"],
@@ -50,13 +49,13 @@ describe("configuración (§4.11)", () => {
 		const list = await json<Array<{ key: string; value: unknown; version: number }>>(
 			await quality.request("GET", "/api/v1/admin/config/settings"),
 		);
-		const due = list.find((s) => s.key === "alerts.due_soon_hours");
+		const due = list.find((s) => s.key === "alerts.signature_pending_hours");
 		expect(due).toMatchObject({ value: 24 });
 		const version = due?.version ?? 0;
 
 		const denied = await quality.request(
 			"PUT",
-			"/api/v1/admin/config/settings/alerts.due_soon_hours",
+			"/api/v1/admin/config/settings/alerts.signature_pending_hours",
 			{
 				value: 12,
 				expectedVersion: version,
@@ -64,16 +63,20 @@ describe("configuración (§4.11)", () => {
 		);
 		expect(denied.status).toBe(403);
 
-		const ok = await admin.request("PUT", "/api/v1/admin/config/settings/alerts.due_soon_hours", {
-			value: 12,
-			expectedVersion: version,
-		});
+		const ok = await admin.request(
+			"PUT",
+			"/api/v1/admin/config/settings/alerts.signature_pending_hours",
+			{
+				value: 12,
+				expectedVersion: version,
+			},
+		);
 		expect(ok.status).toBe(200);
 		expect(await json(ok)).toMatchObject({ value: 12, version: version + 1 });
 
 		const stale = await admin.request(
 			"PUT",
-			"/api/v1/admin/config/settings/alerts.due_soon_hours",
+			"/api/v1/admin/config/settings/alerts.signature_pending_hours",
 			{
 				value: 6,
 				expectedVersion: version,
@@ -82,7 +85,10 @@ describe("configuración (§4.11)", () => {
 		expect(stale.status).toBe(409);
 
 		const history = await json<unknown[]>(
-			await admin.request("GET", "/api/v1/admin/config/settings/alerts.due_soon_hours/history"),
+			await admin.request(
+				"GET",
+				"/api/v1/admin/config/settings/alerts.signature_pending_hours/history",
+			),
 		);
 		expect(history).toHaveLength(version === 0 ? 1 : 2);
 		const audit = await env.DB.prepare(
@@ -91,31 +97,41 @@ describe("configuración (§4.11)", () => {
 		expect(audit?.n).toBe(1);
 	});
 
-	it("valida el tipo, los rangos y la coherencia entre parámetros", async () => {
-		const bad = await admin.request("PUT", "/api/v1/admin/config/settings/alerts.due_soon_hours", {
-			value: 9999,
-			expectedVersion: 99,
-		});
+	it("valida el tipo y los rangos", async () => {
+		const bad = await admin.request(
+			"PUT",
+			"/api/v1/admin/config/settings/alerts.signature_pending_hours",
+			{
+				value: 9999,
+				expectedVersion: 99,
+			},
+		);
 		expect(bad.status).toBe(422);
 		const unknown = await admin.request("PUT", "/api/v1/admin/config/settings/no.existe", {
 			value: 1,
 			expectedVersion: 0,
 		});
 		expect(unknown.status).toBe(404);
-		const list = await json<Array<{ key: string; version: number }>>(
-			await admin.request("GET", "/api/v1/admin/config/settings"),
-		);
-		const version =
-			list.find((s) => s.key === "equipment.blocking_functional_states")?.version ?? 0;
-		const states = await admin.request(
-			"PUT",
-			"/api/v1/admin/config/settings/equipment.blocking_functional_states",
-			{ value: ["Inexistente"], expectedVersion: version },
-		);
-		expect(states.status).toBe(422);
 	});
 
-	it("guarda metas y bandas como versiones nuevas", async () => {
+	it("el límite de luminometría se define y se puede volver a dejar vacío", async () => {
+		const put = (value: unknown, expectedVersion: number) =>
+			admin.request("PUT", "/api/v1/admin/config/settings/round.rlu_limit", {
+				value,
+				expectedVersion,
+			});
+		const list = await json<Array<{ key: string; value: unknown; version: number }>>(
+			await admin.request("GET", "/api/v1/admin/config/settings"),
+		);
+		const limit = list.find((s) => s.key === "round.rlu_limit");
+		expect(limit?.value).toBeNull();
+		const version = limit?.version ?? 0;
+		expect(await json(await put(100, version))).toMatchObject({ value: 100 });
+		expect(await json(await put(null, version + 1))).toMatchObject({ value: null });
+		expect((await put(0, version + 2)).status).toBe(422);
+	});
+
+	it("guarda metas como versiones nuevas", async () => {
 		const target = await admin.request("PUT", "/api/v1/admin/config/kpi-targets", {
 			kpiKey: "timeliness",
 			target: 0.92,
@@ -128,59 +144,36 @@ describe("configuración (§4.11)", () => {
 			target: 0.92,
 			isExample: false,
 		});
-
-		const band = {
-			luminometerModel: "Modelo X",
-			surfaceCategory: "high_touch",
-			passMax: 150,
-			cautionMax: 300,
-		};
-		expect((await admin.request("POST", "/api/v1/admin/config/thresholds", band)).status).toBe(201);
-		expect(
-			(await admin.request("POST", "/api/v1/admin/config/thresholds", { ...band, passMax: 120 }))
-				.status,
-		).toBe(201);
-		const sets = await json<{ sets: Array<{ luminometerModel: string; version: number }> }>(
-			await admin.request("GET", "/api/v1/admin/config/thresholds"),
-		);
-		expect(
-			sets.sets.filter((s) => s.luminometerModel === "Modelo X").map((s) => s.version),
-		).toEqual([2, 1]);
-		const invalid = await admin.request("POST", "/api/v1/admin/config/thresholds", {
-			...band,
-			cautionMax: 100,
-		});
-		expect(invalid.status).toBe(422);
 	});
 });
 
 describe("notificaciones (§4.8)", () => {
 	it("avisa por rol y alcance, sin duplicar, y respeta las preferencias", async () => {
-		const soon = new Date(Date.now() + 3 * 3_600_000).toISOString();
-		const late = new Date(Date.now() - 5 * 3_600_000).toISOString();
-		const order = `INSERT INTO work_orders (id, code, asset_id, kind, scheduled_date, window_start, window_end, status, assignee_id, versions_snapshot_json)
-			VALUES (?, ?, 'a', 'scheduled', date('now'), ?, ?, ?, ?, '{}')`;
-		await run(order, "w1", "D-1", soon, soon, "assigned", bioId);
-		await run(order, "w2", "D-2", late, late, "in_progress", null);
-		await run(
-			"INSERT INTO requests (id, asset_id, requested_by, kind, reason) VALUES ('q1', 'a', ?, 'isolation', 'Alta de paciente aislado')",
-			bioId,
-		);
+		const order = `INSERT INTO work_orders (id, code, asset_id, kind, scheduled_date, window_start, window_end, status, done_at, versions_snapshot_json)
+			VALUES (?, ?, 'a', 'scheduled', date('now', '-5 hours', ?), '', '', ?, ?, '{}')`;
+		const twoDaysAgo = new Date(Date.now() - 48 * 3_600_000).toISOString();
+		await run(order, "w1", "D-1", "-1 days", "scheduled", null);
+		await run(order, "w2", "D-2", "-2 days", "done", twoDaysAgo);
+		await run(order, "w0", "D-0", "+1 days", "scheduled", null);
 
-		expect(await scanNotifications(env.DB)).toBeGreaterThan(0);
+		// Un barrido deja todos los avisos: dos por persona, para Coordinación y Biomédica.
+		expect(await scanNotifications(env.DB)).toBeGreaterThanOrEqual(4);
 		expect(await scanNotifications(env.DB)).toBe(0);
 
-		const mine = await json<{ items: Array<{ kind: string; link: string }>; unread: number }>(
-			await bio.request("GET", "/api/v1/notifications"),
+		type Inbox = { items: Array<{ kind: string; id: string; link: string }>; unread: number };
+		const mine = await json<Inbox>(await bio.request("GET", "/api/v1/notifications"));
+		const kinds = (inbox: Inbox) =>
+			inbox.items
+				.map((n) => n.kind)
+				.filter((k) => k !== "daily_summary")
+				.sort();
+		expect(kinds(mine)).toEqual(["order_overdue", "round_pending"]);
+		expect(mine.items.find((n) => n.kind === "round_pending")?.link).toBe("/ronda/w2");
+		const coord = await json<Inbox>(await coordinator.request("GET", "/api/v1/notifications"));
+		expect(kinds(coord)).toEqual(["order_overdue", "round_pending"]);
+		expect(kinds(await json<Inbox>(await quality.request("GET", "/api/v1/notifications")))).toEqual(
+			[],
 		);
-		expect(mine.items.map((n) => n.kind).sort()).toEqual(["order_assigned", "order_due_soon"]);
-		const coord = await json<{ items: Array<{ kind: string; id: string }>; unread: number }>(
-			await coordinator.request("GET", "/api/v1/notifications"),
-		);
-		expect(coord.items.map((n) => n.kind)).toEqual(
-			expect.arrayContaining(["order_overdue", "new_request"]),
-		);
-		expect(coord.items.some((n) => n.kind === "order_assigned")).toBe(false);
 
 		const first = coord.items[0] as { id: string };
 		expect((await bio.request("POST", `/api/v1/notifications/${first.id}/read`)).status).toBe(200);
@@ -202,10 +195,10 @@ describe("notificaciones (§4.8)", () => {
 				})
 			).status,
 		).toBe(200);
-		await run(order, "w3", "D-3", late, late, "assigned", null);
+		await run(order, "w3", "D-3", "-1 days", "scheduled", null);
 		await scanNotifications(env.DB);
 		const after = await env.DB.prepare(
-			"SELECT COUNT(*) AS n FROM notifications WHERE kind = 'order_overdue' AND entity_id = 'w3'",
+			"SELECT COUNT(*) AS n FROM notifications WHERE kind = 'order_overdue' AND entity_id = 'w3' AND user_id = 'user-coord.t'",
 		).first<{ n: number }>();
 		expect(after?.n).toBe(0);
 		const prefs = await json<{ kinds: Array<{ key: string; enabled: boolean }> }>(
@@ -220,7 +213,7 @@ describe("informes (§4.7)", () => {
 		const report = await coordinator.request("GET", "/api/v1/reports/monthly?month=2026-11");
 		expect(report.status).toBe(200);
 		const body = await json<{ indicators: unknown[]; notes: unknown[]; sites: unknown[] }>(report);
-		expect(body.indicators.length).toBeGreaterThan(5);
+		expect(body.indicators).toHaveLength(5);
 		expect(
 			(
 				await coordinator.request("POST", "/api/v1/reports/monthly/notes", {
@@ -233,7 +226,7 @@ describe("informes (§4.7)", () => {
 			await coordinator.request("GET", "/api/v1/reports/monthly?month=2026-11"),
 		);
 		expect(again.notes.map((n) => n.body)).toEqual(["Reforzar grifería."]);
-		expect((await bio.request("GET", "/api/v1/reports/monthly?month=2026-11")).status).toBe(403);
+		expect((await bio.request("GET", "/api/v1/reports/monthly?month=2026-11")).status).toBe(200);
 		expect((await coordinator.request("GET", "/api/v1/reports/monthly?month=2026-13")).status).toBe(
 			422,
 		);
@@ -245,11 +238,6 @@ describe("informes (§4.7)", () => {
 			),
 		);
 		expect(page).toEqual({ items: [], next: null });
-		const certs = await coordinator.request(
-			"GET",
-			"/api/v1/reports/certificates?from=2026-11-01&to=2026-11-30",
-		);
-		expect(await json(certs)).toEqual({ items: [], truncated: false });
 		expect(
 			(
 				await coordinator.request(

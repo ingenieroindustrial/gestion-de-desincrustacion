@@ -1,7 +1,8 @@
 import { defineConfig, devices } from "@playwright/test";
 
 /**
- * E2E (§13): flujos 1 a 7, el detalle del tablero, el ingreso, los permisos y las solicitudes contra `cf dev` con la D1 local recién sembrada.
+ * E2E (§13): programación mensual, seguimiento, ronda con firmas, tablero, ingreso, permisos y
+ * barrido de pantallas contra `cf dev` con la D1 local recién sembrada.
  * Sin trazas, videos ni reportes subidos: el repositorio es público y las sesiones
  * usan las credenciales de demostración generadas en la propia corrida.
  */

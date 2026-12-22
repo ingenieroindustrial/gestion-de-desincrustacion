@@ -7,48 +7,38 @@ const rows = readFileSync("db/seed/out/credenciales-demo.tsv", "utf8")
 	.split("\n")
 	.slice(1)
 	.map((line) => line.split("\t"));
-const byUser = new Map(rows.map(([user, password, , pin]) => [user, { password, pin }]));
+const byUser = new Map(rows.map(([user, password]) => [user, password]));
 
 export const USERS = {
 	biomedical: "andres.castro",
 	coordinator: "laura.gomez",
-	receiver: "paola.ruiz",
+	management: "gerencia.demo",
 	admin: "admin.demo",
 } as const;
 
-function secret(user: string) {
-	const found = byUser.get(user);
-	if (!found?.password) throw new Error(`Falta el usuario de demostración ${user}.`);
-	return found;
-}
-
-export function pinOf(user: string): string {
-	const pin = secret(user).pin;
-	if (!pin) throw new Error(`El usuario ${user} no tiene PIN en la semilla.`);
-	return pin;
+function passwordOf(user: string): string {
+	const password = byUser.get(user);
+	if (!password) throw new Error(`Falta el usuario de demostración ${user}.`);
+	return password;
 }
 
 /** Ingresa por la API: la cookie de sesión queda en el contexto del navegador. */
 export async function login(page: Page, user: string) {
 	const response = await page.request.post("/api/v1/auth/login", {
-		data: { username: user, password: secret(user).password },
+		data: { username: user, password: passwordOf(user) },
 	});
 	expect(response.ok(), `ingreso de ${user}`).toBe(true);
 }
 
-export interface ShiftOrder {
+export interface OrderItem {
 	id: string;
 	code: string;
 	status: string;
-	asset: { name: string; class: "room" | "equipment" };
-}
-
-export interface FieldDetail {
-	order: { id: string; status: string; attempt: number; reworkCount: number };
-	equipment: unknown[];
-	checkpoints: { id: string; name: string }[];
-	luminometers: { id: string; serial: string; verificationOverdue: boolean }[];
-	swabLots: { id: string; lot: string }[];
+	assetCode: string;
+	assetClass: "room" | "equipment";
+	scheduledDate: string;
+	round: "none" | "draft" | "signed";
+	signatures: number;
 }
 
 export async function getJson<T>(page: Page, path: string): Promise<T> {
@@ -57,90 +47,34 @@ export async function getJson<T>(page: Page, path: string): Promise<T> {
 	return (await response.json()) as T;
 }
 
-export async function shift(page: Page) {
-	return (await getJson<{ orders: ShiftOrder[] }>(page, "/field/shift")).orders;
-}
+/** Órdenes según los filtros de la tabla. */
+export const orders = async (page: Page, query: string) =>
+	(await getJson<{ items: OrderItem[] }>(page, `/work-orders?${query}`)).items;
 
-export const detailOf = (page: Page, id: string) =>
-	getJson<FieldDetail>(page, `/field/orders/${id}`);
-
-/** Primera OD del turno en ese estado que cumpla la condición sobre su detalle. */
-export async function pickOrder(
-	page: Page,
-	status: string,
-	accept: (detail: FieldDetail) => boolean = () => true,
-	skip: ReadonlyArray<string> = [],
-) {
-	for (const order of await shift(page)) {
-		if (order.status !== status || skip.includes(order.id)) continue;
-		const detail = await detailOf(page, order.id);
-		if (accept(detail)) return { order, detail };
-	}
-	throw new Error(`No hay órdenes en ${status} que sirvan para la prueba.`);
-}
-
-export async function statusOf(page: Page, id: string) {
-	return (await detailOf(page, id)).order.status;
-}
-
-/** Envía por la API una medición completa (para preparar los escenarios). */
-export async function postAtp(page: Page, id: string, rlu: (index: number) => number) {
-	const detail = await detailOf(page, id);
-	const luminometer =
-		detail.luminometers.find((l) => !l.verificationOverdue) ?? detail.luminometers[0];
-	const capturedAt = new Date().toISOString();
-	const response = await page.request.post(`/api/v1/field/orders/${id}/atp`, {
-		headers: { "idempotency-key": `e2e-atp-${id}-${detail.order.attempt}-${Date.now()}` },
-		data: {
-			luminometerId: luminometer?.id,
-			swabLotId: detail.swabLots[0]?.id,
-			readings: detail.checkpoints.map((p, i) => ({ checkpointId: p.id, rlu: rlu(i), capturedAt })),
-		},
-	});
-	expect(response.ok(), `ATP de ${id}`).toBe(true);
-}
-
-export async function postReworkDone(page: Page, id: string) {
-	const response = await page.request.post(`/api/v1/field/orders/${id}/rework-done`, {
-		headers: { "idempotency-key": `e2e-rework-${id}-${Date.now()}` },
-		data: { capturedAt: new Date().toISOString(), notes: null },
-	});
-	expect(response.ok(), `relimpieza de ${id}`).toBe(true);
-}
-
-/** Registra en la pantalla de campo las lecturas de todos los puntos que pide la OD. */
-export async function measureInUi(page: Page, values: (index: number) => number) {
-	const detail = page.getByRole("button", { name: /Comenzar lecturas/ });
-	await expect(detail).toBeVisible();
-	const chips = page.getByRole("group", { name: "Luminómetro" }).getByRole("button");
-	if ((await chips.count()) > 0 && (await chips.first().getAttribute("aria-pressed")) !== "true")
-		await chips.first().click();
-	const lots = page.getByRole("group", { name: "Lote de hisopos" }).getByRole("button");
-	if ((await lots.count()) > 0 && (await lots.first().getAttribute("aria-pressed")) !== "true")
-		await lots.first().click();
-	await detail.click();
-	const total = Number(
-		(await page.getByText(/^Punto 1 de \d+$/).textContent())?.match(/de (\d+)/)?.[1] ?? "0",
+/** Una orden pendiente y vencida o para hoy, sin ronda, de la clase pedida. */
+export async function pickPending(page: Page, assetClass: "room" | "equipment") {
+	const list = await orders(
+		page,
+		`statuses=scheduled&round=none&assetClass=${assetClass}&sort=date`,
 	);
-	expect(total).toBeGreaterThan(0);
-	for (let i = 0; i < total; i++) {
-		await expect(page.getByText(`Punto ${i + 1} de ${total}`)).toBeVisible();
-		for (const digit of String(values(i)))
-			await page.getByRole("button", { name: new RegExp(`^${digit}$`) }).click();
-		await page
-			.getByRole("button", { name: i === total - 1 ? "Registrar último" : "Registrar" })
-			.click();
-	}
-	await expect(page.getByText("Revise antes de enviar")).toBeVisible();
-	await page.getByRole("button", { name: "Enviar lecturas" }).click();
-	return total;
+	const [order] = list;
+	if (!order) throw new Error(`No hay órdenes pendientes de ${assetClass} en la semilla.`);
+	return order;
 }
+
+export const statusOf = async (page: Page, id: string) =>
+	(await getJson<{ status: string }>(page, `/orders/${id}`)).status;
 
 const AXE_PATH = new URL("../../node_modules/axe-core/axe.min.js", import.meta.url).pathname;
 const WCAG = ["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"];
 
 /** Revisión axe de WCAG 2.2 AA sobre la vista actual. */
 export async function expectAccessible(page: Page) {
+	// Con movimiento reducido no queda nada a media transparencia al medir el contraste.
+	await page.emulateMedia({ reducedMotion: "reduce" });
+	await page.waitForFunction(() =>
+		document.getAnimations().every((a) => a.playState !== "running"),
+	);
 	await page.addScriptTag({ path: AXE_PATH });
 	const violations = await page.evaluate(async (tags) => {
 		const axe = (window as unknown as { axe: { run: Function } }).axe;
