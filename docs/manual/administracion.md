@@ -8,8 +8,8 @@
 4. **Desbloquear** libera una cuenta bloqueada por intentos fallidos. **Desactivar** impide el ingreso sin borrar su historia.
 
 ## Catálogo
-**Catálogo** reúne sedes, pisos, servicios, tipos de activo, activos, plantillas de puntos, protocolos, luminómetros, lotes de hisopos, productos y cuadrillas.
-- Nada se borra: **Desactivar** retira un elemento de la operación y conserva su historia.
+**Catálogo** reúne sedes, pisos, servicios, tipos de activo, activos, plantillas de puntos, protocolos, luminómetros, lotes de hisopos y productos.
+- Nada se borra: **Archivar** retira un elemento de la operación y conserva su historia.
 - Las plantillas de puntos y los protocolos tienen versiones. **Guardar versión nueva** no cambia las órdenes que ya se crearon.
 
 ### Importar activos desde Excel
@@ -23,12 +23,11 @@
 
 ## Configuración
 **Administración → Configuración.**
-- **Parámetros:** reprocesos permitidos antes de escalar, fotos por orden, motivos de novedad, estados de equipo y demás reglas de operación.
-- **Metas** del tablero.
-- **Bandas ATP:** cada cambio crea una **versión nueva de bandas** con su fecha; las lecturas anteriores conservan la banda con la que se midieron.
-- **Festivos:** días en que el plan masivo no programa.
+- **Parámetros:** límite de luminometría (vacío mientras el Comité no lo apruebe), avisos, hora del resumen diario y reglas de ingreso. Cada cambio crea una versión con historial.
+- **Metas** de los indicadores del tablero.
+- **Festivos:** días en que la programación mensual no propone visitas.
 
 Los valores sembrados dicen «EJEMPLO — validar con el Comité de Infecciones». Cámbielos cuando el Comité apruebe los definitivos.
 
 ## Política de firma
-**Administración → Firma** guarda el texto que el receptor acepta al firmar. Cada cambio es una versión nueva y cada acta queda ligada a la versión vigente cuando se firmó (ADR 0023).
+**Configuración → Texto de la firma** guarda el texto que aceptan quienes entregan, reciben y revisan. Cada cambio es una versión nueva y cada firma queda ligada a la versión vigente (ADR 0029). El texto sembrado es «EJEMPLO — validar con el área jurídica».

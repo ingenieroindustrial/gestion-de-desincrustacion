@@ -1,6 +1,6 @@
 # 0021 · Cancelar una OD asignada
 
-- **Estado:** aceptada (16/12/2026). Ajusta la máquina de estados de §3
+- **Estado:** aceptada (16/12/2026). Ajusta la máquina de estados de §3. **Reemplazada por el ADR 0028**
 - **Origen:** plan de la Fase 1, punto 5, aprobado por Andrés el 16/12/2026
 
 ## Contexto

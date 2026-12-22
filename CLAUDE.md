@@ -5,9 +5,9 @@ Nombre del producto: **Gestión de Desincrustación**. No uses "Traza", el nombr
 
 ## Producto
 Aplicación para la clínica **Medical** que programa, ejecuta y verifica la **desincrustación** (limpieza profunda) de habitaciones y equipos biomédicos:
-programación manual y masiva → registro en campo por el responsable de **Biomédica** (móvil, sin conexión, ADR 0022): ejecución, estado de los equipos y fotos opcionales →
-luminometría ATP con bandas configurables → relimpieza de los puntos no conformes o escalamiento a Coordinación → entrega con firma del receptor y acta PDF verificable por QR → tablero de indicadores.
-El operario no usa la app. No hay revisiones de Calidad ni de Epidemiología por ahora.
+programación mensual automática (una visita al mes por habitación y equipo, según el histórico) → **Seguimiento Biomédica**: marcar realizada o pendiente, con vencimientos (móvil, sin conexión) →
+la visita realizada entra sola en el informe → **Ronda actividades desincrustación**: equipos revisados, luminometría Cumple/No cumple y tres firmas en pantalla → informe con el estilo del formato en papel → tablero de indicadores.
+Todo lo realiza un único equipo, **GRUPO ELITE** (`src/shared/team.ts`), que no usa la app ni se asigna (ADR 0028).
 
 ## Cómo trabajar
 - Habla siempre en **español**. La interfaz va en español de Colombia; el código (identificadores, tablas, endpoints) en inglés.
@@ -24,7 +24,7 @@ El operario no usa la app. No hay revisiones de Calidad ni de Epidemiología por
 ## Stack (§6.2)
 Un Worker de Cloudflare con Static Assets (SPA + API). CLI `cf` 1.0 con `cloudflare.config.ts`, sin Wrangler salvo una excepción documentada en un ADR.
 React + TypeScript `strict` + Vite + `@cloudflare/vite-plugin` · TanStack Router/Query/Table · React Hook Form + Zod · Tailwind v4 con tokens propios ·
-React Aria Components · visx/D3 · dnd-kit · Hono + `@hono/zod-openapi` · D1 + Drizzle · R2 privado · Queues · Cron Triggers · Browser Run (PDF) ·
+React Aria Components · visx/D3 · dnd-kit · Hono + `@hono/zod-openapi` · D1 + Drizzle · R2 privado · Queues · Cron Triggers ·
 Better Auth sobre D1 con usuario y contraseña (ADR 0002) · PWA + Dexie · Vitest + `@cloudflare/vitest-pool-workers`, Testing Library, Playwright, axe.
 
 ## Comandos
@@ -52,7 +52,7 @@ Better Auth sobre D1 con usuario y contraseña (ADR 0002) · PWA + Dexie · Vite
 docs/            ESPECIFICACION.md · decisiones/ (ADR) · manual/ · marca/
 src/client/      app/ · design-system/ · features/ · offline/
 src/worker/      routes/ · services/ · jobs/ · pdf/ · auth/ · index.ts
-src/shared/      zod, tipos, máquina de estados, bandas, KPI (módulos puros, cobertura ≥ 90 %)
+src/shared/      zod, tipos, máquina de estados, programación mensual, ronda, KPI (módulos puros, cobertura ≥ 90 %)
 db/              schema, migraciones, seed
 tests/           unit · integration · e2e
 ```
@@ -67,6 +67,7 @@ tests/           unit · integration · e2e
 - Una OD CERRADA es inmutable: las correcciones van como adenda. La bitácora es solo de inserción. El catálogo usa borrado lógico (`active = 0`).
 - Toda consulta operativa sobre `work_orders` filtra `staged = 0`: las OD de un lote en preparación no existen para la operación (ADR 0019).
 - Plan Workers Free (ADR 0014): máximo 10 ms de CPU por solicitud; lo pesado va a Queues o al navegador. Vigila `rows_read` de D1.
+- El histórico de visitas y el catálogo real de la clínica nunca se suben al repositorio, que es público.
 - No se guardan datos de pacientes. Los binarios van a R2, nunca a D1. Nunca subas secretos al repositorio.
 - Textos de UI centralizados. Botones en infinitivo, trato de usted, sin emojis ni toasts para todo.
 
@@ -81,24 +82,20 @@ Respeta la lista de prohibiciones de §5.6. El estado nunca se comunica solo con
 ## Glosario (UI → código)
 | UI | Código | UI | Código |
 |---|---|---|---|
-| Desincrustación | `deep_clean` | Verificación biomédica | `biomed_check` |
-| Orden de desincrustación (OD) | `work_order` | Entrega | `handover` |
-| Activo | `asset` | Acta de entrega | `handover_certificate` |
-| Punto de control | `checkpoint` | Novedad | `issue` |
-| Plantilla de puntos | `checkpoint_template` | Cuadrilla | `crew` |
-| Protocolo | `protocol` | Plan de programación | `schedule_plan` |
-| Lectura ATP | `atp_reading` | Servicio / área | `unit` |
-| Bandas / umbrales | `threshold_set` | Adenda | `addendum` |
-| Reproceso | `rework` | Lote de programación | `schedule_batch` |
+| Desincrustación | `deep_clean` | Ronda | `round` |
+| Orden de desincrustación (OD) | `work_order` | Firma de la ronda | `round_signature` |
+| Activo | `asset` | Medición de luminometría | `round_reading` |
+| Superficie / punto de control | `checkpoint` | Equipo revisado | `round_equipment` |
+| Plantilla de puntos | `checkpoint_template` | Visita histórica | `visit_history` |
+| Protocolo | `protocol` | Adenda | `addendum` |
+| Servicio / área | `unit` | Lote de programación | `schedule_batch` |
 
-Estados de la OD: PROGRAMADA `scheduled` · ASIGNADA `assigned` · EN_EJECUCION `in_progress` · PENDIENTE_LUMINOMETRIA `pending_atp` ·
-REPROCESO `rework` · ESCALADA `escalated` · PENDIENTE_VERIFICACION_BIOMEDICA `pending_biomed` · NO_APTO `unfit` ·
-PENDIENTE_ENTREGA `pending_handover` · CERRADA `closed` · NO_EJECUTADA `not_executed` · CANCELADA `cancelled`. VENCIDA (`overdue`) es una marca derivada, no un estado.
+Estados de la OD (ADR 0028): PENDIENTE `scheduled` · REALIZADA `done` · CERRADA `closed` · CANCELADA `cancelled` (`carried_over` si pasó al mes siguiente). VENCIDA (`overdue`) es una marca derivada, no un estado.
 
 ## Decisiones vigentes (resumen)
-0001 nombre y paleta azul · 0002 usuario y contraseña generados, gestionados por el Administrador, sin Zero Trust ni MFA por ahora · 0003 bandas de ejemplo, sin luminómetro definido ·
-0004 (reemplazado por 0022) · 0005 biomédico también en habitaciones · 0006 receptor mixto · 0007 sin dominio, plan Workers Free en workers.dev ·
-0008 dos sedes (Kennedy y Santa Ana), 1.500 OD/mes · 0009 frecuencias de ejemplo · 0010 plantilla estándar de programación · 0011 máximo 2 reprocesos ·
+0001 nombre y paleta azul · 0002 usuario y contraseña generados, gestionados por el Administrador, sin Zero Trust ni MFA por ahora · 0003 (reemplazado por 0029) ·
+0004 (reemplazado) · 0005 biomédico también en habitaciones · 0006 receptor mixto · 0007 sin dominio, plan Workers Free en workers.dev ·
+0008 dos sedes (Kennedy y Santa Ana), 1.500 OD/mes · 0009 frecuencias de ejemplo · 0010 plantilla estándar de programación · 0011 (reemplazado por 0028) ·
 0012 retención indefinida · 0013 commit inicial y Playwright MCP · 0014 plan gratuito de Workers (CPU 10 ms, sin correo, PDF limitados, respaldo por GitHub Actions) ·
 0015 ingreso propio con WebCrypto en lugar de Better Auth · 0016 el Administrador asigna y ve la contraseña al guardarla · 0017 profundidad sutil, campo plano ·
-0018 los equipos de una habitación van en la OD de la habitación · 0019 plan masivo confirmado por tramos (`staged`) · 0020 deshacer lote cancela sin borrar · 0021 cancelar una OD asignada y reasignar · 0022 Biomédica registra todo en campo; Coordinación resuelve el escalamiento · 0023 entrega con PIN o documento, firma manuscrita, hash SHA-256, acta PDF por Browser Run sin cola y verificación pública sin datos personales. · 0024 tablero con agregados por marcas y un cron de 15 min, informe imprimible, exportaciones en el navegador y notificaciones solo en la app. · 0025 endurecimiento: E2E en Chromium y WebKit, humo contra lo desplegado, presupuesto de JS, límite de ingreso por IP, fotos verificadas por firma y matriz de permisos. · 0026 el Administrador actúa con todos los roles.
+0018 los equipos de una habitación van en la OD de la habitación · 0019 plan masivo confirmado por tramos (`staged`) · 0020 deshacer lote cancela sin borrar · 0021 y 0022 (reemplazados por 0028) · 0023 firma manuscrita con hash SHA-256 (la entrega y el acta, reemplazadas por 0029) · 0024 tablero con agregados por marcas y un cron de 15 min, informe imprimible, exportaciones en el navegador y notificaciones solo en la app. · 0025 endurecimiento: E2E en Chromium y WebKit, humo contra lo desplegado, presupuesto de JS, límite de ingreso por IP, fotos verificadas por firma y matriz de permisos. · 0026 el Administrador actúa con todos los roles. · 0027 programación mensual automática desde el histórico; lo vencido pasa al mes siguiente. · 0028 equipo único GRUPO ELITE, estados simples, Seguimiento Biomédica y secciones retiradas (Solicitudes, Mi turno, Entregas). · 0029 ronda con luminometría Cumple/No cumple, tres firmas e informe del formato en papel; lo realizado entra solo al informe. · 0030 movimiento corto y con motivo; anillo de avance permitido.

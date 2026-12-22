@@ -4,7 +4,7 @@ La Fase 5 cerró en staging (decisión de Andrés, 18/12/2026). Esta guía es pa
 
 ## Antes
 1. **Contenido validado:** bandas ATP, frecuencias, metas, motivos y estados de equipo aprobados por el Comité de Infecciones, y texto de la política de firma revisado por jurídica.
-2. **Cuenta de Cloudflare:** el plan gratuito alcanza para dos sedes y 1.500 OD al mes (ADR 0014). Revise los límites de D1 y de Browser Run en el panel antes de abrir.
+2. **Cuenta de Cloudflare:** el plan gratuito alcanza para dos sedes y 1.500 OD al mes (ADR 0014). Revise los límites de D1 en el panel antes de abrir.
 3. **GitHub:** el entorno `production` exige aprobación manual y tiene los secretos `CLOUDFLARE_API_TOKEN` y `CLOUDFLARE_ACCOUNT_ID`.
 4. **Simulacro de restauración** (abajo) hecho al menos una vez con un respaldo de staging.
 

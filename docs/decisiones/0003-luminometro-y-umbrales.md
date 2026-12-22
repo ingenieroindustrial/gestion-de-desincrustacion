@@ -1,6 +1,6 @@
 # 0003 · Luminómetro y umbrales RLU
 
-- **Estado:** aceptada provisionalmente (16/12/2026)
+- **Estado:** aceptada provisionalmente (16/12/2026). **Reemplazada por el ADR 0029**
 - **Origen:** pregunta 3 de §14. Respuestas: marca "no aplica", umbrales "aún no"
 
 ## Contexto
