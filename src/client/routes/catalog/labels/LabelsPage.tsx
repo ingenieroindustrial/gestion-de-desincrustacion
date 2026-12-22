@@ -127,7 +127,7 @@ export function LabelsPage() {
 				</p>
 			</div>
 
-			<div className="flex flex-wrap items-end gap-4 print:hidden">
+			<div className="controls flex flex-wrap items-end gap-4 print:hidden">
 				<Select
 					label="Sede"
 					placeholder="Elija una sede"
@@ -182,7 +182,7 @@ export function LabelsPage() {
 				</EmptyState>
 			) : (
 				<>
-					<div className="flex flex-wrap items-center gap-4 print:hidden">
+					<div className="controls flex flex-wrap items-center gap-4 print:hidden">
 						<Button onClick={() => window.print()}>
 							<PrinterIcon aria-hidden="true" size={18} />
 							Imprimir {formatInteger(list.length)} etiquetas

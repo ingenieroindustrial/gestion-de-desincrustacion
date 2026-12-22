@@ -3,7 +3,7 @@ import ExcelJS from "exceljs";
 import { expectAccessible, login, USERS } from "./helpers.ts";
 
 test("flujo 7: exporta la luminometría a Excel", async ({ page }) => {
-	await login(page, USERS.coordinator);
+	await login(page, USERS.admin);
 	await page.goto("/informes");
 	const [file] = await Promise.all([
 		page.waitForEvent("download"),

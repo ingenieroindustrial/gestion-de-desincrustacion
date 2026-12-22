@@ -11,7 +11,8 @@ Un instrumento clínico calibrado: papel y tinta en azul, números protagonistas
 - **Forma:** retícula de 4 px, radios de 10 px en controles, 14 px en bloques y 20 px en superficies, líneas de 1 px.
 - **Vidrio líquido (ADR 0032):** todo flota sobre un fondo con luz (`body::before` y `.ambient`: tres focos suaves con `--light-1`, `--light-2` y `--light-3`).
   - `.surface`: tarjetas, tablas y formularios. Vidrio claro sin desenfoque, canto iluminado (`--rim`) y sombra `--shadow-raised`. Con `.lift` se eleva 4 px al pasar el puntero.
-  - `.glass`: lo que pasa por encima del contenido (barra superior, menú lateral, barra inferior del teléfono y barras de acciones). Desenfoca 20 px; el texto va en tinta.
+  - `.glass`: lo que pasa por encima del contenido (barra superior, menú lateral, barra inferior de teléfono y tableta, y barras de acciones). Desenfoca 20 px; el texto va en tinta. Las barras fijas llevan detrás el fondo de la página (`.dock`), para que nada se lea debajo (ADR 0037).
+  - `.controls`: filas de filtros o botones; por debajo de 1.024 px, columnas iguales a todo el ancho. `.stack`: tablas que en teléfono son tarjetas (ADR 0037).
   - `.drop`: la opción elegida dentro de un vidrio. Las ventanas (`Dialog`) usan `--glass-sheet`.
   - Con `prefers-reduced-transparency` todo queda opaco y el fondo, liso.
 - **Relieve:** `--shadow-control` en botones y selectores, `--shadow-pressed` al pulsar y `--shadow-float` en capas flotantes.

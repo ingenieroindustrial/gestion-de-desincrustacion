@@ -15,7 +15,8 @@ import type { AppEnv } from "../env.ts";
 import { ApiError, readJson } from "../http/problem.ts";
 
 /** Configuración (§4.11): parámetros y metas, todo versionado y de solo inserción. */
-const READ = ["admin", "quality"] as const;
+/** Configuración es solo del Administrador (ADR 0038). */
+const READ = ["admin"] as const;
 const WRITE = ["admin"] as const;
 
 interface SettingRow {

@@ -8,10 +8,8 @@ import { audit } from "../audit.ts";
 import type { AppEnv } from "../env.ts";
 import { ApiError, readJson } from "../http/problem.ts";
 import { uuidv7 } from "../../shared/ids.ts";
-import { READ_REPORTS } from "../http/access.ts";
 import { sitesInScope } from "./catalog.ts";
 
-const NOTE_ROLES = ["coordinator", "biomedical", "quality", "admin"] as const;
 const EXPORT_PAGE = 2000;
 const date = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Fecha no válida.");
 const id = z.string().min(1).max(64).optional();
@@ -38,7 +36,7 @@ function parse<T extends z.ZodType>(schema: T, input: unknown): z.infer<T> {
 }
 
 async function scopeOf(c: Context<AppEnv>, siteId: string | undefined) {
-	const allowed = await sitesInScope(c.env.DB, c.get("user"), [...READ_REPORTS]);
+	const allowed = await sitesInScope(c.env.DB, c.get("user"), ["admin"]);
 	if (allowed && siteId && !allowed.has(siteId))
 		throw new ApiError(403, "forbidden", "No tiene permiso", "Su rol no incluye esta sede.");
 	return { allowed: allowed ? JSON.stringify([...allowed]) : null, siteId: siteId ?? null };
@@ -57,9 +55,9 @@ const SITE_FILTER = `(?1 IS NULL OR f.site_id IN (SELECT value FROM json_each(?1
 const ORDER_JOIN = `JOIN assets a ON a.id = w.asset_id JOIN units u ON u.id = a.unit_id JOIN floors f ON f.id = u.floor_id`;
 const bogota = (d: string) => `${d}T05:00:00.000Z`;
 
-/** Informe mensual al Comité de Infecciones y exportaciones (§4.7). */
+/** Informe mensual al Comité de Infecciones y exportaciones (§4.7). Solo el Administrador (ADR 0038). */
 export const reportRoutes = new Hono<AppEnv>()
-	.use(requireAuth, requireRole(...READ_REPORTS))
+	.use(requireAuth, requireRole("admin"))
 	.get("/monthly", async (c) => {
 		const { month, siteId } = parse(MonthQuery, c.req.query());
 		const scope = await scopeOf(c, siteId);
@@ -193,7 +191,7 @@ export const reportRoutes = new Hono<AppEnv>()
 		});
 	})
 	/** Acción de mejora del informe. Solo inserción: corregir es agregar otra nota. */
-	.post("/monthly/notes", requireRole(...NOTE_ROLES), async (c) => {
+	.post("/monthly/notes", async (c) => {
 		const body = await readJson(c, NoteBody);
 		await scopeOf(c, body.siteId ?? undefined);
 		const noteId = uuidv7();

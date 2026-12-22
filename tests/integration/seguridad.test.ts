@@ -24,11 +24,11 @@ const ALL: Role[] = ["coordinator", "biomedical", "quality", "management", "admi
 const OPERATE: Role[] = ["coordinator", "biomedical", "admin"];
 const MATRIX: { path: string; allowed: Role[] }[] = [
 	{ path: "/admin/users", allowed: ["admin"] },
-	{ path: "/admin/config/settings", allowed: ["admin", "quality"] },
+	{ path: "/admin/config/settings", allowed: ["admin"] },
 	{ path: "/admin/signature-policies", allowed: ["admin"] },
 	{ path: "/legal", allowed: [...ROLES] },
 	{ path: "/dashboard", allowed: ALL },
-	{ path: "/reports/monthly", allowed: ALL },
+	{ path: "/reports/monthly", allowed: ["admin"] },
 	{ path: "/orders/no-existe", allowed: ALL },
 	{ path: "/rounds/no-existe", allowed: ALL },
 	{ path: "/rounds/report", allowed: ALL },

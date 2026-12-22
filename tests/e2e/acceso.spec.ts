@@ -28,7 +28,7 @@ async function createUser(
 async function loginInUi(page: Page, username: string, password: string) {
 	await page.goto("/ingresar");
 	await page.getByLabel("Usuario").fill(username);
-	await page.getByLabel("Contraseña").fill(password);
+	await page.getByLabel("Contraseña", { exact: true }).fill(password);
 	await page.getByRole("button", { name: "Ingresar" }).click();
 }
 
@@ -60,9 +60,9 @@ test("acceso: el Administrador crea una cuenta y la persona cambia la contraseñ
 	await loginInUi(user, username, password);
 	await expect(user).toHaveURL(/\/cambiar-contrasena$/);
 	const next = `Nueva-${suffix()}-Clave-9`;
-	await user.getByLabel("Contraseña actual").fill(password);
+	await user.getByLabel("Contraseña actual", { exact: true }).fill(password);
 	await user.getByLabel("Contraseña nueva", { exact: true }).fill(next);
-	await user.getByLabel("Repita la contraseña nueva").fill(next);
+	await user.getByLabel("Repita la contraseña nueva", { exact: true }).fill(next);
 	await user.getByRole("button", { name: /Cambiar|Guardar/ }).click();
 	await expect(user).not.toHaveURL(/\/cambiar-contrasena$/);
 
@@ -113,11 +113,18 @@ test("permisos: cada rol solo llega a lo suyo, en el menú y en la API", async (
 	}
 	await page.goto("/admin/usuarios");
 	await expect(page.getByRole("heading", { name: "Usuarios", exact: true })).toHaveCount(0);
+	// Las pestañas del Administrador no aparecen ni abren con el enlace directo (ADR 0038).
+	for (const path of ["/ordenes", "/informes", "/catalogo", "/admin/configuracion"]) {
+		await page.goto(path);
+		await expect(page, path).toHaveURL(/\/seguimiento$/);
+	}
+	for (const name of ["Órdenes", "Informes", "Catálogo", "Usuarios", "Configuración"])
+		await expect(page.getByRole("link", { name, exact: true })).toHaveCount(0);
 
-	// Gerencia consulta el tablero y los informes, no las órdenes ni la programación.
+	// Gerencia consulta el tablero, no las órdenes ni la programación.
 	await page.context().clearCookies();
 	await login(page, USERS.management);
-	for (const path of ["/work-orders", "/monthly/context", "/admin/users"]) {
+	for (const path of ["/work-orders", "/monthly/context", "/reports/monthly", "/admin/users"]) {
 		const response = await page.request.get(`/api/v1${path}`);
 		expect(response.status(), `gerencia en ${path}`).toBe(403);
 	}

@@ -143,7 +143,7 @@ function OrderDetail({
 					</dd>
 				</div>
 				{order.status !== "cancelled" && (
-					<div className="col-span-2 flex flex-wrap gap-2">
+					<div className="controls col-span-2 flex flex-wrap gap-2">
 						<dt className="sr-only">Ronda</dt>
 						<dd className="contents">
 							<Link
@@ -401,7 +401,7 @@ function NewOrderForm({ onClose }: { onClose: () => void }) {
 				error={err?.fieldError("notes")}
 			/>
 			<GeneralError error={create.error} />
-			<div className="flex flex-wrap gap-3">
+			<div className="controls flex flex-wrap gap-3">
 				<Button type="submit" disabled={create.isPending}>
 					Crear orden
 				</Button>

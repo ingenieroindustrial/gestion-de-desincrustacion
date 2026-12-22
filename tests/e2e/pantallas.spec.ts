@@ -22,10 +22,7 @@ const SCREENS: { user: keyof typeof USERS | null; paths: string[] }[] = [
 			"/programacion/lotes",
 			"/programacion/importar",
 			"/programacion/exportar",
-			"/ordenes",
-			"/informes",
 			"/notificaciones",
-			"/catalogo",
 			"/perfil",
 			"/legal",
 		],
@@ -33,6 +30,10 @@ const SCREENS: { user: keyof typeof USERS | null; paths: string[] }[] = [
 	{
 		user: "admin",
 		paths: [
+			"/ordenes",
+			"/informes",
+			"/catalogo",
+			"/catalogo/activos",
 			"/admin/usuarios",
 			"/admin/configuracion",
 			"/admin/configuracion/festivos",
@@ -45,7 +46,7 @@ const SCREENS: { user: keyof typeof USERS | null; paths: string[] }[] = [
 		user: "biomedical",
 		paths: ["/seguimiento", "/ronda", "__ronda__", "__firmada__", "__orden__", "/ronda/informe"],
 	},
-	{ user: "management", paths: ["/tablero", "/informes"] },
+	{ user: "management", paths: ["/tablero"] },
 ];
 
 /** Rutas que dependen de una orden de la semilla: ronda por llenar, ronda firmada y detalle. */
@@ -145,7 +146,7 @@ test("teclado: el ingreso se completa solo con el teclado y el foco se ve", asyn
 	expect(outline, "foco visible en el campo Usuario").toBe(true);
 	await page.keyboard.type("usuario.que.no.existe");
 	await page.keyboard.press("Tab");
-	await expect(page.getByLabel("Contraseña")).toBeFocused();
+	await expect(page.getByLabel("Contraseña", { exact: true })).toBeFocused();
 	await page.keyboard.type("una-clave-cualquiera");
 	await page.keyboard.press("Enter");
 	await expect(page.getByText("Usuario o contraseña incorrectos")).toBeVisible();

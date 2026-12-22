@@ -53,7 +53,7 @@ export function Select({
 					aria-describedby={describedBy || undefined}
 					className={cx(
 						"w-full min-w-0 appearance-none bg-transparent pr-8 pl-3 text-ink focus:outline-none",
-						size === "field" ? "min-h-14 text-base" : "min-h-9 text-sm",
+						size === "field" ? "min-h-14 text-base" : "min-h-12 text-base lg:min-h-9 lg:text-sm",
 					)}
 					{...rest}
 				>
@@ -102,7 +102,7 @@ export function Checkbox({
 	hint?: string | undefined;
 }) {
 	return (
-		<label className="flex min-h-9 items-start gap-2 py-2 text-sm">
+		<label className="flex min-h-12 items-start gap-2 py-3.5 text-sm lg:min-h-9 lg:py-2">
 			<input
 				type="checkbox"
 				className="size-5 shrink-0 accent-brand"

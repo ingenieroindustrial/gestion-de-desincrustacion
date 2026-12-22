@@ -12,6 +12,8 @@
 **Sala de situación** muestra lo principal en pantalla oscura y rota sola; la puede pausar.
 
 ## Informes
+Solo los ve el Administrador (ADR 0038); el informe de rondas se abre desde **Ronda**.
+
 - **Informe mensual:** elija mes y sede. Trae indicadores, servicios, superficies que más fallan, visitas sin realizar y las **acciones de mejora** que registre. **Imprimir informe** usa la impresora del navegador.
 - **Exportaciones:** luminometría del rango elegido, en Excel o CSV.
 - **Informe de rondas:** el formato lleno de cada visita. Vea [Ronda e informe](ronda-e-informe.md).

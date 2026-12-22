@@ -303,7 +303,7 @@ export function ExportPage({ search }: { search: ExportSearch }) {
 								Los encabezados son los de la plantilla de importación: puede editar el archivo y
 								volver a importarlo como programación nueva.
 							</p>
-							<div className="mt-auto flex flex-wrap gap-2">
+							<div className="controls mt-auto flex flex-wrap gap-2">
 								<Button onClick={downloadExcel} disabled={!ready || busy}>
 									<FileXlsIcon aria-hidden="true" size={18} />
 									Descargar Excel
@@ -323,7 +323,7 @@ export function ExportPage({ search }: { search: ExportSearch }) {
 								Archivo .ics para Google Calendar, Outlook o el calendario del celular. Si lo
 								importa otra vez, actualiza los eventos en lugar de duplicarlos.
 							</p>
-							<div className="mt-auto">
+							<div className="controls mt-auto">
 								<Button variant="secondary" onClick={downloadIcs} disabled={!ready || busy}>
 									<CalendarBlankIcon aria-hidden="true" size={18} />
 									Descargar calendario
@@ -349,7 +349,7 @@ export function ExportPage({ search }: { search: ExportSearch }) {
 								A4 horizontal. Para un PDF, elija «Guardar como PDF» en el cuadro de impresión. El
 								recorrido trae una hoja por servicio y día, con columnas para anotar a mano.
 							</p>
-							<div className="mt-auto">
+							<div className="controls mt-auto">
 								<Button variant="secondary" onClick={() => window.print()} disabled={!ready}>
 									<PrinterIcon aria-hidden="true" size={18} />
 									Imprimir o guardar PDF

@@ -164,12 +164,12 @@ function EntryRow({
 				onClick={() => onOpen(entry)}
 				className="group grid min-h-14 min-w-0 flex-1 cursor-pointer grid-cols-[1fr_auto] items-center gap-x-4 gap-y-0.5 px-4 py-2.5 text-left transition-colors hover:bg-paper-sunk lg:grid-cols-[minmax(9rem,1.3fr)_minmax(9rem,1.4fr)_minmax(8rem,1fr)_9rem_1.25rem]"
 			>
-				<span className="flex min-w-0 flex-col">
+				<span className="flex min-w-0 flex-col max-lg:contents">
 					<span className="font-mono text-sm font-semibold">{asset.code}</span>
-					<span className="truncate text-sm">{asset.name}</span>
+					<span className="text-sm max-lg:col-span-2 lg:truncate">{asset.name}</span>
 				</span>
-				<span className="flex min-w-0 flex-col text-sm max-lg:col-start-1">
-					<span className="truncate font-semibold max-lg:text-xs">{asset.unitName}</span>
+				<span className="flex min-w-0 flex-col text-sm max-lg:col-span-2 max-lg:flex-row max-lg:flex-wrap max-lg:items-baseline max-lg:gap-x-1.5">
+					<span className="font-semibold max-lg:text-xs lg:truncate">{asset.unitName}</span>
 					<span className="text-xs text-graphite">{asset.floorName}</span>
 				</span>
 				<span className="flex flex-col text-xs text-graphite max-lg:hidden">

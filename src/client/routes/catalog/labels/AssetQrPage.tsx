@@ -80,7 +80,7 @@ export function AssetQrPage({ token, roles }: { token: string; roles: Role[] }) 
 								Visita del {formatIsoDay(order.scheduledDate)}
 							</p>
 						)}
-						<div className="flex flex-wrap gap-2">
+						<div className="controls flex flex-wrap gap-2">
 							{order && (
 								<Link
 									to="/ronda/$id"
@@ -90,9 +90,11 @@ export function AssetQrPage({ token, roles }: { token: string; roles: Role[] }) 
 									Abrir la ronda
 								</Link>
 							)}
-							<Link to="/catalogo/activos" className={buttonClasses("secondary")}>
-								Ver en el catálogo
-							</Link>
+							{roles.includes("admin") && (
+								<Link to="/catalogo/activos" className={buttonClasses("secondary")}>
+									Ver en el catálogo
+								</Link>
+							)}
 						</div>
 					</div>
 				)}

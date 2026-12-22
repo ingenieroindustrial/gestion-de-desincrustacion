@@ -8,7 +8,7 @@ import {
 } from "@tanstack/react-router";
 import { z } from "zod";
 import { isoDateSchema } from "../../shared/schemas/common.ts";
-import { homePathFor } from "../../shared/auth/roles.ts";
+import { canOpen, homePathFor } from "../../shared/auth/roles.ts";
 import { ChangePasswordPage } from "../auth/ChangePasswordPage.tsx";
 import { LoginPage } from "../auth/LoginPage.tsx";
 import { queryClient, rolesOf, sessionQuery } from "../auth/session.ts";
@@ -125,6 +125,7 @@ const appRoute = createRoute({
 		if (session.mustChangePassword && location.pathname !== "/cambiar-contrasena") {
 			throw redirect({ to: "/cambiar-contrasena" });
 		}
+		if (!canOpen(location.pathname, rolesOf(session))) throw redirect({ to: "/" });
 		return { session };
 	},
 	component: Shell,

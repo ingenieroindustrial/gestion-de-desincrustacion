@@ -25,6 +25,7 @@ import { groupKey } from "../../../shared/scheduling/rules.ts";
 import { todayInBogota } from "../../../shared/work-order/overdue.ts";
 import { queryClient } from "../../auth/session.ts";
 import { api, ApiProblem } from "../../lib/api.ts";
+import { rolesOf, useSession } from "../../auth/session.ts";
 import { Button, buttonClasses } from "../../ui/Button.tsx";
 import { Dialog } from "../../ui/Dialog.tsx";
 import { Field } from "../../ui/Field.tsx";
@@ -110,12 +111,12 @@ export function MonthPage() {
 					</>
 				}
 			>
-				<span className="flex flex-wrap items-center gap-2">
+				<span className="leading-7">
 					Sale del inventario de habitaciones y del de equipos. Asignado a <TeamTag />
 				</span>
 			</PageHeader>
 			<div className="flex flex-col gap-6 px-4 py-6 md:px-8">
-				<div className="flex flex-wrap items-end justify-between gap-4">
+				<div className="controls flex flex-wrap items-end justify-between gap-4">
 					<MonthStepper month={month} onChange={setMonth} />
 					{siteId && (
 						<Select
@@ -151,9 +152,9 @@ export function MonthPage() {
 
 function MonthStepper({ month, onChange }: { month: string; onChange: (m: string) => void }) {
 	const arrow =
-		"inline-flex size-11 items-center justify-center rounded-md border border-control bg-paper-raised text-ink shadow-(--shadow-control) transition-transform hover:bg-paper-sunk active:translate-y-px";
+		"inline-flex size-12 shrink-0 items-center justify-center rounded-md border border-control bg-paper-raised text-ink shadow-(--shadow-control) transition-transform hover:bg-paper-sunk active:translate-y-px";
 	return (
-		<div className="flex items-center gap-3">
+		<div className="wide flex items-center justify-between gap-3">
 			<button
 				type="button"
 				className={arrow}
@@ -162,7 +163,10 @@ function MonthStepper({ month, onChange }: { month: string; onChange: (m: string
 			>
 				<CaretLeftIcon aria-hidden="true" size={20} />
 			</button>
-			<h2 aria-live="polite" className="min-w-56 text-center text-xl font-semibold">
+			<h2
+				aria-live="polite"
+				className="min-w-0 flex-1 text-center text-xl lg:min-w-56 font-semibold"
+			>
 				<span key={month} className="rise inline-block first-letter:uppercase">
 					{formatMonth(month)}
 				</span>
@@ -181,6 +185,7 @@ function MonthStepper({ month, onChange }: { month: string; onChange: (m: string
 
 function MonthBoard({ siteId, context }: { siteId: string; context: MonthContext }) {
 	const { month, today } = context;
+	const isAdmin = rolesOf(useSession()).includes("admin");
 	const [assetClass, setAssetClass] = useState<keyof typeof CLASS_NAMES>("all");
 	const [layout, setLayout] = useState<"list" | "calendar">("list");
 	const [unitId, setUnitId] = useState("");
@@ -317,7 +322,7 @@ function MonthBoard({ siteId, context }: { siteId: string; context: MonthContext
 
 			<section
 				aria-label={`Resumen de ${names.many}`}
-				className="surface flex flex-wrap items-center gap-x-10 gap-y-5 p-5"
+				className="surface flex flex-wrap items-center gap-x-6 gap-y-5 p-5 sm:gap-x-10"
 			>
 				<ProgressRing
 					value={expected.length ? done / expected.length : 0}
@@ -329,7 +334,7 @@ function MonthBoard({ siteId, context }: { siteId: string; context: MonthContext
 						<span className="text-2xs text-graphite">de {expected.length}</span>
 					</span>
 				</ProgressRing>
-				<dl className="flex flex-wrap gap-x-10 gap-y-4">
+				<dl className="flex min-w-0 gap-x-10 gap-y-2 max-sm:flex-1 max-sm:flex-col sm:flex-wrap">
 					{[
 						["Programadas", scheduled],
 						["Realizadas", done],
@@ -341,7 +346,10 @@ function MonthBoard({ siteId, context }: { siteId: string; context: MonthContext
 							? [["No entran este mes", ofClass.length - expected.length]]
 							: []),
 					].map(([label, value]) => (
-						<div key={label} className="flex flex-col-reverse">
+						<div
+							key={label}
+							className="flex items-baseline justify-between gap-3 sm:flex-col-reverse sm:gap-0 sm:items-start"
+						>
 							<dt className="text-xs text-graphite">{label}</dt>
 							<dd>
 								<CountUp value={value as number} className="font-mono text-2xl font-semibold" />
@@ -350,7 +358,7 @@ function MonthBoard({ siteId, context }: { siteId: string; context: MonthContext
 					))}
 				</dl>
 				{missing.length > 0 && !past && (
-					<div className="flex min-w-64 flex-1 flex-col items-start gap-2 md:items-end">
+					<div className="flex min-w-64 flex-1 flex-col gap-2 max-lg:basis-full lg:items-end">
 						<Button
 							size="field"
 							icon={<MagicWandIcon size={22} />}
@@ -359,7 +367,7 @@ function MonthBoard({ siteId, context }: { siteId: string; context: MonthContext
 						>
 							{items ? "Programar lo que falta" : "Generar programación"}
 						</Button>
-						<p className="text-sm text-graphite md:text-right">
+						<p className="text-sm text-graphite lg:text-right">
 							{days.length === 0
 								? "Ya no quedan días hábiles en este mes. Pase al siguiente."
 								: `Reparte ${formatInteger(missing.length)} habitaciones y equipos en ${days.length} días hábiles${overdue > 0 ? `; ${formatInteger(overdue)} vencidas van primero` : ""}.`}
@@ -377,8 +385,8 @@ function MonthBoard({ siteId, context }: { siteId: string; context: MonthContext
 							: `Quedaron programadas ${formatInteger(confirmed.orders)} órdenes`
 					}
 					action={
-						<Link to="/ordenes" className={buttonClasses("secondary")}>
-							Ver las órdenes
+						<Link to={isAdmin ? "/ordenes" : "/seguimiento"} className={buttonClasses("secondary")}>
+							{isAdmin ? "Ver las órdenes" : "Ver en Seguimiento"}
 						</Link>
 					}
 				>
@@ -397,7 +405,7 @@ function MonthBoard({ siteId, context }: { siteId: string; context: MonthContext
 				</Message>
 			)}
 
-			<div className="flex flex-wrap items-end gap-3">
+			<div className="controls flex flex-wrap items-end gap-3">
 				<div className="max-md:hidden">
 					<Segmented
 						legend="Presentación"
@@ -412,7 +420,7 @@ function MonthBoard({ siteId, context }: { siteId: string; context: MonthContext
 				<Select
 					label="Servicio"
 					placeholder="Todos"
-					className="min-w-52 max-sm:flex-1"
+					className="lg:min-w-52"
 					options={units.map(([value, label]) => ({ value, label }))}
 					value={unitId}
 					onChange={(e) => setUnitId(e.target.value)}
@@ -421,7 +429,7 @@ function MonthBoard({ siteId, context }: { siteId: string; context: MonthContext
 					label="Buscar"
 					type="search"
 					placeholder="Código o nombre"
-					className="min-w-44 max-sm:flex-1"
+					className="lg:min-w-44"
 					value={search}
 					onChange={(e) => setSearch(e.target.value)}
 				/>
@@ -460,7 +468,7 @@ function MonthBoard({ siteId, context }: { siteId: string; context: MonthContext
 			)}
 
 			{items && (
-				<div className="rise glass sticky bottom-24 z-10 flex flex-wrap items-center justify-between gap-3 border-brand/40 p-4 md:bottom-4">
+				<div className="rise glass sticky bottom-24 z-10 flex flex-wrap items-center justify-between gap-3 border-brand/40 p-4 lg:bottom-4">
 					<div className="flex min-w-0 flex-col gap-0.5">
 						<p role="status" className="font-semibold">
 							Propuesta de {formatInteger(items.length)} {items.length === 1 ? "orden" : "órdenes"},
@@ -476,7 +484,7 @@ function MonthBoard({ siteId, context }: { siteId: string; context: MonthContext
 							)}
 						</p>
 					</div>
-					<div className="flex flex-wrap gap-2">
+					<div className="controls flex flex-wrap gap-2">
 						<Button
 							variant="secondary"
 							icon={<ArrowCounterClockwiseIcon size={18} />}
@@ -624,7 +632,7 @@ function EntryDialog({
 							error={error}
 							hint={holiday ? `Es festivo: ${holiday}.` : undefined}
 						/>
-						<div className="flex flex-wrap gap-2">
+						<div className="controls flex flex-wrap gap-2">
 							<Button type="submit" size="field" disabled={!date || Boolean(error)}>
 								{entry.date ? "Cambiar fecha" : "Programar"}
 							</Button>
@@ -677,7 +685,7 @@ function EntryDialog({
 								{cancelProblem?.problem.detail ?? "Intente de nuevo."}
 							</Message>
 						)}
-						<div>
+						<div className="controls">
 							<Button type="submit" size="field" variant="danger" disabled={cancel.isPending}>
 								{cancel.isPending ? "Quitando…" : "Quitar del mes"}
 							</Button>

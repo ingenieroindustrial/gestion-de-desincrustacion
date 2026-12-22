@@ -113,7 +113,7 @@ function ReportBody({ report, print = false }: { report: MonthlyReport; print?: 
 					role="region"
 					aria-label="Tabla (desplazable)"
 				>
-					<table className="w-full text-sm">
+					<table className="stack w-full text-sm">
 						<thead>
 							<tr className="border-b border-rule text-xs text-graphite">
 								<th scope="col" className={th}>
@@ -142,7 +142,10 @@ function ReportBody({ report, print = false }: { report: MonthlyReport; print?: 
 											{ind.formula}
 										</span>
 									</th>
-									<td className="py-1.5 pr-2 text-right font-mono font-semibold tabular">
+									<td
+										data-label="Mes"
+										className="py-1.5 pr-2 text-right font-mono font-semibold tabular"
+									>
 										{value(ind, ind.value)}
 										{ind.denominator > 0 && ind.unit === "ratio" && (
 											<span className="block text-2xs font-normal whitespace-nowrap text-graphite">
@@ -150,7 +153,10 @@ function ReportBody({ report, print = false }: { report: MonthlyReport; print?: 
 											</span>
 										)}
 									</td>
-									<td className="py-1.5 pr-2 text-right font-mono tabular">
+									<td
+										data-label="Mes anterior"
+										className="py-1.5 pr-2 text-right font-mono tabular"
+									>
 										{value(ind, ind.previous)}
 										{ind.value !== null && ind.previous !== null && ind.unit === "ratio" && (
 											<span className="block text-2xs text-graphite">
@@ -158,13 +164,13 @@ function ReportBody({ report, print = false }: { report: MonthlyReport; print?: 
 											</span>
 										)}
 									</td>
-									<td className="py-1.5 pr-2 text-right font-mono tabular">
+									<td data-label="Meta" className="py-1.5 pr-2 text-right font-mono tabular">
 										{ind.target === null ? "–" : formatPercent(ind.target, 0)}
 										{ind.targetIsExample && (
 											<span className="block text-2xs text-caution">Ejemplo</span>
 										)}
 									</td>
-									<td className="py-1.5 pr-2">
+									<td data-label="Resultado" className="py-1.5 pr-2">
 										{ind.meetsTarget === null ? (
 											<span className="text-graphite">Sin meta o sin datos</span>
 										) : ind.meetsTarget ? (
@@ -193,7 +199,7 @@ function ReportBody({ report, print = false }: { report: MonthlyReport; print?: 
 					role="region"
 					aria-label="Tabla (desplazable)"
 				>
-					<table className="w-full text-sm">
+					<table className="stack w-full text-sm">
 						<thead>
 							<tr className="border-b border-rule text-xs text-graphite">
 								<th scope="col" className={th}>
@@ -213,8 +219,12 @@ function ReportBody({ report, print = false }: { report: MonthlyReport; print?: 
 										<span className="font-semibold">{u.unit}</span>
 										{u.unit !== u.floor && <span className="text-graphite"> · {u.floor}</span>}
 									</th>
-									{UNIT_COLUMNS.map(([key]) => (
-										<td key={key} className="py-1.5 pr-2 text-right font-mono tabular">
+									{UNIT_COLUMNS.map(([key, label]) => (
+										<td
+											key={key}
+											data-label={label}
+											className="py-1.5 pr-2 text-right font-mono tabular"
+										>
 											{u.metrics[key] == null ? "–" : formatPercent(u.metrics[key] as number)}
 										</td>
 									))}
@@ -334,7 +344,7 @@ function NoteForm({ month, siteId }: { month: string; siteId: string }) {
 						: "Intente de nuevo."}
 				</Message>
 			)}
-			<div>
+			<div className="controls">
 				<Button
 					type="submit"
 					variant="secondary"
@@ -376,7 +386,7 @@ function Exports({ from, to, siteId }: { from: string; to: string; siteId: strin
 			<p className="text-xs text-graphite">
 				Se arman en este navegador. No incluyen datos de pacientes.
 			</p>
-			<div className="flex flex-wrap gap-2">
+			<div className="controls flex flex-wrap gap-2">
 				<Button
 					variant="secondary"
 					onClick={() => run("xlsx")}
@@ -442,14 +452,17 @@ export function ReportsPage() {
 				Informe mensual con indicadores, superficies que fallan, visitas sin realizar y acciones de
 				mejora. Use «Imprimir informe» y elija «Guardar como PDF» para enviarlo.
 			</PageHeader>
-			<div className="flex flex-wrap items-end gap-4 border-b border-rule px-4 py-3 md:px-8">
-				<Select
-					label="Mes"
-					value={month}
-					onChange={(e) => setMonth(e.target.value)}
-					options={months.map((m) => ({ value: m, label: formatMonth(m) }))}
-				/>
-				<SiteSelect value={siteId} onChange={(v) => setSiteId(v ?? "")} />
+			<div className="border-b border-rule px-4 py-3 md:px-8">
+				<div className="controls flex flex-wrap items-end gap-4">
+					<Select
+						className="wide"
+						label="Mes"
+						value={month}
+						onChange={(e) => setMonth(e.target.value)}
+						options={months.map((m) => ({ value: m, label: formatMonth(m) }))}
+					/>
+					<SiteSelect value={siteId} onChange={(v) => setSiteId(v ?? "")} />
+				</div>
 			</div>
 			<div className="grid grid-cols-1 gap-6 px-4 py-6 md:px-8 xl:grid-cols-[minmax(0,1fr)_22rem]">
 				<div className="surface min-w-0 p-4 md:p-6">

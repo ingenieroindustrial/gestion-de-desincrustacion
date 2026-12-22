@@ -97,13 +97,13 @@ export function OrdersPage({ roles }: { roles: Role[] }) {
 					</Link>
 				}
 			>
-				<span className="flex flex-wrap items-center gap-2">
+				<span className="leading-7">
 					Todas las órdenes son de <TeamTag />
 				</span>
 			</PageHeader>
 			<div className="flex flex-col gap-5 px-4 py-6 md:px-8">
 				<section aria-label="Filtros" className="flex flex-col gap-4">
-					<div className="flex flex-wrap items-end justify-between gap-3">
+					<div className="controls flex flex-wrap items-end justify-between gap-3">
 						<ClassPicker
 							value={filters.assetClass}
 							onChange={(assetClass) => update({ assetClass })}
@@ -122,7 +122,7 @@ export function OrdersPage({ roles }: { roles: Role[] }) {
 					<div
 						id={gridId}
 						className={cx(
-							"grid-cols-1 gap-3 sm:grid-cols-2 md:grid md:grid-cols-3 xl:grid-cols-7",
+							"grid-cols-2 gap-3 md:grid md:grid-cols-4 xl:grid-cols-7",
 							showFilters ? "rise grid" : "hidden",
 						)}
 					>
@@ -153,6 +153,7 @@ export function OrdersPage({ roles }: { roles: Role[] }) {
 							onChange={(e) => update({ to: e.target.value || undefined })}
 						/>
 						<Field
+							className="col-span-2 md:col-span-1"
 							label="Buscar"
 							type="search"
 							placeholder="Código o nombre"
@@ -235,7 +236,7 @@ export function OrdersPage({ roles }: { roles: Role[] }) {
 						/>
 						<OrderCards items={items} onOpen={setOpenId} />
 						{orders.hasNextPage && (
-							<div className="lg:hidden">
+							<div className="controls lg:hidden">
 								<Button
 									variant="secondary"
 									onClick={() => void orders.fetchNextPage()}
@@ -507,17 +508,15 @@ function OrderCards({ items, onOpen }: { items: OrderItem[]; onOpen: (id: string
 					<button
 						type="button"
 						onClick={() => onOpen(o.id)}
-						className="surface lift grid w-full grid-cols-[1fr_auto] items-start gap-3 p-4 text-left"
+						className="surface lift grid h-full w-full grid-cols-[1fr_auto] items-start gap-x-3 gap-y-0.5 p-4 text-left"
 					>
-						<span className="flex min-w-0 flex-col gap-0.5">
-							<span className="font-mono font-semibold">{o.assetCode}</span>
-							<span className="truncate text-sm">{o.assetName}</span>
-							<span className="text-sm text-graphite">
-								{o.unitName} · {o.floorName}
-							</span>
-						</span>
+						<span className="font-mono font-semibold">{o.assetCode}</span>
 						<OrderStateBadge status={o.status} scheduledDate={o.scheduledDate} />
-						<span className="col-span-2 flex items-end justify-between gap-3 border-t border-rule pt-3">
+						<span className="col-span-2 text-sm">{o.assetName}</span>
+						<span className="col-span-2 text-sm text-graphite">
+							{o.unitName} · {o.floorName}
+						</span>
+						<span className="col-span-2 flex items-end justify-between gap-3 self-end border-t border-rule pt-3 mt-2.5">
 							<When o={o} />
 							{o.status !== "cancelled" && <RoundBadge round={o.round} signatures={o.signatures} />}
 						</span>

@@ -74,14 +74,14 @@ export function RoundsPage({ initialView = "fill" }: { initialView?: View }) {
 					onChange={setView}
 					options={(Object.keys(VIEWS) as View[]).map((v) => ({ value: v, label: VIEWS[v].label }))}
 				/>
-				<div className="flex flex-wrap items-end gap-3">
+				<div className="controls flex flex-wrap items-end gap-3">
 					<Field
 						label="Buscar habitación o equipo"
 						type="search"
 						size="field"
 						inputMode="search"
 						placeholder="Por ejemplo, 534"
-						className="min-w-64 flex-1"
+						className="wide lg:min-w-64 lg:flex-1"
 						value={text}
 						onChange={(e) => setText(e.target.value)}
 					/>
@@ -112,18 +112,18 @@ export function RoundsPage({ initialView = "fill" }: { initialView?: View }) {
 									<Link
 										to="/ronda/$id"
 										params={{ id: o.id }}
-										className="surface lift group grid min-h-20 grid-cols-[1fr_auto] items-center gap-x-4 gap-y-2 p-4 text-ink no-underline sm:grid-cols-[1fr_auto_auto]"
+										className="surface lift group grid min-h-20 items-center gap-x-4 gap-y-2 p-4 text-ink no-underline sm:grid-cols-[1fr_auto_auto]"
 									>
 										<span className="flex min-w-0 flex-col">
 											<span className="font-mono text-lg leading-tight font-semibold">
 												{o.assetCode}
 											</span>
-											<span className="truncate text-sm">{o.assetName}</span>
+											<span className="text-sm lg:truncate">{o.assetName}</span>
 											<span className="text-sm text-graphite">
 												{o.unitName} · {o.floorName}
 											</span>
 										</span>
-										<span className="flex flex-col items-end gap-1.5 text-sm">
+										<span className="flex gap-1.5 text-sm max-sm:flex-wrap max-sm:items-center max-sm:justify-between sm:flex-col sm:items-end">
 											<OrderStateBadge status={o.status} scheduledDate={o.scheduledDate} />
 											<span className="tabular text-graphite">
 												{o.status === "scheduled"
@@ -144,7 +144,7 @@ export function RoundsPage({ initialView = "fill" }: { initialView?: View }) {
 							))}
 						</ul>
 						{orders.hasNextPage && (
-							<div>
+							<div className="controls">
 								<Button
 									size="field"
 									variant="secondary"

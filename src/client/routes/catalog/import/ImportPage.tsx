@@ -282,7 +282,7 @@ export function ImportPage({ roles }: { roles: Role[] }) {
 							Trae listas desplegables con los tipos, sedes y servicios actuales, y una hoja de
 							instrucciones.
 						</p>
-						<div>
+						<div className="controls">
 							<Button variant="secondary" onClick={() => void getTemplate()} disabled={!listsReady}>
 								<DownloadSimpleIcon aria-hidden="true" size={18} />
 								Descargar plantilla
@@ -295,7 +295,7 @@ export function ImportPage({ roles }: { roles: Role[] }) {
 						<p className="text-sm text-graphite">
 							Excel (.xlsx) o CSV, máximo {formatInteger(IMPORT_MAX_ROWS)} filas.
 						</p>
-						<div>
+						<div className="controls">
 							<label
 								htmlFor={inputId}
 								className={cx(
@@ -419,7 +419,7 @@ function Preview({
 					Todas las filas coinciden con el catálogo actual.
 				</Message>
 			) : (
-				<div className="flex flex-wrap items-center gap-3">
+				<div className="controls flex flex-wrap items-center gap-3">
 					<Button onClick={onCommit}>
 						Importar {formatInteger(writable)} {writable === 1 ? "activo" : "activos"}
 					</Button>
