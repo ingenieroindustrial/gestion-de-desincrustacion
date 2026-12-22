@@ -2,6 +2,8 @@ import {
 	ArrowCounterClockwiseIcon,
 	CalendarBlankIcon,
 	CalendarCheckIcon,
+	CheckCircleIcon,
+	ClockIcon,
 	HourglassMediumIcon,
 	NotePencilIcon,
 	SignatureIcon,
@@ -293,7 +295,7 @@ export function FollowUpPage() {
 								id={`grupo-${g.key}`}
 								className={cx(
 									"flex items-center gap-2 text-lg font-semibold",
-									g.key === "overdue" && "text-fail-strong",
+									g.key === "overdue" ? "text-fail-strong" : "text-pending",
 								)}
 							>
 								{g.key === "overdue" && <WarningIcon aria-hidden="true" size={20} weight="fill" />}
@@ -375,6 +377,17 @@ function Tile({
 	);
 }
 
+/** Naranja lo pendiente, rojo lo vencido y verde lo realizado; siempre con icono y texto. */
+const TONES = {
+	pending: {
+		row: "border-l-pending-bright! bg-pending-wash!",
+		text: "text-pending",
+		Icon: ClockIcon,
+	},
+	fail: { row: "border-l-fail! bg-fail-wash!", text: "text-fail-strong", Icon: WarningIcon },
+	ok: { row: "border-l-ok! bg-ok-wash!", text: "text-ok", Icon: CheckCircleIcon },
+} as const;
+
 function FollowRow({
 	order: o,
 	index,
@@ -394,22 +407,24 @@ function FollowRow({
 	leaving: boolean;
 	onMark: (to: "done" | "pending") => void;
 }) {
-	const overdue = state === "pending" && o.scheduledDate < today;
 	const locked = o.status === "closed" || o.signatures > 0;
 	const shown = leaving ? (state === "done" ? "pending" : "done") : state;
+	// El color sigue a la marca de inmediato: verde al realizarla, naranja o rojo al devolverla.
+	const tone = shown === "done" ? "ok" : o.scheduledDate < today ? "fail" : "pending";
+	const { row, text, Icon } = TONES[tone];
 	return (
 		<li
 			className={cx(
 				"rise surface grid grid-cols-[1fr_auto] items-center gap-x-4 gap-y-3 p-4 lg:grid-cols-[9.5rem_minmax(0,1fr)_auto_auto]",
-				overdue && "border-l-4 border-l-fail",
+				"border-l-6! transition-colors duration-(--duration-settle)",
+				row,
 				leaving && "leaving [animation-delay:380ms]",
 			)}
 			style={step(index)}
 		>
 			<div className="flex flex-col max-lg:col-start-2 max-lg:row-start-1 max-lg:items-end">
-				<span
-					className={cx("text-sm font-semibold", overdue ? "text-fail-strong" : "text-graphite")}
-				>
+				<span className={cx("inline-flex items-center gap-1.5 text-sm font-semibold", text)}>
+					<Icon aria-hidden="true" size={16} weight="fill" className="shrink-0" />
 					{o.status === "scheduled"
 						? dueLabel(o.scheduledDate, today)
 						: o.doneAt && `Hecha ${formatDate(o.doneAt)}`}
@@ -446,8 +461,12 @@ function FollowRow({
 							value={shown}
 							onChange={(to) => to !== state && onMark(to)}
 							options={[
-								{ value: "pending", label: "Pendiente" },
-								{ value: "done", label: "Realizada" },
+								{
+									value: "pending",
+									label: "Pendiente",
+									tone: o.scheduledDate < today ? "fail" : "pending",
+								},
+								{ value: "done", label: "Realizada", tone: "ok" },
 							]}
 						/>
 					</fieldset>

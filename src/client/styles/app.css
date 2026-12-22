@@ -28,6 +28,10 @@
 	--color-ok: #17714a;
 	--color-ok-wash: #e3f1ea;
 	--color-caution: #8a5700;
+	/* Pendiente sin vencer en Seguimiento (ADR 0031): texto y relleno, franja y fondo. */
+	--color-pending: #a94700;
+	--color-pending-bright: #e07a10;
+	--color-pending-wash: #fdf0e0;
 	--color-caution-wash: #f6ecdb;
 	--color-fail: #c23a1a;
 	--color-fail-wash: #f9e6e1;
@@ -510,7 +514,7 @@
 	animation: page-in 220ms var(--ease-settle) backwards;
 }
 
-/* ── Informe de la ronda (ADR 0029): cuadrícula del formato en papel, en una hoja. ── */
+/* ── Informe de la ronda (ADR 0029): cuadrícula del formato en papel, una hoja por servicio y día (ADR 0031). ── */
 .round-sheet {
 	--line: #6b7a8f;
 	width: 190mm;
@@ -642,10 +646,25 @@
 	height: 6em;
 	padding: 0.35em 0.5em;
 }
-.round-sheet .sheet-signatures img {
-	width: 100%;
+.round-sheet .sheet-strokes {
+	display: flex;
 	height: 4.6em;
+}
+.round-sheet .sheet-signatures img {
+	min-width: 0;
+	flex: 1;
+	height: 100%;
 	object-fit: contain;
+}
+.round-sheet .sheet-visit th {
+	background: #f2f5f9;
+	text-align: left;
+	font-size: 0.95em;
+	text-transform: none;
+	break-after: avoid;
+}
+.round-sheet .sheet-visit em {
+	font-weight: 400;
 }
 .round-sheet footer {
 	display: flex;
