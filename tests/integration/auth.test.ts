@@ -81,7 +81,7 @@ describe("ingreso con usuario y contraseña", () => {
 		const response = await new Client().request("POST", "/api/v1/auth/login", { username: "" });
 		expect(response.status).toBe(422);
 		const body = (await response.json()) as { errors: Record<string, string[]> };
-		expect(body.errors.username).toEqual(["Ingrese su usuario."]);
+		expect(body.errors.username).toEqual(["Ingresa tu usuario."]);
 		expect(body.errors.password).toBeDefined();
 	});
 
@@ -128,7 +128,7 @@ describe("ingreso con usuario y contraseña", () => {
 });
 
 describe("cambio obligatorio de contraseña", () => {
-	it("solo permite cambiar la contraseña hasta que se cambie", async () => {
+	it("solo permite cambiar la contraseña hasta que se cambia", async () => {
 		const client = new Client();
 		const login = await client.login("nuevo.usuario", "Temporal-2026");
 		expect(await login.json()).toMatchObject({ mustChangePassword: true });

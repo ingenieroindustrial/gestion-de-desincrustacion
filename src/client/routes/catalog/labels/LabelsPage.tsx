@@ -121,8 +121,8 @@ export function LabelsPage() {
 					Etiquetas QR
 				</h2>
 				<p className="max-w-prose text-sm text-graphite">
-					Elija la sede o el servicio e imprima en A4 al 100 %, sin ajustar a la página. Para un
-					PDF, elija «Guardar como PDF» en el cuadro de impresión. El operario escanea el QR para
+					Elige la sede o el servicio e imprime en A4 al 100 %, sin ajustar a la página. Para un
+					PDF, elige «Guardar como PDF» en el cuadro de impresión. El operario escanea el QR para
 					abrir la orden del activo.
 				</p>
 			</div>
@@ -130,7 +130,7 @@ export function LabelsPage() {
 			<div className="controls flex flex-wrap items-end gap-4 print:hidden">
 				<Select
 					label="Sede"
-					placeholder="Elija una sede"
+					placeholder="Elige una sede"
 					options={(sites.data ?? []).map((s) => ({ value: s.id, label: s.name }))}
 					value={siteId}
 					onChange={(e) => {
@@ -167,18 +167,18 @@ export function LabelsPage() {
 			</div>
 
 			{!siteId && !unitId ? (
-				<EmptyState title="Elija una sede para ver las etiquetas">
-					Puede limitar la hoja a un servicio y a habitaciones o equipos.
+				<EmptyState title="Elige una sede para ver las etiquetas">
+					Puedes limitar la hoja a un servicio y a habitaciones o equipos.
 				</EmptyState>
 			) : assets.isPending ? (
 				<p className="text-sm text-graphite">Cargando activos…</p>
 			) : assets.isError ? (
 				<Message tone="fail" title="No se pudieron cargar los activos">
-					Revise la conexión e intente de nuevo.
+					Revisa la conexión e intenta de nuevo.
 				</Message>
 			) : list.length === 0 ? (
 				<EmptyState title="No hay activos con esos filtros">
-					Cambie el servicio o la clase de activo.
+					Cambia el servicio o la clase de activo.
 				</EmptyState>
 			) : (
 				<>

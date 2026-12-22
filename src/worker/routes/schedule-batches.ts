@@ -6,6 +6,7 @@ import { MAX_BATCH_WRITE_SHARE_KEY } from "../../shared/schemas/catalog.ts";
 import { isoDateSchema } from "../../shared/schemas/common.ts";
 import { bogotaInstant } from "../../shared/schemas/work-orders.ts";
 import { DEFAULT_MAX_BATCH_WRITE_SHARE, writeBudget } from "../../shared/scheduling/budget.ts";
+import { dayOverflow } from "../../shared/scheduling/day-limit.ts";
 import { type HolidayOverride, holidaysForYear } from "../../shared/scheduling/holidays.ts";
 import {
 	SCHEDULE_IMPORT_CHUNK_ROWS,
@@ -18,6 +19,7 @@ import {
 import { isPending, type WorkOrderStatus } from "../../shared/work-order/states.ts";
 import { audit } from "../audit.ts";
 import { requireAuth } from "../auth/middleware.ts";
+import { dayLoads } from "../day-load.ts";
 import type { AppEnv } from "../env.ts";
 import { ensureScope, OPERATE, READ_ORDERS, requireAny } from "../http/access.ts";
 import { ApiError, readJson } from "../http/problem.ts";
@@ -153,7 +155,7 @@ async function loadBatch(db: D1, id: string): Promise<BatchRow> {
 
 const createBatchSchema = z.object({
 	source: z.literal("import"),
-	siteId: z.string({ error: "Elija la sede." }).min(1, "Elija la sede."),
+	siteId: z.string({ error: "Elige la sede." }).min(1, "Elige la sede."),
 	/** Cantidad que mostró la revisión; el servidor no deja que los tramos pasen del cupo. */
 	expectedOrders: z.number().int().min(0).max(1_000_000),
 	expectedChunks: z
@@ -220,7 +222,7 @@ export const scheduleBatchRoutes = new Hono<AppEnv>()
 				422,
 				"batch_write_limit",
 				"El lote es demasiado grande",
-				`Escribiría unas ${budget.writes} filas y el máximo por lote es ${budget.limit}. Divida el archivo.`,
+				`Escribiría unas ${budget.writes} filas y el máximo por lote es ${budget.limit}. Divide el archivo.`,
 			);
 		const id = uuidv7();
 		await db
@@ -278,7 +280,7 @@ export const scheduleBatchRoutes = new Hono<AppEnv>()
 					status: 422,
 					code: "import_rows_invalid",
 					detail:
-						"El catálogo o la programación cambiaron desde la revisión. Vuelva a cargar el archivo.",
+						"El catálogo o la programación cambiaron desde la revisión. Vuelve a cargar el archivo.",
 					rows: results.filter((r) => r.errors.length > 0),
 					...(c.get("requestId") ? { requestId: c.get("requestId") } : {}),
 				},
@@ -557,14 +559,17 @@ async function resolveImportRows(
 ) {
 	const codes = [...new Set(rows.map((r) => r.assetCode))];
 	const dates = rows.map((r) => r.date).sort();
+	const loads = await dayLoads(db, siteId, dates, batchId ?? "");
 	const [assets, existing] = await db.batch([
 		db
 			.prepare(
 				`SELECT a.id, a.code, a.name, a.class, a.status, a.active, a.asset_type_id AS typeId,
+				COALESCE(sr.own_minutes, t.standard_minutes) AS minutes,
 				r.code AS roomCode, u.name AS unitName,
 				f.site_id AS siteId, s.name AS siteName
 				FROM assets a JOIN units u ON u.id = a.unit_id JOIN floors f ON f.id = u.floor_id
-				JOIN sites s ON s.id = f.site_id LEFT JOIN assets r ON r.id = a.room_id
+				JOIN sites s ON s.id = f.site_id JOIN asset_types t ON t.id = a.asset_type_id
+				LEFT JOIN assets r ON r.id = a.room_id LEFT JOIN schedule_rules sr ON sr.asset_id = a.id
 				WHERE a.code IN (SELECT value FROM json_each(?))`,
 			)
 			.bind(JSON.stringify(codes)),
@@ -586,6 +591,7 @@ async function resolveImportRows(
 		status: string;
 		active: number;
 		typeId: string;
+		minutes: number;
 		roomCode: string | null;
 		unitName: string;
 		siteId: string;
@@ -615,6 +621,12 @@ async function resolveImportRows(
 				);
 			const dup = r.kind === "scheduled" ? taken.get(`${r.assetCode}|${r.date}`) : undefined;
 			if (dup) errors.push(`El activo ${r.assetCode} ya tiene la orden ${dup} ese día.`);
+			if (errors.length === 0) {
+				const current = loads.get(r.date) ?? 0;
+				const overflow = r.kind === "scheduled" ? dayOverflow(current, a.minutes) : undefined;
+				if (overflow) errors.push(overflow);
+				else loads.set(r.date, current + a.minutes);
+			}
 		}
 		results.push({
 			row: r.row,
@@ -645,8 +657,8 @@ export const scheduleImportRoutes = new Hono<AppEnv>()
 // ── Festivos ───────────────────────────────────────────────────────────────
 
 const holidayPutSchema = z.object({
-	kind: z.enum(["added", "disabled"], { error: "Indique si agrega o desactiva el festivo." }),
-	name: z.string().trim().max(80, "Use máximo 80 caracteres.").default(""),
+	kind: z.enum(["added", "disabled"], { error: "Indica si agrega o desactiva el festivo." }),
+	name: z.string().trim().max(80, "Usa máximo 80 caracteres.").default(""),
 });
 
 export const holidayRoutes = new Hono<AppEnv>()
@@ -681,7 +693,7 @@ export const holidayRoutes = new Hono<AppEnv>()
 		const body = await readJson(c, holidayPutSchema);
 		if (body.kind === "added" && body.name.length < 3)
 			throw new ApiError(422, "validation_failed", "Hay datos por corregir", undefined, {
-				name: ["Escriba el nombre del festivo."],
+				name: ["Escribe el nombre del festivo."],
 			});
 		await c.env.DB.prepare(
 			`INSERT INTO holidays (date, name, kind, created_by) VALUES (?, ?, ?, ?)

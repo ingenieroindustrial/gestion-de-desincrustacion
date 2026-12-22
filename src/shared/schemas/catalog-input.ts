@@ -8,15 +8,15 @@ import { protocolStepsSchema } from "./catalog.ts";
 
 const name = (label: string, max = 120) =>
 	z
-		.string({ error: `Escriba ${label}.` })
+		.string({ error: `Escribe ${label}.` })
 		.trim()
-		.min(2, `Escriba ${label}.`)
-		.max(max, `Use máximo ${max} caracteres.`);
+		.min(2, `Escribe ${label}.`)
+		.max(max, `Usa máximo ${max} caracteres.`);
 const optionalText = (max = 120) =>
 	z
 		.string()
 		.trim()
-		.max(max, `Use máximo ${max} caracteres.`)
+		.max(max, `Usa máximo ${max} caracteres.`)
 		.transform((v) => (v === "" ? null : v))
 		.nullable()
 		.optional();
@@ -43,32 +43,32 @@ export const siteInput = z.object({
 });
 
 export const floorInput = z.object({
-	siteId: ref("Elija la sede."),
+	siteId: ref("Elige la sede."),
 	name: name("el nombre del piso", 60),
 	building: optionalText(60),
 	level: z
-		.number({ error: "Escriba el nivel como número." })
-		.int("Use un número entero.")
+		.number({ error: "Escribe el nivel como número." })
+		.int("Usa un número entero.")
 		.min(-10)
 		.max(200),
 });
 
 /** Los servicios operan 24 horas; la desincrustación tiene su propia jornada (ADR 0034). */
 export const unitInput = z.object({
-	floorId: ref("Elija el piso."),
+	floorId: ref("Elige el piso."),
 	name: name("el nombre del servicio"),
-	riskLevel: z.enum(RISK_LEVELS, { error: "Elija el nivel de riesgo." }),
+	riskLevel: z.enum(RISK_LEVELS, { error: "Elige el nivel de riesgo." }),
 });
 export const unitUpdate = unitInput.partial();
 
 export const assetTypeInput = z.object({
-	class: z.enum(["room", "equipment"], { error: "Elija si es habitación o equipo." }),
+	class: z.enum(["room", "equipment"], { error: "Elige si es habitación o equipo." }),
 	name: name("el nombre del tipo"),
 	checkpointTemplateId: z.string().min(1).nullable(),
 	protocolId: z.string().min(1).nullable(),
 	standardMinutes: z
-		.number({ error: "Escriba la duración en minutos." })
-		.int("Use minutos enteros.")
+		.number({ error: "Escribe la duración en minutos." })
+		.int("Usa minutos enteros.")
 		.min(5, "La duración mínima es 5 minutos.")
 		.max(600, "La duración máxima es 600 minutos."),
 	/** Ya no se pide en pantalla (ADR 0028); se conserva la columna. */
@@ -76,20 +76,20 @@ export const assetTypeInput = z.object({
 });
 
 const assetBase = z.object({
-	class: z.enum(["room", "equipment"], { error: "Elija si es habitación o equipo." }),
-	assetTypeId: ref("Elija el tipo de activo."),
-	unitId: ref("Elija el servicio."),
+	class: z.enum(["room", "equipment"], { error: "Elige si es habitación o equipo." }),
+	assetTypeId: ref("Elige el tipo de activo."),
+	unitId: ref("Elige el servicio."),
 	code: z
-		.string({ error: "Escriba el código." })
+		.string({ error: "Escribe el código." })
 		.trim()
 		.toUpperCase()
-		.min(2, "Escriba el código.")
-		.max(40, "Use máximo 40 caracteres.")
-		.regex(/^[A-Z0-9][A-Z0-9._-]*$/, "Use letras, números, punto, guion o guion bajo."),
+		.min(2, "Escribe el código.")
+		.max(40, "Usa máximo 40 caracteres.")
+		.regex(/^[A-Z0-9][A-Z0-9._-]*$/, "Usa letras, números, punto, guion o guion bajo."),
 	name: name("el nombre del activo"),
 	roomId: z.string().min(1).nullable().optional(),
 	roomKind: z.enum(ROOM_KIND_VALUES).nullable().optional(),
-	bedCount: z.number().int("Use un número entero.").min(0).max(20).nullable().optional(),
+	bedCount: z.number().int("Usa un número entero.").min(0).max(20).nullable().optional(),
 	serial: optionalText(80),
 	fixedAssetNumber: optionalText(40),
 	brand: optionalText(60),
@@ -117,7 +117,7 @@ export const productInput = z.object({
 	name: name("el nombre del producto"),
 	activeIngredient: name("el principio activo"),
 	concentration: optionalText(60),
-	contactTimeMin: z.number().int("Use minutos enteros.").min(0).max(240).nullable().optional(),
+	contactTimeMin: z.number().int("Usa minutos enteros.").min(0).max(240).nullable().optional(),
 	sanitaryRegistration: optionalText(60),
 });
 
@@ -138,13 +138,13 @@ export const swabLotInput = z.object({
 /** Punto de control en una versión nueva de plantilla. `copyPhotoFrom` conserva la foto de un punto anterior. */
 export const checkpointDraft = z.object({
 	name: name("el nombre del punto", 80),
-	surfaceCategory: z.enum(SURFACE_CATEGORIES, { error: "Elija la categoría de superficie." }),
+	surfaceCategory: z.enum(SURFACE_CATEGORIES, { error: "Elige la categoría de superficie." }),
 	copyPhotoFrom: z.string().min(1).nullable().optional(),
 });
 export const checkpointListInput = z
 	.array(checkpointDraft)
 	.min(1, "La plantilla necesita al menos un punto.")
-	.max(40, "Use máximo 40 puntos por plantilla.");
+	.max(40, "Usa máximo 40 puntos por plantilla.");
 
 export const templateInput = z.object({
 	name: name("el nombre de la plantilla"),

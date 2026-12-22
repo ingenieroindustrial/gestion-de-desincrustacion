@@ -1,4 +1,4 @@
-import { formatMonth } from "../../../shared/format.ts";
+import { formatInteger, formatMonth } from "../../../shared/format.ts";
 import type { MonthlyItem } from "../../../shared/scheduling/monthly.ts";
 import { type IsoWeekday, WEEKDAY_LABELS } from "../../../shared/scheduling/days.ts";
 import {
@@ -54,6 +54,29 @@ export function buildEntries(
 	});
 }
 
+const plural = (n: number, one: string, many: string) =>
+	`${formatInteger(n)} ${n === 1 ? one : many}`;
+
+/** `12 habitaciones y 3 equipos`. Omite la clase que no tiene ninguno. */
+export function classCount(entries: readonly Entry[]): string {
+	const rooms = entries.filter((e) => e.asset.class === "room").length;
+	const equipment = entries.length - rooms;
+	return [
+		rooms > 0 && plural(rooms, "habitación", "habitaciones"),
+		equipment > 0 && plural(equipment, "equipo", "equipos"),
+	]
+		.filter(Boolean)
+		.join(" y ");
+}
+
+/**
+ * Lo que sigue sin programar en un mes que ya tiene órdenes o propuesta (ADR 0042).
+ * Si aún no se ha programado nada, no hay de qué avisar.
+ */
+export function pendingToSchedule(entries: readonly Entry[]): Entry[] {
+	return entries.some((e) => e.date) ? entries.filter((e) => e.state === "none") : [];
+}
+
 /** Última visita o, si es posterior, la que ya está programada para un mes anterior. */
 export function lastPlanned(asset: Pick<MonthAsset, "lastVisit" | "plannedBefore">): string | null {
 	const { lastVisit, plannedBefore } = asset;
@@ -81,11 +104,18 @@ export function groupByDate(entries: readonly Entry[]): [string, Entry[]][] {
 	return [...days].sort(([a], [b]) => a.localeCompare(b));
 }
 
-/** `150` → `2 h 30 min`. */
-export function hours(minutes: number): string {
-	const h = Math.floor(minutes / 60);
-	const m = minutes % 60;
-	return [h > 0 && `${h} h`, (m > 0 || h === 0) && `${m} min`].filter(Boolean).join(" ");
+/** Minutos de cada día: todas las órdenes de la sede más lo propuesto, sin importar el filtro. */
+export function loadByDay(
+	orders: readonly MonthOrder[],
+	entries: readonly Entry[],
+): Record<string, number> {
+	const load: Record<string, number> = {};
+	const add = (date: string, minutes: number) => {
+		load[date] = (load[date] ?? 0) + minutes;
+	};
+	for (const o of orders) add(o.date, o.minutes);
+	for (const e of entries) if (e.state === "proposed" && e.date) add(e.date, e.asset.minutes);
+	return load;
 }
 
 /** Preferencia de fecha: «primera semana, martes». Vacío si va cualquier día hábil. */

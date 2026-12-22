@@ -60,7 +60,7 @@ test("programación: se agrega y se quita una habitación o un equipo del mes", 
 
 	// En la propuesta se quita al instante.
 	await button("Agregar").click();
-	await expect(page.getByText(/^Propuesta de 1 orden,/)).toBeVisible();
+	await expect(page.getByText(/^Propuesta de 1 (habitación|equipo),/)).toBeVisible();
 	await button("Quitar").click();
 	await expect(page.getByText(/^Propuesta de/)).toBeHidden();
 
@@ -215,18 +215,24 @@ test("ronda: se llena con luminometría, la firman los tres y sale el informe", 
 	await expectAccessible(page);
 });
 
-test("informe por servicio: las visitas del día van en una hoja y se firman una sola vez", async ({
+test("informe por habitación: la habitación y sus equipos del día van en una hoja y se firman una vez", async ({
 	page,
 }) => {
 	await login(page, USERS.biomedical);
-	const pending = await orders(
+	const room = await pickPending(page, "room");
+	const equipment = await orders(
 		page,
-		"statuses=scheduled&round=none&assetClass=equipment&sort=date",
+		`statuses=scheduled&round=none&assetClass=equipment&siteId=${room.siteId}&sort=date`,
 	);
-	const first = pending.find((a) => pending.some((b) => b !== a && b.unitId === a.unitId));
-	const pair = pending.filter((o) => o.unitId === first?.unitId).slice(0, 2);
-	expect(pair).toHaveLength(2);
-	// Un día sin más visitas, para que la hoja tenga solo estas dos.
+	const [inside, other] = equipment;
+	if (!inside || !other) throw new Error("Faltan equipos pendientes en la sede.");
+	// Uno de los equipos está en la habitación; el otro se realiza el mismo día en otra parte.
+	const moved = await page.request.patch(`/api/v1/catalog/assets/${inside.assetId}`, {
+		data: { roomId: room.assetId },
+	});
+	expect(moved.ok()).toBe(true);
+	const pair = [room, inside];
+	// Un día sin más visitas, para que el informe tenga solo estas.
 	let day = "";
 	for (let i = 1; i <= 28 && !day; i++) {
 		const candidate = `2026-01-${String(i).padStart(2, "0")}`;
@@ -236,7 +242,7 @@ test("informe por servicio: las visitas del día van en una hoja y se firman una
 		);
 		if (report.items.length === 0) day = candidate;
 	}
-	for (const o of pair) {
+	for (const o of [...pair, other]) {
 		await page.request.post(`/api/v1/work-orders/${o.id}/done`, { data: { doneOn: day } });
 		const saved = await page.request.post(`/api/v1/rounds/${o.id}`, {
 			data: {
@@ -253,8 +259,8 @@ test("informe por servicio: las visitas del día van en una hoja y se firman una
 		expect(saved.ok()).toBe(true);
 	}
 	await page.goto(`/ronda/informe?from=${day}&to=${day}`);
-	await expect(page.getByText("2 visitas realizadas en 1 hoja")).toBeVisible();
-	await page.getByRole("link", { name: /^Ver hoja y firmar/ }).click();
+	await expect(page.getByText("3 visitas realizadas en 2 hojas")).toBeVisible();
+	await page.getByRole("link", { name: `Ver hoja y firmar de ${room.assetCode}` }).click();
 	const sheet = page.getByRole("region", { name: /^Hoja de / });
 	await expect(sheet).toHaveCount(1);
 	for (const o of pair) await expect(sheet.getByText(o.assetCode).first()).toBeAttached();
@@ -270,7 +276,59 @@ test("informe por servicio: las visitas del día van en una hoja y se firman una
 		await expect(dialog).toBeHidden();
 	}
 	for (const o of pair) await expect.poll(() => statusOf(page, o.id)).toBe("closed");
+	expect(await statusOf(page, other.id)).toBe("done");
 	await expect(sheet.getByRole("img", { name: /Persona de Ejemplo/ })).toHaveCount(2);
+});
+
+test("ronda desde la lista: se llena ahí mismo y se firma una vez por habitación", async ({
+	page,
+}) => {
+	await login(page, USERS.biomedical);
+	const room = await pickPending(page, "room");
+	await page.goto("/ronda");
+	await page.getByLabel("Buscar habitación o equipo").fill(room.assetCode);
+	const row = page.getByRole("listitem").filter({ hasText: room.assetCode }).first();
+	await row.getByRole("button", { name: `Llenar aquí ${room.assetCode}` }).click();
+	const form = page.getByRole("form", { name: `Llenar la ronda de ${room.assetCode}` });
+	await expect(form.getByRole("region", { name: "Medición luminometría" })).toBeVisible();
+	for (const group of await form.getByRole("group", { name: /Estado (físico|funcional)/ }).all())
+		await group.getByText("OK", { exact: true }).click();
+	if ((await form.getByLabel("Valor medido").count()) === 0) {
+		await form.getByRole("button", { name: "Agregar superficie" }).click();
+		await form.getByLabel("Superficie", { exact: true }).fill("Baranda");
+	}
+	await form.getByLabel("Valor medido").first().fill("40");
+	await form
+		.getByRole("group", { name: "Resultado", exact: true })
+		.first()
+		.getByText("Cumple", { exact: true })
+		.click();
+	await form
+		.getByRole("group", { name: /batería/ })
+		.getByText("Sí", { exact: true })
+		.click();
+	await expectAccessible(page);
+	await form.getByRole("button", { name: "Guardar como realizada" }).click();
+	await expect(page.getByText(`${room.assetCode}: ronda guardada`)).toBeVisible();
+	await expect.poll(() => statusOf(page, room.id)).toBe("done");
+
+	// La misma ronda queda por firmar, y se firma desde un informe por habitación.
+	await page.getByRole("button", { name: "Ver las que faltan por firmar" }).click();
+	await page.getByRole("link", { name: "Firmar por habitación" }).click();
+	const signatures = page.getByRole("region", {
+		name: new RegExp(`^Firmas de ${room.assetCode} `),
+	});
+	await expectAccessible(page);
+	for (const role of ["entregado por", "recibido por"]) {
+		await signatures.getByRole("button", { name: `Firmar la hoja: ${role}` }).click();
+		const dialog = page.getByRole("dialog");
+		await dialog.getByLabel("Nombre completo").fill("Persona de Ejemplo");
+		await drawSignature(page);
+		await dialog.getByRole("checkbox").check();
+		await dialog.getByRole("button", { name: "Firmar" }).click();
+		await expect(dialog).toBeHidden();
+	}
+	await expect.poll(() => statusOf(page, room.id)).toBe("closed");
 });
 
 test("filtro de sede: está en todas las pestañas y separa las visitas", async ({ page }) => {

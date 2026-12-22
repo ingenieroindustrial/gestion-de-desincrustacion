@@ -36,7 +36,7 @@ export function transition(from: WorkOrderStatus, event: WorkOrderEvent): Transi
 	if (TERMINAL_STATUSES.has(from))
 		return fail(
 			"terminal_state",
-			"La orden está cerrada o cancelada y no admite cambios. Use una adenda.",
+			"La orden está cerrada o cancelada y no admite cambios. Usa una adenda.",
 		);
 	switch (event.type) {
 		case "mark_done":
@@ -48,12 +48,12 @@ export function transition(from: WorkOrderStatus, event: WorkOrderEvent): Transi
 			return event.signatures > 0
 				? fail(
 						"round_signed",
-						"La ronda ya tiene firmas. Quite las firmas antes de devolver la orden a pendiente.",
+						"La ronda ya tiene firmas. Quita las firmas antes de devolver la orden a pendiente.",
 					)
 				: to("scheduled");
 		case "close":
 			if (from !== "done")
-				return fail("invalid_transition", "Primero marque la orden como realizada.");
+				return fail("invalid_transition", "Primero marca la orden como realizada.");
 			return event.delivered && event.received
 				? to("closed")
 				: fail("signatures_missing", "Faltan las firmas de quien entrega y de quien recibe.");
@@ -61,7 +61,7 @@ export function transition(from: WorkOrderStatus, event: WorkOrderEvent): Transi
 			if (from !== "scheduled")
 				return fail("invalid_transition", "Solo se cancelan órdenes pendientes.");
 			return event.reason.trim().length === 0
-				? fail("reason_required", "Indique el motivo de la cancelación.")
+				? fail("reason_required", "Indica el motivo de la cancelación.")
 				: to("cancelled");
 	}
 }

@@ -25,7 +25,7 @@ const RangeQuery = z
 const NoteBody = z.object({
 	month: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/),
 	siteId: z.string().min(1).max(64).nullable().optional(),
-	body: z.string().trim().min(3, "Escriba la acción de mejora.").max(2000),
+	body: z.string().trim().min(3, "Escribe la acción de mejora.").max(2000),
 });
 
 function parse<T extends z.ZodType>(schema: T, input: unknown): z.infer<T> {
@@ -38,7 +38,7 @@ function parse<T extends z.ZodType>(schema: T, input: unknown): z.infer<T> {
 async function scopeOf(c: Context<AppEnv>, siteId: string | undefined) {
 	const allowed = await sitesInScope(c.env.DB, c.get("user"), ["admin"]);
 	if (allowed && siteId && !allowed.has(siteId))
-		throw new ApiError(403, "forbidden", "No tiene permiso", "Su rol no incluye esta sede.");
+		throw new ApiError(403, "forbidden", "No tienes permiso", "Tu rol no incluye esta sede.");
 	return { allowed: allowed ? JSON.stringify([...allowed]) : null, siteId: siteId ?? null };
 }
 

@@ -44,14 +44,14 @@ export function AssetQrPage({ token, roles }: { token: string; roles: Role[] }) 
 			<PageHeader title="Activo escaneado" eyebrow="Código QR" />
 			<div className="flex max-w-xl flex-col gap-4 px-4 py-6 md:px-8">
 				{!canRead ? (
-					<Message tone="info" title="Su usuario no puede ver este activo">
-						Pida al Administrador el acceso que necesita.
+					<Message tone="info" title="Tu usuario no puede ver este activo">
+						Pide al Administrador el acceso que necesitas.
 					</Message>
 				) : asset.isPending ? (
 					<p className="text-sm text-graphite">Buscando el activo…</p>
 				) : !found ? (
 					<Message tone="caution" title="Este QR no corresponde a ningún activo">
-						La etiqueta puede ser de otra instalación o estar dañada. Busque el activo por su código
+						La etiqueta puede ser de otra instalación o estar dañada. Busca el activo por su código
 						en el catálogo.
 					</Message>
 				) : (
@@ -71,7 +71,7 @@ export function AssetQrPage({ token, roles }: { token: string; roles: Role[] }) 
 						</p>
 						{!found.active && (
 							<Message tone="caution" title="Activo archivado">
-								Ya no se programa. Retire la etiqueta o restaure el activo en el catálogo.
+								Ya no se programa. Retira la etiqueta o restaura el activo en el catálogo.
 							</Message>
 						)}
 						{order && (

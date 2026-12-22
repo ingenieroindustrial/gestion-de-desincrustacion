@@ -52,7 +52,7 @@ const forbiddenWrite = () => {
 	throw new ApiError(
 		403,
 		"forbidden",
-		"No tiene permiso",
+		"No tienes permiso",
 		"Solo el Administrador cambia la configuración.",
 	);
 };
@@ -120,7 +120,7 @@ export const configRoutes = new Hono<AppEnv>()
 				409,
 				"version_conflict",
 				"Alguien cambió este parámetro",
-				"Recargue la página para ver el valor vigente antes de guardar.",
+				"Recarga la página para ver el valor vigente antes de guardar.",
 			);
 		}
 		const version = (current?.version ?? 0) + 1;
@@ -137,7 +137,7 @@ export const configRoutes = new Hono<AppEnv>()
 				409,
 				"version_conflict",
 				"Alguien cambió este parámetro",
-				"Recargue la página.",
+				"Recarga la página.",
 			);
 		}
 		await audit(c, {

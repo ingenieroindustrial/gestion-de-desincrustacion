@@ -2,9 +2,9 @@
 
 ## Usuarios
 **Administración → Usuarios.**
-1. **Crear usuario:** nombre completo, cargo (opcional), usuario (opcional; si lo deja vacío se genera) y roles. Si el rol trabaja en una sede o un servicio, elija su alcance.
-2. Al guardar aparece la **contraseña temporal** una sola vez. Entréguela a la persona; deberá cambiarla en su primer ingreso (ADR 0016).
-3. Para cambiar la contraseña de alguien, abra el usuario y use **Guardar contraseña**. Sus sesiones abiertas se cierran.
+1. **Crear usuario:** nombre completo, cargo (opcional), usuario (opcional; si lo dejas vacío se genera) y roles. Si el rol trabaja en una sede o un servicio, elige su alcance.
+2. Al guardar aparece la **contraseña temporal** una sola vez. Entrégala a la persona; deberá cambiarla en su primer ingreso (ADR 0016).
+3. Para cambiar la contraseña de alguien, abre el usuario y usa **Guardar contraseña**. Sus sesiones abiertas se cierran.
 4. **Desbloquear** libera una cuenta bloqueada por intentos fallidos. **Desactivar** impide el ingreso sin borrar su historia.
 
 ## Catálogo
@@ -14,9 +14,9 @@
 
 ### Importar activos desde Excel
 **Catálogo → Importar.**
-1. **Descargue la plantilla** y llénela: una fila por habitación, área o equipo. Los equipos que están dentro de una habitación llevan el código de la habitación en la columna de ubicación (ADR 0018).
-2. **Cargue el archivo.** La revisión se hace en su navegador y muestra el **resultado por fila**: filas nuevas, actualizadas y con error. Corrija los errores en el Excel y vuelva a cargarlo.
-3. Confirme. Los servicios y tipos de activo que el archivo nombra deben existir antes en el catálogo.
+1. **Descarga la plantilla** y llénala: una fila por habitación, área o equipo. Los equipos que están dentro de una habitación llevan el código de la habitación en la columna de ubicación (ADR 0018).
+2. **Carga el archivo.** La revisión se hace en tu navegador y muestra el **resultado por fila**: filas nuevas, actualizadas y con error. Corrige los errores en el Excel y vuelve a cargarlo.
+3. Confirma. Los servicios y tipos de activo que el archivo nombra deben existir antes en el catálogo.
 
 ### Etiquetas QR
 **Catálogo → Etiquetas** genera las etiquetas para imprimir. Cada una abre la orden vigente del activo al escanearla.
@@ -27,7 +27,7 @@
 - **Metas** de los indicadores del Dashboard.
 - **Festivos:** días en que la programación mensual no propone visitas.
 
-Los valores sembrados dicen «EJEMPLO — validar con el Comité de Infecciones». Cámbielos cuando el Comité apruebe los definitivos.
+Los valores sembrados dicen «EJEMPLO — validar con el Comité de Infecciones». Cámbialos cuando el Comité apruebe los definitivos.
 
 ## Política de firma
 **Configuración → Texto de la firma** guarda el texto que aceptan quienes entregan, reciben y revisan. Cada cambio es una versión nueva y cada firma queda ligada a la versión vigente (ADR 0029). Todos lo pueden leer en **Aviso legal**, enlazado al pie de cada pantalla (ADR 0034).

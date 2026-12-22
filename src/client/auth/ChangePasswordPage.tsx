@@ -39,13 +39,13 @@ export function ChangePasswordPage() {
 			<div className="flex flex-col gap-2">
 				<h1 className="text-2xl font-semibold">Cambiar contraseña</h1>
 				{session.mustChangePassword ? (
-					<Message tone="info" title="Su contraseña es temporal">
-						Elija una contraseña personal para continuar. Al guardarla se cerrarán sus sesiones en
+					<Message tone="info" title="Tu contraseña es temporal">
+						Elige una contraseña personal para continuar. Al guardarla se cerrarán tus sesiones en
 						otros equipos.
 					</Message>
 				) : (
 					<p className="text-sm text-graphite">
-						Al guardarla se cerrarán sus sesiones en otros equipos.
+						Al guardarla se cerrarán tus sesiones en otros equipos.
 					</p>
 				)}
 			</div>
@@ -74,17 +74,17 @@ export function ChangePasswordPage() {
 					autoComplete="new-password"
 					value={newPassword}
 					onChange={(e) => setNewPassword(e.target.value)}
-					hint="Mínimo 10 caracteres, combinando letras con números o símbolos. No use su nombre de usuario."
+					hint="Mínimo 10 caracteres, combinando letras con números o símbolos. No uses tu nombre de usuario."
 					error={problem?.fieldError("newPassword")}
 				/>
 				<Field
-					label="Repita la contraseña nueva"
+					label="Repite la contraseña nueva"
 					size="field"
 					type="password"
 					autoComplete="new-password"
 					value={confirmation}
 					onChange={(e) => setConfirmation(e.target.value)}
-					error={mismatch ? "Las contraseñas no coinciden. Escríbala de nuevo." : undefined}
+					error={mismatch ? "Las contraseñas no coinciden. Escríbela de nuevo." : undefined}
 				/>
 				{problem && !problem.problem.errors && (
 					<Message tone="fail" title={problem.problem.title}>

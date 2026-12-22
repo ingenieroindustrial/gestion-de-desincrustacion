@@ -25,17 +25,17 @@ const Username = z
 	.toLowerCase()
 	.min(3, "El usuario debe tener al menos 3 caracteres.")
 	.max(64, "El usuario no puede superar 64 caracteres.")
-	.regex(USERNAME_PATTERN, "Use minúsculas, números y . _ - (p. ej. laura.gomez).");
+	.regex(USERNAME_PATTERN, "Usa minúsculas, números y . _ - (p. ej. laura.gomez).");
 
 const RoleGrantInput = z.object({
 	role: z.enum(ROLE_KEYS, { message: "Rol desconocido." }),
 	siteId: z.string().min(1).nullable().optional(),
 	unitId: z.string().min(1).nullable().optional(),
 });
-const RolesInput = z.array(RoleGrantInput).min(1, "Asigne al menos un rol.").max(20);
+const RolesInput = z.array(RoleGrantInput).min(1, "Asigna al menos un rol.").max(20);
 
 const CreateUserBody = z.object({
-	fullName: z.string().trim().min(3, "Ingrese el nombre completo.").max(120),
+	fullName: z.string().trim().min(3, "Ingresa el nombre completo.").max(120),
 	username: Username.optional(),
 	jobTitle: z.string().trim().max(120).optional(),
 	email: z.email("Correo no válido.").optional(),
@@ -48,7 +48,7 @@ const CreateUserBody = z.object({
 
 const UpdateUserBody = z
 	.object({
-		fullName: z.string().trim().min(3, "Ingrese el nombre completo.").max(120),
+		fullName: z.string().trim().min(3, "Ingresa el nombre completo.").max(120),
 		username: Username,
 		jobTitle: z.string().trim().max(120).nullable(),
 		email: z.email("Correo no válido.").nullable(),
@@ -194,7 +194,7 @@ export const adminUserRoutes = new Hono<AppEnv>()
 		const id = c.req.param("id");
 		const before = await findUser(db, id);
 		if (id === c.get("user").id && body.active === false) {
-			throw new ApiError(409, "cannot_deactivate_self", "No puede desactivar su propia cuenta");
+			throw new ApiError(409, "cannot_deactivate_self", "No puedes desactivar tu propia cuenta");
 		}
 		if (body.username && body.username !== before.username) {
 			const taken = await takenUsernames(db);
@@ -220,8 +220,8 @@ export const adminUserRoutes = new Hono<AppEnv>()
 			throw new ApiError(
 				409,
 				"cannot_remove_own_admin",
-				"No puede quitarse su propio rol de Administrador",
-				"Pida a otro administrador que lo haga, para que la aplicación nunca quede sin administrador.",
+				"No puedes quitarte tu propio rol de Administrador",
+				"Pide a otro administrador que lo haga, para que la aplicación nunca quede sin administrador.",
 			);
 		}
 		const before = await loadRoles(db, id);

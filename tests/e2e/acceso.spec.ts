@@ -62,7 +62,7 @@ test("acceso: el Administrador crea una cuenta y la persona cambia la contraseñ
 	const next = `Nueva-${suffix()}-Clave-9`;
 	await user.getByLabel("Contraseña actual", { exact: true }).fill(password);
 	await user.getByLabel("Contraseña nueva", { exact: true }).fill(next);
-	await user.getByLabel("Repita la contraseña nueva", { exact: true }).fill(next);
+	await user.getByLabel("Repite la contraseña nueva", { exact: true }).fill(next);
 	await user.getByRole("button", { name: /Cambiar|Guardar/ }).click();
 	await expect(user).not.toHaveURL(/\/cambiar-contrasena$/);
 

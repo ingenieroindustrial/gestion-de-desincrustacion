@@ -12,7 +12,7 @@ export const GUIDES = {
 		},
 		{
 			title: "Cada cifra se puede abrir",
-			text: "Filtre por periodo, sede, servicio o tipo de activo. «Ver órdenes» muestra la lista que forma cada indicador.",
+			text: "Filtra por periodo, sede, servicio o tipo de activo. «Ver órdenes» muestra la lista que forma cada indicador.",
 		},
 		{
 			title: "Dónde poner la atención",
@@ -22,15 +22,15 @@ export const GUIDES = {
 	schedule: [
 		{
 			title: "Yo propongo las fechas",
-			text: "Elija la sede y el mes, y toque «Generar programación». Sale una visita por cada habitación y equipo que toque ese mes, en días hábiles.",
+			text: "Elige la sede, el mes y si van habitaciones, equipos o ambos. «Generar programación» solo incluye lo filtrado y avisa lo que falta.",
 		},
 		{
-			title: "Usted ajusta",
-			text: "Toque una fila para cambiar su fecha. También puede agregar o quitar habitaciones y equipos.",
+			title: "Tú ajustas",
+			text: "Toca una fila para cambiar su fecha. También puedes agregar o quitar habitaciones y equipos.",
 		},
 		{
 			title: "Nada se guarda hasta confirmar",
-			text: "Revise la propuesta y toque «Confirmar programación». Desde ahí las visitas aparecen en Seguimiento.",
+			text: "Revisa la propuesta y toca «Confirmar programación». Desde ahí las visitas aparecen en Seguimiento.",
 		},
 	],
 	inventory: [
@@ -39,22 +39,22 @@ export const GUIDES = {
 			text: "Están las habitaciones y los equipos de la clínica. Lo que falte en esta lista no se programa solo.",
 		},
 		{
-			title: "Mantenga la lista al día",
-			text: "Agregue, edite o quite lo que cambie. Quitar no borra la historia: el Administrador puede restaurarlo.",
+			title: "Mantén la lista al día",
+			text: "Agrega, edita o quita lo que cambie. Quitar no borra la historia: el Administrador puede restaurarlo.",
 		},
 		{
 			title: "Cada uno con sus parámetros",
-			text: "Defina la frecuencia, la semana, el día y el grupo que debe ir el mismo día. Rigen desde la próxima programación.",
+			text: "Define la frecuencia, la semana, el día y el grupo que debe ir el mismo día. Rigen desde la próxima programación.",
 		},
 	],
 	orders: [
 		{
 			title: "Todo lo programado, en una lista",
-			text: "Busque por habitación o equipo y filtre por estado, sede, servicio o fechas.",
+			text: "Busca por habitación o equipo y filtra por estado, sede, servicio o fechas.",
 		},
 		{
 			title: "Varias a la vez",
-			text: "Marque las visitas pendientes que necesite y reprográmelas o cancélelas juntas.",
+			text: "Marca las visitas pendientes que necesites y reprográmalas o cancélalas juntas.",
 		},
 		{
 			title: "El código abre el detalle",
@@ -64,25 +64,25 @@ export const GUIDES = {
 	followUp: [
 		{
 			title: "Lo que toca hacer",
-			text: "En rojo lo vencido, en naranja lo pendiente y en verde lo realizado. Empiece por lo vencido.",
+			text: "En rojo lo vencido, en naranja lo pendiente y en verde lo realizado. Empieza por lo vencido.",
 		},
 		{
-			title: "Un toque y queda marcada",
-			text: "Al terminar la visita, toque «Realizada». Entra sola en el informe de rondas. Si se equivocó, puede deshacerlo.",
+			title: "Un toca y queda marcada",
+			text: "Al terminar la visita, toca «Realizada». Entra sola en el informe de rondas. Si te equivocaste, puedes deshacerlo.",
 		},
 		{
 			title: "También funciona sin señal",
-			text: "Lo que marque queda en el teléfono con el aviso «Por enviar» y sale solo al volver la conexión.",
+			text: "Lo que marques queda en el teléfono con el aviso «Por enviar» y sale solo al volver la conexión.",
 		},
 	],
 	round: [
 		{
 			title: "El formato en papel, en la pantalla",
-			text: "Elija la visita y registre los equipos revisados, su estado físico y si funcionan.",
+			text: "Toca «Llenar aquí» y registra el estado físico y funcional de cada equipo, sin salir de la lista.",
 		},
 		{
-			title: "Mida con el luminómetro",
-			text: "Escriba la superficie y el valor en RLU. La aplicación propone «Cumple» o «No cumple» y usted lo confirma.",
+			title: "Mide con el luminómetro",
+			text: "Escribe la superficie y el valor en RLU. La aplicación propone «Cumple» o «No cumple» y tú lo confirmas.",
 		},
 		{
 			title: "Tres firmas y listo",
@@ -91,30 +91,30 @@ export const GUIDES = {
 	],
 	roundReport: [
 		{
-			title: "Una hoja por servicio y día",
+			title: "Una hoja por habitación y día",
 			text: "Cada visita realizada entra sola aquí, en el día en que se hizo.",
 		},
 		{
-			title: "Complete lo que falta",
-			text: "«Sin luminometría» reúne las visitas sin medición. Regístrela y vuelva al informe.",
+			title: "Completa lo que falta",
+			text: "«Sin luminometría» reúne las visitas sin medición. Regístrala y vuelve al informe.",
 		},
 		{
-			title: "Firme una vez e imprima",
-			text: "La firma de la hoja vale para todas las visitas de ese servicio en el día. Después puede imprimirla o guardarla en PDF.",
+			title: "Firma una vez e imprime",
+			text: "La firma de la hoja vale para la habitación y sus equipos de ese día. Después puedes imprimirla o guardarla en PDF.",
 		},
 	],
 	reports: [
 		{
 			title: "El informe del mes",
-			text: "Elija el mes y la sede. Reúne los indicadores, los servicios y las visitas sin realizar.",
+			text: "Elige el mes y la sede. Reúne los indicadores, los servicios y las visitas sin realizar.",
 		},
 		{
-			title: "Cuente qué se va a mejorar",
-			text: "Registre las acciones de mejora antes de imprimir: salen en el mismo informe.",
+			title: "Cuenta qué se va a mejorar",
+			text: "Registra las acciones de mejora antes de imprimir: salen en el mismo informe.",
 		},
 		{
-			title: "Lleve los datos a Excel",
-			text: "En exportaciones descargue la luminometría de las fechas que elija.",
+			title: "Lleva los datos a Excel",
+			text: "En exportaciones descarga la luminometría de las fechas que elijas.",
 		},
 	],
 	catalog: [
@@ -127,18 +127,18 @@ export const GUIDES = {
 			text: "«Archivar» retira un elemento de la operación y conserva su historia.",
 		},
 		{
-			title: "Cargue muchos de una vez",
+			title: "Carga muchos de una vez",
 			text: "«Importar» recibe un archivo de Excel y «Etiquetas» prepara los códigos QR para imprimir.",
 		},
 	],
 	users: [
 		{
 			title: "Quién entra a la aplicación",
-			text: "Cree cada usuario con su nombre y sus roles. El rol decide qué módulos ve.",
+			text: "Crea cada usuario con su nombre y sus roles. El rol decide qué módulos ve.",
 		},
 		{
 			title: "La contraseña se ve una sola vez",
-			text: "Al guardar aparece la contraseña temporal. Entréguela a la persona, que la cambia en su primer ingreso.",
+			text: "Al guardar aparece la contraseña temporal. Entrégala a la persona, que la cambia en su primer ingreso.",
 		},
 		{
 			title: "Bloqueos y retiros",
@@ -152,11 +152,11 @@ export const GUIDES = {
 		},
 		{
 			title: "Las metas del Dashboard",
-			text: "Las que dicen «EJEMPLO» esperan la aprobación del Comité de Infecciones. Cámbielas cuando las definan.",
+			text: "Las que dicen «EJEMPLO» esperan la aprobación del Comité de Infecciones. Cámbialas cuando las definan.",
 		},
 		{
 			title: "Cada cambio deja huella",
-			text: "Los parámetros guardan su historial. En «Festivos» marque los días en que no se programan visitas.",
+			text: "Los parámetros guardan su historial. En «Festivos» marca los días en que no se programan visitas.",
 		},
 	],
 } as const satisfies Record<string, readonly GuideStep[]>;

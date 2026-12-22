@@ -5,21 +5,21 @@ Guía rápida para el celular (ADR 0028). El trabajo lo hace siempre **GRUPO ELI
 ![Seguimiento en el celular](img/seg-390.webp)
 
 ## Instalar en el celular
-Abra la aplicación en el navegador del celular y elija «Agregar a la pantalla de inicio». Así abre aunque no haya señal.
+Abre la aplicación en el navegador del celular y elige «Agregar a la pantalla de inicio». Así abre aunque no haya señal.
 
 ## Marcar una visita
-1. Abra **Seguimiento**. Arriba está el avance del mes; debajo, las visitas **vencidas**, **para hoy**, de los **próximos 7 días** y **más adelante**. Cada una dice hace cuánto venció o cuándo toca. El color ayuda a ubicarse: **naranja** lo pendiente, **rojo** lo vencido y **verde** lo realizado.
-2. Separe **Habitaciones** o **Equipos**, y filtre por sede, piso o servicio.
-3. Toque **Realizada**. La visita entra sola en el [informe de rondas](ronda-e-informe.md) con la fecha de hoy.
+1. Abre **Seguimiento**. Arriba está el avance del mes; debajo, las visitas **vencidas**, **para hoy**, de los **próximos 7 días** y **más adelante**. Cada una dice hace cuánto venció o cuándo toca. El color ayuda a ubicarse: **naranja** lo pendiente, **rojo** lo vencido y **verde** lo realizado.
+2. Separa **Habitaciones** o **Equipos**, y filtra por sede, piso o servicio.
+3. Toca **Realizada**. La visita entra sola en el [informe de rondas](ronda-e-informe.md) con la fecha de hoy.
 4. El aviso verde ofrece lo que suele seguir:
-   - **Registrar ronda y luminometría**, si la va a llenar de una vez. También puede seguir marcando y registrarla después desde el informe.
+   - **Registrar ronda y luminometría**, si la vas a llenar de una vez. También puedes seguir marcando y registrarla después desde el informe.
    - **Fue otro día**, para corregir la fecha.
    - **Deshacer**, si la marcó por error.
 
-En **Realizadas** puede devolver una visita a **Pendiente** mientras su ronda no tenga firmas.
+En **Realizadas** puedes devolver una visita a **Pendiente** mientras su ronda no tenga firmas.
 
 ## Sin señal
-Lo que marque, llene o firme queda en el teléfono con el aviso **Por enviar** y sale solo al volver la conexión. Si el servidor rechaza un registro, aparece con el motivo. Reintentar nunca duplica registros.
+Lo que marques, llenes o firmes queda en el teléfono con el aviso **Por enviar** y sale solo al volver la conexión. Si el servidor rechaza un registro, aparece con el motivo. Reintentar nunca duplica registros.
 
 ## Etiqueta QR
 Al escanear la etiqueta de una habitación o equipo con la cámara del celular se abre su orden vigente.

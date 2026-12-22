@@ -23,13 +23,13 @@ import {
 import { getAuthSettings } from "../settings.ts";
 
 const LoginBody = z.object({
-	username: z.string().trim().toLowerCase().min(1, "Ingrese su usuario.").max(64),
-	password: z.string().min(1, "Ingrese su contraseña.").max(128),
+	username: z.string().trim().toLowerCase().min(1, "Ingresa tu usuario.").max(64),
+	password: z.string().min(1, "Ingresa tu contraseña.").max(128),
 });
 
 const ChangePasswordBody = z.object({
-	currentPassword: z.string().min(1, "Ingrese su contraseña actual.").max(128),
-	newPassword: z.string().min(1, "Ingrese la contraseña nueva.").max(128),
+	currentPassword: z.string().min(1, "Ingresa tu contraseña actual.").max(128),
+	newPassword: z.string().min(1, "Ingresa la contraseña nueva.").max(128),
 });
 
 /**
@@ -42,7 +42,7 @@ const INVALID_CREDENTIALS = new ApiError(
 	401,
 	"invalid_credentials",
 	"Usuario o contraseña incorrectos",
-	"Revise los datos e intente de nuevo.",
+	"Revisa los datos e intenta de nuevo.",
 );
 
 export const authRoutes = new Hono<AppEnv>()
@@ -59,7 +59,7 @@ export const authRoutes = new Hono<AppEnv>()
 					429,
 					"too_many_login_attempts",
 					"Demasiados intentos de ingreso",
-					"Desde este equipo se intentó ingresar muchas veces seguidas. Espere un minuto e intente de nuevo.",
+					"Desde este equipo se intentó ingresar muchas veces seguidas. Espera un minuto e intenta de nuevo.",
 				);
 		}
 		const { username, password } = await readJson(c, LoginBody);
@@ -79,7 +79,7 @@ export const authRoutes = new Hono<AppEnv>()
 				423,
 				"account_locked",
 				"Cuenta bloqueada temporalmente",
-				"Hubo demasiados intentos fallidos. Espere unos minutos o pida al administrador que la desbloquee.",
+				"Hubo demasiados intentos fallidos. Espera unos minutos o pide al administrador que la desbloquee.",
 			);
 		}
 

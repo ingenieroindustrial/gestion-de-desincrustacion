@@ -22,7 +22,7 @@ export function OutboxBar({ orderId }: { orderId?: string }) {
 					<p className="flex-1">
 						<span className="font-semibold">{online ? "Por enviar" : "Sin conexión"}.</span>{" "}
 						{pending === 0
-							? "Puede seguir: lo que registre se envía al volver la señal."
+							? "Puedes seguir: lo que registres se envía al volver la señal."
 							: `${pending} ${pending === 1 ? "registro guardado" : "registros guardados"} en este dispositivo.`}
 					</p>
 					{online && pending > 0 && (

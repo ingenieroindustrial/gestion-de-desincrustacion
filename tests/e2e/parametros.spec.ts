@@ -116,3 +116,40 @@ test("inventario: un equipo nuevo entra a la programación y al quitarlo deja de
 	await expect(page.getByRole("button", { name: /^Agregar / }).first()).toBeVisible();
 	await expect(inMonth).toHaveCount(0);
 });
+
+/** ADR 0042: solo se programa lo filtrado y la pantalla avisa lo que queda por fuera. */
+test("programación: con Equipos filtrado solo propone equipos y avisa las habitaciones", async ({
+	page,
+}) => {
+	await login(page, USERS.coordinator);
+	const [site] = await getJson<{ id: string }[]>(page, "/catalog/sites");
+	const year = new Date().getUTCFullYear() + 1;
+	const month = `${year}-09`;
+	const { assets } = await getJson<{ assets: Asset[] }>(
+		page,
+		`/monthly/context?siteId=${site?.id}&month=${month}`,
+	);
+	await page.goto("/programacion");
+	const title = page.getByRole("heading", {
+		level: 2,
+		name: new RegExp(`septiembre de ${year}`, "i"),
+	});
+	while (!(await title.isVisible())) {
+		await page.getByRole("button", { name: "Mes siguiente" }).click();
+		await expect(page.getByRole("heading", { level: 2 }).first()).toBeVisible();
+	}
+	await page.getByRole("radio", { name: /^Equipos/ }).check({ force: true });
+	await page.getByRole("button", { name: /Generar programación|Programar lo que falta/ }).click();
+	await expect(page.getByText(/^Propuesta de \d+ equipos?, aún sin guardar/)).toBeVisible();
+	const proposal = await page.evaluate((m) => {
+		const key = Object.keys(sessionStorage).find((k) => k.endsWith(m));
+		return JSON.parse(sessionStorage.getItem(key ?? "") ?? "[]") as { assetId: string }[];
+	}, month);
+	const classOf = new Map(assets.map((a) => [a.id, a.class]));
+	expect(proposal.length).toBeGreaterThan(0);
+	expect(proposal.every((i) => classOf.get(i.assetId) === "equipment")).toBe(true);
+	await expect(page.getByText(/^Faltan? [\d.]+ habitaci(ón|ones) por programar/)).toBeVisible();
+	await expectAccessible(page);
+	await page.getByRole("button", { name: "Ver lo que falta" }).click();
+	await expect(page.getByRole("radio", { name: /^Habitaciones/ })).toBeChecked();
+});

@@ -145,7 +145,7 @@ export function OrderDetailPage({ id }: { id: string }) {
 				{isPending && <SkeletonList rows={3} label="Cargando la orden…" />}
 				{error && (
 					<Message tone="fail" title="No se pudo cargar la orden">
-						{error instanceof ApiProblem ? error.problem.detail : "Intente de nuevo."}
+						{error instanceof ApiProblem ? error.problem.detail : "Intenta de nuevo."}
 					</Message>
 				)}
 				{data && (

@@ -115,7 +115,7 @@ export function ImportPage({ roles }: { roles: Role[] }) {
 				setStage({
 					kind: "failed",
 					title: "Faltan columnas obligatorias",
-					detail: `El archivo no tiene: ${missing.join(", ")}. Descargue la plantilla y conserve sus encabezados.`,
+					detail: `El archivo no tiene: ${missing.join(", ")}. Descarga la plantilla y conserva sus encabezados.`,
 				});
 				return;
 			}
@@ -128,7 +128,7 @@ export function ImportPage({ roles }: { roles: Role[] }) {
 				setStage({
 					kind: "failed",
 					title: "El archivo no tiene filas",
-					detail: "Agregue al menos un activo debajo de los encabezados.",
+					detail: "Agrega al menos un activo debajo de los encabezados.",
 				});
 				return;
 			}
@@ -136,7 +136,7 @@ export function ImportPage({ roles }: { roles: Role[] }) {
 				setStage({
 					kind: "failed",
 					title: "El archivo es demasiado grande",
-					detail: `Tiene ${formatInteger(parsed.length)} filas; divídalo en archivos de máximo ${formatInteger(IMPORT_MAX_ROWS)}.`,
+					detail: `Tiene ${formatInteger(parsed.length)} filas; divídelo en archivos de máximo ${formatInteger(IMPORT_MAX_ROWS)}.`,
 				});
 				return;
 			}
@@ -181,8 +181,8 @@ export function ImportPage({ roles }: { roles: Role[] }) {
 				title: error instanceof ApiProblem ? error.problem.title : "No se pudo leer el archivo",
 				detail:
 					error instanceof ApiProblem
-						? (error.problem.detail ?? "Intente de nuevo.")
-						: "Use un archivo .xlsx guardado desde Excel o un .csv.",
+						? (error.problem.detail ?? "Intenta de nuevo.")
+						: "Usa un archivo .xlsx guardado desde Excel o un .csv.",
 			});
 		}
 	}
@@ -241,7 +241,7 @@ export function ImportPage({ roles }: { roles: Role[] }) {
 					total.created + total.updated > 0
 						? `Se alcanzaron a guardar ${formatInteger(total.created + total.updated)} activos.`
 						: "",
-					"Vuelva a cargar el archivo: lo ya importado aparecerá «Sin cambios».",
+					"Vuelve a cargar el archivo: lo ya importado aparecerá «Sin cambios».",
 				]
 					.filter(Boolean)
 					.join(" "),
@@ -263,21 +263,20 @@ export function ImportPage({ roles }: { roles: Role[] }) {
 					Importar activos desde Excel
 				</h2>
 				<p className="max-w-prose text-sm text-graphite">
-					Cargue habitaciones y equipos en bloque. Primero se revisa cada fila contra el catálogo;
-					nada se guarda hasta que usted confirme. Si un código ya existe, la fila actualiza ese
-					activo.
+					Carga habitaciones y equipos en bloque. Primero se revisa cada fila contra el catálogo;
+					nada se guarda hasta que confirmes. Si un código ya existe, la fila actualiza ese activo.
 				</p>
 			</div>
 
 			{!isAdmin ? (
 				<Message tone="info" title="Solo el Administrador importa activos">
-					Pida al Administrador que cargue el archivo.
+					Pide al Administrador que cargue el archivo.
 				</Message>
 			) : (
 				<ol className="grid gap-4 md:grid-cols-2">
 					<li className="surface flex flex-col gap-3 rounded-md p-5">
 						<p className="text-sm font-semibold text-graphite">Paso 1</p>
-						<h3 className="font-semibold text-ink">Descargue la plantilla</h3>
+						<h3 className="font-semibold text-ink">Descarga la plantilla</h3>
 						<p className="text-sm text-graphite">
 							Trae listas desplegables con los tipos, sedes y servicios actuales, y una hoja de
 							instrucciones.
@@ -291,7 +290,7 @@ export function ImportPage({ roles }: { roles: Role[] }) {
 					</li>
 					<li className="surface flex flex-col gap-3 rounded-md p-5">
 						<p className="text-sm font-semibold text-graphite">Paso 2</p>
-						<h3 className="font-semibold text-ink">Cargue el archivo</h3>
+						<h3 className="font-semibold text-ink">Carga el archivo</h3>
 						<p className="text-sm text-graphite">
 							Excel (.xlsx) o CSV, máximo {formatInteger(IMPORT_MAX_ROWS)} filas.
 						</p>
@@ -410,7 +409,7 @@ function Preview({
 			{counts.error > 0 ? (
 				<Message
 					tone="caution"
-					title={`Corrija ${formatInteger(counts.error)} ${counts.error === 1 ? "fila" : "filas"} y vuelva a cargar el archivo`}
+					title={`Corrige ${formatInteger(counts.error)} ${counts.error === 1 ? "fila" : "filas"} y vuelve a cargar el archivo`}
 				>
 					No se importa nada mientras haya errores, para que el catálogo no quede a medias.
 				</Message>

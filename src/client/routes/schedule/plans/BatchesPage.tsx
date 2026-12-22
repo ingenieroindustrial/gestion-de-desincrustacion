@@ -86,7 +86,7 @@ export function BatchesPage({ roles }: { roles: Role[] }) {
 				{batches.isPending && <p className="text-sm text-graphite">Cargando lotes…</p>}
 				{batches.isError && (
 					<Message tone="fail" title="No se pudieron cargar los lotes">
-						Recargue la página para intentar de nuevo.
+						Recarga la página para intentar de nuevo.
 					</Message>
 				)}
 				{batches.isSuccess && items.length === 0 && (
@@ -298,7 +298,7 @@ function ConfirmDialog({
 					<Message tone="fail" title="No se pudo aplicar">
 						{mutation.error instanceof ApiProblem
 							? (mutation.error.problem.detail ?? mutation.error.problem.title)
-							: "Intente de nuevo."}
+							: "Intenta de nuevo."}
 					</Message>
 				)}
 			</div>

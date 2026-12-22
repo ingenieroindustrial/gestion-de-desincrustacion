@@ -2,7 +2,7 @@
 # Prepara los recursos de un entorno en CI y aplica las migraciones pendientes de D1.
 # Crea la base D1 y el bucket R2 si aún no existen. Uso: scripts/ci-d1-migrate.sh <staging|production|preview>
 set -euo pipefail
-ENVIRONMENT="${1:?Indique el entorno}"
+ENVIRONMENT="${1:?Indica el entorno}"
 NAME="gestion-desincrustacion-${ENVIRONMENT}"
 
 if ! npx cf r2 buckets get "$NAME" >/dev/null 2>&1; then

@@ -134,7 +134,7 @@ async function planChunk(
 			errors.push(`El tipo de activo «${r.assetType}» no existe en el catálogo.`);
 		else if (type && r.class && type.class !== r.class) {
 			errors.push(
-				`El tipo «${type.name}» es de ${type.class === "room" ? "habitaciones" : "equipos"}; revise la clase.`,
+				`El tipo «${type.name}» es de ${type.class === "room" ? "habitaciones" : "equipos"}; revisa la clase.`,
 			);
 		}
 
@@ -144,7 +144,7 @@ async function planChunk(
 		else if (r.unit && !unit)
 			errors.push(`El servicio «${r.unit}» no existe en la sede ${r.site}.`);
 		if (unit && scope !== null && !scope.has(unit.siteId)) {
-			errors.push(`No tiene permiso para editar activos de ${unit.siteName}.`);
+			errors.push(`No tienes permiso para editar activos de ${unit.siteName}.`);
 		}
 
 		const existing = r.code ? (assetByCode.get(r.code) ?? null) : null;
@@ -160,7 +160,7 @@ async function planChunk(
 		let roomId: string | null = null;
 		if (r.class === "room") {
 			if (r.room)
-				errors.push("Una habitación no se ubica en otra: deje vacía la columna Habitación.");
+				errors.push("Una habitación no se ubica en otra: deja vacía la columna Habitación.");
 		} else if (r.class === "equipment") {
 			if (r.roomKind || r.bedCount !== null)
 				errors.push("Un equipo no lleva tipo de habitación ni camas.");
@@ -248,7 +248,7 @@ function requireAdmin(user: CurrentUser) {
 		throw new ApiError(
 			403,
 			"forbidden",
-			"No tiene permiso",
+			"No tienes permiso",
 			"Solo el Administrador importa activos.",
 		);
 	}

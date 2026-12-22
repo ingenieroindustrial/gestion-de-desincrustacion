@@ -7,23 +7,11 @@ import {
 } from "@phosphor-icons/react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useLocation, useRouter } from "@tanstack/react-router";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { formatDateTime } from "../../../shared/format.ts";
-import {
-	type RoundContent,
-	roundContentSchema,
-	roundGaps,
-	type RoundSave,
-	type RoundSign,
-} from "../../../shared/round/schemas.ts";
-import { bogotaHhmm } from "../../../shared/schemas/work-orders.ts";
-import { todayInBogota } from "../../../shared/work-order/overdue.ts";
-import { rolesOf, useSession } from "../../auth/session.ts";
+import { roundGaps } from "../../../shared/round/schemas.ts";
 import { api, ApiProblem } from "../../lib/api.ts";
-import { dropDraft, loadDraft, saveDraft } from "../../offline/cache.ts";
-import { openFieldDb, type OutboxEntry } from "../../offline/db.ts";
-import { currentUserId, submit } from "../../offline/outbox.ts";
-import { useOutbox } from "../../offline/useOutbox.ts";
+import { dropDraft } from "../../offline/cache.ts";
 import { Button, buttonClasses } from "../../ui/Button.tsx";
 import { Dialog } from "../../ui/Dialog.tsx";
 import { Field, TextArea } from "../../ui/Field.tsx";
@@ -32,86 +20,31 @@ import { DrawnCheck, SkeletonList } from "../../ui/motion.tsx";
 import { OrderStateBadge } from "../../ui/OrderStateBadge.tsx";
 import { OutboxBar } from "../../ui/OutboxBar.tsx";
 import { PageHeader } from "../common/PageHeader.tsx";
-import { ORDERS_KEY } from "../schedule/api.ts";
 import { TeamTag } from "../schedule/filters.tsx";
 import { type RoundDetail, type RoundOrder, ROUNDS_KEY, roundQuery } from "./api.ts";
-import {
-	type DraftErrors,
-	fingerprint,
-	freshDraft,
-	fromContent,
-	parseDraft,
-	type RoundDraft,
-} from "./form-model.ts";
 import { READINGS_ID, RoundForm } from "./RoundForm.tsx";
 import { RoundSheet } from "./RoundSheet.tsx";
 import { RoundSummary } from "./RoundSummary.tsx";
-import { ClearSignatures, type ShownSignature, Signatures } from "./Signatures.tsx";
+import { ClearSignatures, Signatures } from "./Signatures.tsx";
+import { type LocalRound, useLocalRound, useRoundEditor, visitDay } from "./useRoundEditor.ts";
 
-/** Última ronda en cola de envío para esta orden, si la hay. */
-const queuedRound = (entries: readonly OutboxEntry[]): RoundContent | null => {
-	const entry = entries.findLast((e) => e.state === "pending" && e.action === "round");
-	const parsed = entry && roundContentSchema.safeParse(entry.body);
-	return parsed?.success ? parsed.data : null;
-};
-
-/** Día en que se marcó realizada, aunque la marca siga en cola: es la fecha de la ronda. */
-const queuedDoneOn = (entries: readonly OutboxEntry[]): string | null => {
-	const entry = entries.findLast((e) => e.state === "pending" && e.action === "done");
-	if (!entry) return null;
-	return (entry.body as { doneOn?: string }).doneOn ?? todayInBogota(new Date(entry.createdAt));
-};
-
-interface LocalRound {
-	draft: { value: RoundDraft; savedAt: string } | null;
-	queued: RoundContent | null;
-	doneOn: string | null;
-}
-
-/** Día en que se realizó, en hora de Bogotá. */
-const visitDay = (order: RoundOrder) =>
-	order.doneAt ? todayInBogota(new Date(order.doneAt)) : null;
-
-/** La hoja del servicio en el día de la visita; si sigue pendiente, solo esta ronda. */
+/** La hoja de la habitación en el día de la visita. */
 const sheetOf = (order: RoundOrder) => {
 	const day = visitDay(order);
 	return day
 		? {
 				from: day,
 				to: day,
-				siteId: order.siteId,
-				unitId: order.unitId,
+				roomId: order.roomId ?? order.assetId,
 				view: "sheets" as const,
 			}
 		: { ids: order.id };
 };
 
-const newDraft = (detail: RoundDetail, local: LocalRound) =>
-	freshDraft(
-		detail,
-		local.doneOn ?? visitDay(detail.order) ?? todayInBogota(),
-		bogotaHhmm(detail.order.doneAt ?? new Date().toISOString()),
-	);
-
 /** Ronda de una visita (ADR 0029): llenar, firmar y ver el informe. */
 export function RoundPage({ id }: { id: string }) {
 	const detail = useQuery(roundQuery(id));
-	// Lo que hay en este dispositivo: borrador sin guardar y ronda en cola de envío.
-	const local = useQuery({
-		queryKey: ["round-local", id],
-		queryFn: async () => {
-			const userId = currentUserId();
-			const [draft, entries] = await Promise.all([
-				loadDraft<RoundDraft>(id),
-				openFieldDb().then((db) => db.outbox.where("orderId").equals(id).sortBy("seq")),
-			]);
-			const mine = entries.filter((e) => e.userId === userId);
-			return { draft, queued: queuedRound(mine), doneOn: queuedDoneOn(mine) };
-		},
-		networkMode: "always",
-		staleTime: Number.POSITIVE_INFINITY,
-		gcTime: 0,
-	});
+	const local = useLocalRound(id);
 	const order = detail.data?.order;
 	const router = useRouter();
 	const fromReport =
@@ -137,7 +70,7 @@ export function RoundPage({ id }: { id: string }) {
 								Rondas
 							</Link>
 						)}
-						{detail.data?.round && (
+						{detail.data?.round && visitDay(detail.data.order) && (
 							<Link
 								to="/ronda/informe"
 								search={sheetOf(detail.data.order)}
@@ -164,9 +97,9 @@ export function RoundPage({ id }: { id: string }) {
 					<Message tone="fail" title="No se pudo abrir la ronda">
 						{detail.error instanceof ApiProblem
 							? detail.error.problem.code === "network_error"
-								? "Esta ronda no está guardada en el dispositivo. Ábrala una vez con señal para poder llenarla sin conexión."
+								? "Esta ronda no está guardada en el dispositivo. Ábrela una vez con señal para poder llenarla sin conexión."
 								: (detail.error.problem.detail ?? detail.error.problem.title)
-							: "Intente de nuevo."}
+							: "Intenta de nuevo."}
 					</Message>
 				) : !detail.data || !local.data ? (
 					<SkeletonList label="Abriendo la ronda…" rows={4} />
@@ -180,119 +113,25 @@ export function RoundPage({ id }: { id: string }) {
 
 function RoundBody({ id, detail, local }: { id: string; detail: RoundDetail; local: LocalRound }) {
 	const { order, round } = detail;
-	const client = useQueryClient();
-	const roles = rolesOf(useSession());
-	const canWrite = roles.some((r) => r === "coordinator" || r === "biomedical" || r === "admin");
-	const { entries } = useOutbox(id);
-
-	const signatures = useMemo<ShownSignature[]>(() => {
-		const sent = round?.signatures ?? [];
-		const waiting = entries.flatMap((e) => {
-			if (e.state !== "pending" || e.action !== "signature") return [];
-			const s = e.body as RoundSign;
-			return sent.some((x) => x.role === s.role)
-				? []
-				: [
-						{
-							role: s.role,
-							fullName: s.fullName,
-							jobTitle: s.jobTitle ?? null,
-							signatureSvg: s.signatureSvg,
-							signedAt: s.signedAt,
-							queued: true,
-						},
-					];
-		});
-		return [...sent, ...waiting];
-	}, [round, entries]);
-
-	const [saved, setSaved] = useState<RoundContent | null>(() => local.queued ?? round);
-	const [draft, setDraft] = useState<RoundDraft>(
-		() => local.draft?.value ?? (saved ? fromContent(saved) : newDraft(detail, local)),
-	);
-	const [base, setBase] = useState(() => (saved ? fingerprint(fromContent(saved)) : ""));
-	const [errors, setErrors] = useState<DraftErrors>({});
-	const [notice, setNotice] = useState<"sent" | "queued" | null>(null);
-	const [problem, setProblem] = useState<ApiProblem | null>(null);
-	const [busy, setBusy] = useState(false);
+	const editor = useRoundEditor({ detail, local });
+	const { canWrite, locked, done, dirty, busy, draft, errors, problem, notice, signatures } =
+		editor;
 	const [clearing, setClearing] = useState(false);
 	const errorRef = useRef<HTMLDivElement>(null);
-	const touched = useRef(false);
-	const dirty = fingerprint(draft) !== base;
-	const locked =
-		!canWrite || signatures.length > 0 || order.status === "closed" || order.status === "cancelled";
-
 	// Desde el informe se llega a registrar la luminometría: la pantalla abre ahí.
 	useEffect(() => {
 		if (window.location.hash === `#${READINGS_ID}`)
 			document.getElementById(READINGS_ID)?.scrollIntoView({ block: "start" });
 	}, []);
 
-	// Lo escrito queda en el dispositivo aunque se cierre la pantalla sin guardar.
-	useEffect(() => {
-		if (!touched.current || locked) return;
-		const timer = window.setTimeout(() => void saveDraft(id, draft), 500);
-		return () => window.clearTimeout(timer);
-	}, [id, draft, locked]);
-
-	const change = (patch: Partial<RoundDraft>) => {
-		touched.current = true;
-		setNotice(null);
-		setDraft((d) => ({ ...d, ...patch }));
-	};
-
+	const content = editor.saved;
 	const save = async (markDone: boolean) => {
-		setProblem(null);
-		setNotice(null);
-		const parsed = parseDraft(draft);
-		if (!parsed.ok) {
-			setErrors(parsed.errors);
-			window.requestAnimationFrame(() => {
-				const first = document.querySelector<HTMLElement>('#contenido [aria-invalid="true"]');
-				(first ?? errorRef.current)?.focus();
-			});
-			return;
-		}
-		setErrors({});
-		setBusy(true);
-		try {
-			const body: RoundSave = {
-				...parsed.content,
-				capturedAt: new Date().toISOString(),
-				markDone,
-			};
-			const result = await submit({
-				orderId: id,
-				assetCode: order.assetCode,
-				action: "round",
-				label: markDone ? "Ronda y visita realizada" : "Ronda",
-				path: `/rounds/${id}`,
-				body,
-			});
-			touched.current = false;
-			await dropDraft(id);
-			const next = fromContent(parsed.content);
-			setSaved(parsed.content);
-			setDraft(next);
-			setBase(fingerprint(next));
-			setNotice(result);
-			void client.invalidateQueries({ queryKey: ROUNDS_KEY });
-			void client.invalidateQueries({ queryKey: ORDERS_KEY });
-		} catch (e) {
-			if (e instanceof ApiProblem) setProblem(e);
-			else throw e;
-		} finally {
-			setBusy(false);
-		}
+		if ((await editor.save(markDone)) !== "invalid") return;
+		window.requestAnimationFrame(() => {
+			const first = document.querySelector<HTMLElement>('#contenido [aria-invalid="true"]');
+			(first ?? errorRef.current)?.focus();
+		});
 	};
-
-	const waitingDone = entries.some(
-		(e) =>
-			e.state === "pending" &&
-			(e.action === "done" || (e.action === "round" && (e.body as RoundSave).markDone === true)),
-	);
-	const done = order.status !== "scheduled" || waitingDone;
-	const content = saved;
 
 	return (
 		<>
@@ -359,21 +198,14 @@ function RoundBody({ id, detail, local }: { id: string; detail: RoundDetail; loc
 				>
 					{local.draft && (
 						<Message
-							title="Se recuperó lo que había escrito"
+							title="Se recuperó lo que habías escrito"
 							action={
-								<Button
-									variant="secondary"
-									onClick={() => {
-										touched.current = false;
-										void dropDraft(id);
-										setDraft(saved ? fromContent(saved) : newDraft(detail, local));
-									}}
-								>
+								<Button variant="secondary" onClick={editor.discard}>
 									Descartar y empezar de lo guardado
 								</Button>
 							}
 						>
-							Del {formatDateTime(local.draft.savedAt)}. Guarde para que lo vean los demás.
+							Del {formatDateTime(local.draft.savedAt)}. Guarda para que lo vean los demás.
 						</Message>
 					)}
 					<RoundForm
@@ -383,11 +215,11 @@ function RoundBody({ id, detail, local }: { id: string; detail: RoundDetail; loc
 						unitName={order.unitName}
 						orderId={id}
 						ownEquipment={detail.suggestions.equipment}
-						onChange={change}
+						onChange={editor.change}
 					/>
 					<div ref={errorRef} tabIndex={-1} className="flex flex-col gap-3 empty:hidden">
 						{Object.keys(errors).length > 0 && (
-							<Message tone="fail" title="Revise los campos marcados">
+							<Message tone="fail" title="Revisa los campos marcados">
 								{[...new Set(Object.values(errors))].slice(0, 4).join(" ")}
 							</Message>
 						)}
@@ -419,8 +251,8 @@ function RoundBody({ id, detail, local }: { id: string; detail: RoundDetail; loc
 							>
 								{notice === "queued" && "Se envía sola al volver la señal. "}
 								{content && roundGaps(content).length > 0
-									? "Ya está en el informe. Para firmarla, complete lo que falta."
-									: "Ya puede firmarla."}
+									? "Ya está en el informe. Para firmarla, completa lo que falta."
+									: "Ya puedes firmarla."}
 							</Message>
 						)}
 					</div>
@@ -455,12 +287,12 @@ function RoundBody({ id, detail, local }: { id: string; detail: RoundDetail; loc
 					signatures={signatures}
 					acceptanceText={detail.policy?.acceptanceText ?? null}
 					canSign={canWrite}
-					blockedBy={!locked && dirty && content ? "Guarde los cambios para poder firmar." : null}
+					blockedBy={!locked && dirty && content ? "Guarda los cambios para poder firmar." : null}
 				/>
 			)}
 			{canWrite && order.status === "done" && signatures.length < 3 && (
 				<p className="text-sm">
-					Si ese día hay más visitas de {order.unitName}, salen en la misma hoja y se firman juntas.{" "}
+					La habitación y sus equipos realizados ese día salen en la misma hoja y se firman juntos.{" "}
 					<Link to="/ronda/informe" search={sheetOf(order)}>
 						Ver la hoja del día
 					</Link>

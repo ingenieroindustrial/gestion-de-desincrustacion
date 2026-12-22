@@ -62,7 +62,7 @@ export function Signatures({
 	const reason =
 		blockedBy ??
 		(content === null
-			? "Guarde la ronda para poder firmar."
+			? "Guarda la ronda para poder firmar."
 			: gaps.length > 0
 				? `Para firmar falta ${gaps.join(", ")}.`
 				: null);
@@ -204,7 +204,7 @@ export function SignForm({
 		const next: Record<string, string> = {};
 		if (!parsed.success)
 			for (const issue of parsed.error.issues) next[String(issue.path[0])] ??= issue.message;
-		if (!hasInk) next.signatureSvg = "Firme en el recuadro.";
+		if (!hasInk) next.signatureSvg = "Firma en el recuadro.";
 		setErrors(next);
 		if (!parsed.success || Object.keys(next).length > 0) return;
 		setBusy(true);
@@ -229,7 +229,7 @@ export function SignForm({
 			setProblem(
 				e instanceof ApiProblem
 					? { title: e.problem.title, detail: e.problem.detail }
-					: { title: "No se pudo guardar la firma", detail: "Intente de nuevo." },
+					: { title: "No se pudo guardar la firma", detail: "Intenta de nuevo." },
 			);
 			if (targets.length > 1) await refresh();
 		} finally {
@@ -246,7 +246,7 @@ export function SignForm({
 			}}
 		>
 			<details className="surface group p-4" open={role !== "delivered"}>
-				<summary className="min-h-8 cursor-pointer font-semibold">Lo que va a firmar</summary>
+				<summary className="min-h-8 cursor-pointer font-semibold">Lo que vas a firmar</summary>
 				<div className="flex flex-col gap-6 pt-3">
 					{targets.map(({ order, content }) => (
 						<div key={order.id} className="flex flex-col gap-2">

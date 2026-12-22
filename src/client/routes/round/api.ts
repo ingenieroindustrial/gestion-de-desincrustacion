@@ -19,6 +19,10 @@ export interface RoundOrder {
 	floorName: string;
 	siteId: string;
 	siteName: string;
+	/** Habitación del equipo. Falta en las copias guardadas sin conexión antes del ADR 0045. */
+	roomId?: string | null;
+	roomCode?: string | null;
+	roomName?: string | null;
 }
 
 export interface RoundSignature {

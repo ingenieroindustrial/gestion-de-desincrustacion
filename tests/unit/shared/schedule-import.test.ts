@@ -75,11 +75,11 @@ describe("importación de la programación", () => {
 		expect(r.data).toBeNull();
 		expect(r.errors).toEqual([
 			"Falta el código del activo.",
-			"La fecha «32/01/2027» no es válida: use dd/mm/aaaa.",
-			"El tipo «Urgente» no existe: use Programada, Terminal por alta, Aislamiento, Brote o Solicitud.",
-			"La prioridad «Máxima» no existe: use Alta, Media o Normal.",
-			"La hora de inicio «8» no es válida: use HH:MM.",
-			"Escriba la hora de inicio y la de fin, o ninguna.",
+			"La fecha «32/01/2027» no es válida: usa dd/mm/aaaa.",
+			"El tipo «Urgente» no existe: usa Programada, Terminal por alta, Aislamiento, Brote o Solicitud.",
+			"La prioridad «Máxima» no existe: usa Alta, Media o Normal.",
+			"La hora de inicio «8» no es válida: usa HH:MM.",
+			"Escribe la hora de inicio y la de fin, o ninguna.",
 			"Las notas tienen más de 500 caracteres.",
 		]);
 		expect(parseScheduleRow(["A", "", "", "10:00", "09:00", "", ""], map, 5).errors).toEqual([
@@ -122,6 +122,6 @@ describe("importación de la programación", () => {
 			notes: null,
 		};
 		const r = scheduleImportValidateSchema.safeParse({ siteId: "s", rows: Array(201).fill(row) });
-		expect(r.success ? "" : r.error.issues[0]?.message).toBe("Envíe máximo 200 filas por tramo.");
+		expect(r.success ? "" : r.error.issues[0]?.message).toBe("Envía máximo 200 filas por tramo.");
 	});
 });

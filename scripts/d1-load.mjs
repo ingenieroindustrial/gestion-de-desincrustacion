@@ -24,7 +24,7 @@ const { values: args } = parseArgs({
 });
 
 if (!args.file || (!args.remote && !args.local)) {
-	console.error("Indique --file y --remote <uuid> o --local <url>.");
+	console.error("Indica --file y --remote <uuid> o --local <url>.");
 	process.exit(2);
 }
 

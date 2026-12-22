@@ -328,7 +328,7 @@ function NoteForm({ month, siteId }: { month: string; siteId: string }) {
 			<label className="flex flex-col gap-1.5 text-sm">
 				<span className="font-semibold">Agregar acción de mejora</span>
 				<span className="text-xs text-graphite">
-					Queda en el informe con su autor y fecha. No se edita: para corregir, agregue otra.
+					Queda en el informe con su autor y fecha. No se edita: para corregir, agrega otra.
 				</span>
 				<textarea
 					className="min-h-20 rounded-sm border border-control bg-paper-raised p-2 text-sm"
@@ -341,7 +341,7 @@ function NoteForm({ month, siteId }: { month: string; siteId: string }) {
 				<Message tone="fail" title="No se guardó la acción">
 					{save.error instanceof ApiProblem
 						? (save.error.fieldError("body") ?? save.error.problem.detail)
-						: "Intente de nuevo."}
+						: "Intenta de nuevo."}
 				</Message>
 			)}
 			<div className="controls">
@@ -451,7 +451,7 @@ export function ReportsPage() {
 				}
 			>
 				Informe mensual con indicadores, superficies que fallan, visitas sin realizar y acciones de
-				mejora. Use «Imprimir informe» y elija «Guardar como PDF» para enviarlo.
+				mejora. Usa «Imprimir informe» y elige «Guardar como PDF» para enviarlo.
 			</PageHeader>
 			<div className="border-b border-rule px-4 py-3 md:px-8">
 				<div className="controls flex flex-wrap items-end gap-4">
@@ -472,7 +472,7 @@ export function ReportsPage() {
 						<Message tone="fail" title="No se pudo cargar el informe">
 							{report.error instanceof ApiProblem
 								? report.error.problem.detail
-								: "Intente de nuevo."}
+								: "Intenta de nuevo."}
 						</Message>
 					)}
 					{report.data && <ReportBody report={report.data} />}

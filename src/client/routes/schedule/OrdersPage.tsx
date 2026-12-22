@@ -206,7 +206,7 @@ export function OrdersPage({ roles }: { roles: Role[] }) {
 
 				{orders.isError ? (
 					<Message tone="fail" title="No se pudieron cargar las órdenes">
-						{orders.error instanceof ApiProblem ? orders.error.problem.detail : "Intente de nuevo."}
+						{orders.error instanceof ApiProblem ? orders.error.problem.detail : "Intenta de nuevo."}
 					</Message>
 				) : orders.isPending ? (
 					<SkeletonList label="Cargando órdenes…" />
@@ -219,7 +219,7 @@ export function OrdersPage({ roles }: { roles: Role[] }) {
 							</Link>
 						}
 					>
-						Cambie el estado o las fechas, o genere la programación del mes.
+						Cambia el estado o las fechas, o genera la programación del mes.
 					</EmptyState>
 				) : (
 					<>

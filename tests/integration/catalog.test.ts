@@ -71,7 +71,7 @@ describe("estructura y activos", () => {
 		});
 		expect(bad.status).toBe(422);
 		expect((await json(bad)).errors).toMatchObject({
-			riskLevel: ["Elija el nivel de riesgo."],
+			riskLevel: ["Elige el nivel de riesgo."],
 		});
 		const unit = await admin.request("POST", "/api/v1/catalog/units", {
 			floorId,
@@ -194,7 +194,7 @@ describe("estructura y activos", () => {
 			roomId: pumps[0]?.id,
 		});
 		expect((await json(inPump)).errors).toEqual({
-			roomId: ["Elija una habitación, no un equipo."],
+			roomId: ["Elige una habitación, no un equipo."],
 		});
 	});
 

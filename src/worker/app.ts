@@ -64,7 +64,7 @@ export function createApp() {
 					415,
 					"unsupported_media_type",
 					"Formato no admitido",
-					"Envíe los datos como application/json.",
+					"Envía los datos como application/json.",
 				);
 			}
 		}

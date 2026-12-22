@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vite-plus/test";
 import {
+	DAY_MAX_MINUTES,
+	dayOverflow,
 	defaultMonth,
 	holidayDates,
 	isoWeekday,
@@ -121,6 +123,83 @@ describe("propuesta automática del mes (ADR 0027)", () => {
 				.reduce((sum, i) => sum + (assets.find((a) => a.id === i.assetId)?.minutes ?? 0), 0),
 		);
 		expect(Math.max(...minutes) - Math.min(...minutes)).toBeLessThanOrEqual(90);
+	});
+});
+
+describe("máximo de 10 horas por día (ADR 0044)", () => {
+	const days = ["2027-01-04", "2027-01-05"];
+	const minutesOf = (assets: MonthlyAsset[], items: { assetId: string; date: string }[]) =>
+		days.map((d) =>
+			items
+				.filter((i) => i.date === d)
+				.reduce((sum, i) => sum + (assets.find((a) => a.id === i.assetId)?.minutes ?? 0), 0),
+		);
+
+	it("llena los días sin pasarse y deja por fuera lo que no cabe", () => {
+		expect(DAY_MAX_MINUTES).toBe(600);
+		const assets = Array.from({ length: 15 }, (_, i) => asset(`A${i}`, { minutes: 90 }));
+		const items = proposeMonth({ assets, days });
+		expect(minutesOf(assets, items)).toEqual([540, 540]);
+		expect(items).toHaveLength(12);
+	});
+
+	it("cuenta lo ya programado y cambia de día si el preferido está lleno", () => {
+		const items = proposeMonth({
+			assets: [asset("lunes", { preferredWeekday: 1 })],
+			days,
+			load: { "2027-01-04": 590 },
+		});
+		expect(items).toEqual([{ assetId: "lunes", date: "2027-01-05" }]);
+	});
+
+	it("no separa un grupo: si no cabe en su día, queda por fuera", () => {
+		const items = proposeMonth({
+			assets: [asset("g", { groupName: "UCI" }), asset("suelto")],
+			days,
+			load: { "2027-01-04": 590 },
+			groupDays: { uci: "2027-01-04" },
+		});
+		expect(items.map((i) => i.assetId)).toEqual(["suelto"]);
+	});
+
+	it("con las duraciones reales de Kennedy cabe todo enero", () => {
+		const month = workingDays("2027-01", "2027-01-01", holidayDates("2027-01-01", "2027-01-31"));
+		const kinds: [number, number][] = [
+			[130, 30],
+			[29, 85],
+			[23, 20],
+			[15, 15],
+			[8, 25],
+			[7, 105],
+			[4, 180],
+			[3, 90],
+			[3, 120],
+			[2, 15],
+			[1, 120],
+			[1, 20],
+			[1, 30],
+		];
+		const assets = kinds.flatMap(([n, minutes], k) =>
+			Array.from({ length: n }, (_, i) =>
+				asset(`K${k}-${i}`, { minutes, floorLevel: 1 + (i % 6) }),
+			),
+		);
+		expect(assets).toHaveLength(227);
+		const items = proposeMonth({ assets, days: month });
+		expect(items).toHaveLength(227);
+		for (const d of month) {
+			const total = items
+				.filter((i) => i.date === d)
+				.reduce((sum, i) => sum + (assets.find((a) => a.id === i.assetId)?.minutes ?? 0), 0);
+			expect(total).toBeLessThanOrEqual(DAY_MAX_MINUTES);
+		}
+	});
+
+	it("explica por qué no cabe", () => {
+		expect(dayOverflow(570, 30)).toBeUndefined();
+		expect(dayOverflow(570, 60)).toBe(
+			"Ese día quedaría con 10 h 30 min de actividades y el máximo es 10 h.",
+		);
 	});
 });
 

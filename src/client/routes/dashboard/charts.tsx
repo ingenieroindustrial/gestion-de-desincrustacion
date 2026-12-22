@@ -196,7 +196,7 @@ export function MonthProgress({ data }: { data: DashboardData["month"] }) {
 	if (data.days.length === 0)
 		return (
 			<EmptyState title="Este mes aún no tiene programación">
-				Genere la programación del mes para ver aquí el avance día por día.
+				Genera la programación del mes para ver aquí el avance día por día.
 			</EmptyState>
 		);
 	const max = Math.max(...data.days.map((d) => d.scheduled));
@@ -311,7 +311,7 @@ export function FloorPlan({ data }: { data: FloorPlanData }) {
 	if (data.floors.length === 0)
 		return (
 			<EmptyState title="Sin habitaciones en el catálogo">
-				Registre las habitaciones de la sede en Catálogo para ver el plano.
+				Registra las habitaciones de la sede en Catálogo para ver el plano.
 			</EmptyState>
 		);
 	return (

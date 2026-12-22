@@ -5,9 +5,9 @@ La acción manual **Usuarios del entorno** (`.github/workflows/usuarios-entorno.
 
 ## Cómo se ejecuta
 
-1. En GitHub, abra **Actions → Usuarios del entorno → Run workflow**.
-2. Elija el **entorno** (`staging` o `preview`) y la **acción**:
-   - `administrador`: crea el usuario `admin` (o el que indique) con una contraseña temporal generada.
+1. En GitHub, abre **Actions → Usuarios del entorno → Run workflow**.
+2. Elige el **entorno** (`staging` o `preview`) y la **acción**:
+   - `administrador`: crea el usuario `admin` (o el que indiques) con una contraseña temporal generada.
      Si ya existe, le asigna una contraseña nueva, lo activa, lo desbloquea y cierra sus sesiones.
      Sirve también para recuperar el acceso.
    - `datos-ficticios`: carga la semilla de demostración (sedes, catálogo, usuarios de cada rol y
@@ -21,7 +21,7 @@ acción. Se guardan como `credenciales-<fecha>-<acción>.tsv` en el bucket R2 **
 (`gestion-desincrustacion-staging` o `gestion-desincrustacion-preview`):
 
 Panel de Cloudflare → **R2 Object Storage** → bucket del entorno → objeto → **Download**.
-Bórrelo después de usarlo.
+Bórralo después de usarlo.
 
 - El administrador debe cambiar su contraseña en el primer ingreso.
 - Los usuarios ficticios (`admin.demo`, `laura.gomez`, …) se pueden cambiar desde
@@ -31,8 +31,8 @@ Bórrelo después de usarlo.
 
 La cuenta admite 100 000 filas escritas por día entre todas sus bases. Contando índices, un mes de
 historia ficticia escribe unas 35 000 filas y dos meses unas 67 000; por eso la acción solo
-permite 1 o 2 meses. No cargue dos meses en staging y en preview el mismo día.
+permite 1 o 2 meses. No cargues dos meses en staging y en preview el mismo día.
 
-Si la carga falla a mitad de camino, el resumen indica el bloque y la fecha usada: vuelva a
+Si la carga falla a mitad de camino, el resumen indica el bloque y la fecha usada: vuelve a
 ejecutar con la misma **fecha** y **desde** = ese bloque. Las contraseñas del primer intento
 quedan en el archivo `…-datos-ficticios-incompletos.tsv`.

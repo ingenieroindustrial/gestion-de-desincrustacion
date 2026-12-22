@@ -14,6 +14,7 @@ export * from "./scheduling/holidays.ts";
 export * from "./scheduling/schedule-import.ts";
 export * from "./scheduling/days.ts";
 export * from "./scheduling/budget.ts";
+export * from "./scheduling/day-limit.ts";
 export * from "./scheduling/monthly.ts";
 export * from "./scheduling/rules.ts";
 export * from "./legal.ts";

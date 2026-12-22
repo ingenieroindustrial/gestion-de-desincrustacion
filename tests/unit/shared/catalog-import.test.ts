@@ -88,7 +88,7 @@ describe("importación de activos: lectura", () => {
 		expect(data.class).toBeNull();
 		expect(data.room).toBe("HAB-1");
 		expect(errors).toEqual([
-			"La clase «Mueble» no es válida: use Habitación o Equipo.",
+			"La clase «Mueble» no es válida: usa Habitación o Equipo.",
 			"El tipo de habitación «Suite» no existe.",
 			"Camas debe ser un número entero; llegó «1,5».",
 			"Falta nombre.",

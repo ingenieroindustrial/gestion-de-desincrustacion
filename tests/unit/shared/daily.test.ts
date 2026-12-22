@@ -4,6 +4,7 @@ import {
 	dailyReports,
 	dailyRole,
 	dailySummary,
+	dailyUnsigned,
 	type DailyVisit,
 } from "../../../src/shared/round/daily.ts";
 
@@ -25,10 +26,10 @@ const round = (patch: Partial<Round> = {}): Round => ({
 const visit = (
 	assetCode: string,
 	value: Round | null = round(),
-	unitId = "u1",
 	visitDate = "2027-01-15",
+	roomId: string | null = null,
 ): DailyVisit => ({
-	order: { code: `DES-${assetCode}`, assetCode, unitId },
+	order: { code: `DES-${assetCode}`, assetId: assetCode, assetCode, roomId },
 	visitDate,
 	round: value,
 });
@@ -39,20 +40,33 @@ const firma = (fullName: string, role: "delivered" | "received" = "delivered") =
 	signatureSvg: `<svg>${fullName}</svg>`,
 });
 
-describe("informe del día por servicio (ADR 0031)", () => {
-	it("junta en una hoja las visitas del mismo servicio y día, ordenadas por código", () => {
+describe("informe del día por habitación (ADR 0031 y 0045)", () => {
+	it("junta en una hoja la habitación con sus equipos del mismo día (ADR 0045)", () => {
+		const equipment = (code: string, roomId: string | null, day = "2027-01-15") =>
+			visit(code, round(), day, roomId);
 		const reports = dailyReports([
-			visit("HAB-10"),
+			equipment("EQ-1", "HAB-2"),
 			visit("HAB-2"),
-			visit("EQ-1"),
-			visit("HAB-3", round(), "u2"),
-			visit("HAB-4", round(), "u1", "2027-01-16"),
+			visit("HAB-3"),
+			equipment("EQ-9", null),
+			equipment("EQ-2", "HAB-2", "2027-01-16"),
 		]);
-		expect(reports.map((r) => [r.date, r.unitId, r.visits.map((v) => v.order.assetCode)])).toEqual([
-			["2027-01-15", "u1", ["EQ-1", "HAB-2", "HAB-10"]],
-			["2027-01-15", "u2", ["HAB-3"]],
-			["2027-01-16", "u1", ["HAB-4"]],
+		expect(reports.map((r) => [r.date, r.visits.map((v) => v.order.assetCode)])).toEqual([
+			["2027-01-15", ["EQ-1", "HAB-2"]],
+			["2027-01-15", ["HAB-3"]],
+			["2027-01-15", ["EQ-9"]],
+			["2027-01-16", ["EQ-2"]],
 		]);
+	});
+
+	it("queda por firmar mientras a una visita le falte cualquiera de las tres firmas", () => {
+		const all = [
+			firma("Ana"),
+			firma("Luis", "received"),
+			{ ...firma("Eva"), role: "reviewed" as const },
+		];
+		expect(dailyUnsigned([visit("HAB-1", round({ signatures: all }))])).toBe(false);
+		expect(dailyUnsigned([visit("HAB-1", round({ signatures: all })), visit("HAB-2")])).toBe(true);
 	});
 
 	it("resume horas, ubicaciones, notas, batería y luminometría", () => {

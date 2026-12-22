@@ -130,7 +130,7 @@ function FormField({
 					options={field.options}
 					value={String(value ?? "")}
 					onChange={(e) => set(field.name, e.target.value)}
-					placeholder={field.placeholder ?? (field.optional ? "Sin asignar" : "Elija una opción")}
+					placeholder={field.placeholder ?? (field.optional ? "Sin asignar" : "Elige una opción")}
 					hint={field.hint}
 					error={error}
 				/>
@@ -414,15 +414,15 @@ export function ResourceSection<T extends { id: string; active: boolean }>({
 			)}
 			{list.error && (
 				<Message tone="fail" title={`No se pudo cargar: ${title.toLowerCase()}`}>
-					{list.error instanceof ApiProblem ? list.error.problem.detail : "Intente de nuevo."}
+					{list.error instanceof ApiProblem ? list.error.problem.detail : "Intenta de nuevo."}
 				</Message>
 			)}
 			{list.isPending && <p className="text-sm text-graphite">Cargando…</p>}
 			{list.data && rows.length === 0 && (
 				<EmptyState title={`Aún no hay registros en ${title.toLowerCase()}`}>
 					{canWrite
-						? `Use «Agregar ${noun}» para crear el primero.`
-						: "Pida al Administrador que los cree."}
+						? `Usa «Agregar ${noun}» para crear el primero.`
+						: "Pide al Administrador que los cree."}
 				</EmptyState>
 			)}
 			{rows.length > 0 && (
@@ -512,7 +512,7 @@ export function ResourceSection<T extends { id: string; active: boolean }>({
 			)}
 			{rows.length >= 2000 && (
 				<p className="text-xs text-graphite">
-					Se muestran los primeros 2.000 registros. Use los filtros para acotar.
+					Se muestran los primeros 2.000 registros. Usa los filtros para acotar.
 				</p>
 			)}
 		</section>

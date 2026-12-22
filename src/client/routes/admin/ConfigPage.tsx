@@ -56,7 +56,7 @@ function problemText(error: unknown) {
 			error.problem.detail ||
 			error.problem.title
 		);
-	return "No se pudo guardar. Intente de nuevo.";
+	return "No se pudo guardar. Intenta de nuevo.";
 }
 
 function display(def: SettingDef, value: SettingValue): string {
@@ -127,7 +127,7 @@ function SettingEditor({ row, canWrite }: { row: SettingRow; canWrite: boolean }
 		const value = fromDraft(row, draft);
 		const parsed = settingValueSchema(row).safeParse(value);
 		if (!parsed.success) {
-			setLocalError(parsed.error.issues[0]?.message ?? "Revise el valor.");
+			setLocalError(parsed.error.issues[0]?.message ?? "Revisa el valor.");
 			return;
 		}
 		setLocalError(null);
@@ -418,7 +418,7 @@ export function ConfigPage() {
 		<div className="flex flex-col">
 			<PageHeader guide="settings" title="Configuración" eyebrow="Administración">
 				Todo cambio crea una versión nueva con fecha y autor; nada se sobrescribe.
-				{!canWrite && " Su rol puede consultar, no cambiar."}
+				{!canWrite && " Tu rol puede consultar, no cambiar."}
 			</PageHeader>
 			<div className="flex flex-col gap-6 px-4 py-6 md:px-8">
 				<div className="lg:max-w-md">

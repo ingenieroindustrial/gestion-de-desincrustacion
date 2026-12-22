@@ -55,12 +55,12 @@ function AssignedCredential({
 	return (
 		<Message tone="ok" title={`Credenciales de ${username}`}>
 			<p>
-				Entréguelas a la persona.{" "}
+				Entrégalas a la persona.{" "}
 				{mustChangePassword
 					? "Deberá cambiar la contraseña al ingresar."
 					: "Podrá ingresar con esta contraseña sin cambiarla."}{" "}
-				Después de cerrar este aviso no se puede volver a consultar, pero puede asignar otra cuando
-				quiera.
+				Después de cerrar este aviso no se puede volver a consultar, pero puedes asignar otra cuando
+				quieras.
 			</p>
 			<dl className="mt-3 grid grid-cols-[7rem_1fr] gap-y-1 text-ink">
 				<dt className="text-graphite">Usuario</dt>
@@ -109,7 +109,7 @@ function PasswordChoice({
 					label="Contraseña"
 					value={password}
 					onChange={(e) => onPassword(e.target.value)}
-					hint="Escríbala o genérela. Si la deja vacía, se genera al guardar."
+					hint="Escríbela o genérala. Si la dejas vacía, se genera al guardar."
 					error={error}
 					autoComplete="off"
 					autoCapitalize="none"
@@ -198,7 +198,7 @@ function CreateUserForm({ onCreated }: { onCreated: (credential: Credential) => 
 				label="Usuario (opcional)"
 				value={username}
 				onChange={(e) => setUsername(e.target.value)}
-				hint="Si lo deja vacío se genera como nombre.apellido."
+				hint="Si lo dejas vacío se genera como nombre.apellido."
 				error={problem?.fieldError("username")}
 				autoCapitalize="none"
 				spellCheck={false}
@@ -339,7 +339,7 @@ export function AdminUsersPage() {
 	return (
 		<>
 			<PageHeader guide="users" title="Usuarios" eyebrow="Administración">
-				Cree cuentas, asigne contraseñas y active o desactive el acceso. Cada cambio queda en la
+				Crea cuentas, asigna contraseñas y active o desactiva el acceso. Cada cambio queda en la
 				bitácora de auditoría, sin la contraseña.
 			</PageHeader>
 			<div className="grid items-start gap-8 px-4 py-6 md:px-8 2xl:grid-cols-[1fr_22rem]">
@@ -363,13 +363,13 @@ export function AdminUsersPage() {
 					)}
 					{error && (
 						<Message tone="fail" title="No se pudo cargar la lista de usuarios">
-							{error instanceof ApiProblem ? error.problem.detail : "Intente de nuevo."}
+							{error instanceof ApiProblem ? error.problem.detail : "Intenta de nuevo."}
 						</Message>
 					)}
 					{isPending && <p className="text-sm text-graphite">Cargando usuarios…</p>}
 					{users && users.length === 0 && (
 						<EmptyState title="Aún no hay usuarios">
-							Cree el primer usuario con el formulario.
+							Crea el primer usuario con el formulario.
 						</EmptyState>
 					)}
 					{users && users.length > 0 && (

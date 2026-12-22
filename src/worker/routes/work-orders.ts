@@ -15,11 +15,13 @@ import {
 	workOrderQuerySchema,
 	workOrderUpdateSchema,
 } from "../../shared/schemas/work-orders.ts";
+import { dayOverflow } from "../../shared/scheduling/day-limit.ts";
 import { todayInBogota } from "../../shared/work-order/overdue.ts";
 import { isPending, type WorkOrderStatus } from "../../shared/work-order/states.ts";
 import { transition } from "../../shared/work-order/state-machine.ts";
 import { audit } from "../audit.ts";
 import { requireAuth } from "../auth/middleware.ts";
+import { dayLoads } from "../day-load.ts";
 import type { AppEnv, CurrentUser } from "../env.ts";
 import { ensureScope, invalid, OPERATE, READ_ORDERS, requireAny } from "../http/access.ts";
 import { idempotent } from "../http/idempotency.ts";
@@ -42,13 +44,17 @@ interface OrderRow {
 	notes: string | null;
 	assetId: string;
 	siteId: string;
+	kind: string;
+	minutes: number;
 }
 
 const ORDER_SELECT = `SELECT wo.id, wo.code, wo.status, wo.scheduled_date AS scheduledDate,
 	wo.window_start AS windowStart, wo.window_end AS windowEnd, wo.priority, wo.notes,
-	wo.asset_id AS assetId, f.site_id AS siteId
+	wo.asset_id AS assetId, f.site_id AS siteId, wo.kind,
+	COALESCE(sr.own_minutes, t.standard_minutes) AS minutes
 	FROM work_orders wo JOIN assets a ON a.id = wo.asset_id JOIN units u ON u.id = a.unit_id
-	JOIN floors f ON f.id = u.floor_id`;
+	JOIN floors f ON f.id = u.floor_id JOIN asset_types t ON t.id = a.asset_type_id
+	LEFT JOIN schedule_rules sr ON sr.asset_id = a.id`;
 
 async function loadOrder(db: D1, id: string): Promise<OrderRow> {
 	const row = await db
@@ -174,6 +180,17 @@ async function runBulk(db: D1, user: CurrentUser, body: BulkRequest) {
 	const statements: D1PreparedStatement[] = [];
 	const previous: Record<string, unknown>[] = [];
 
+	// Se recorren desde el destino más lejano: así cada día libera antes lo que se le va.
+	const moving = body.action === "move" ? body.days : 0;
+	const dateOf = (id: string) => found.get(id)?.scheduledDate ?? "";
+	if (moving !== 0) ids.sort((a, b) => Math.sign(moving) * dateOf(b).localeCompare(dateOf(a)));
+	const loads = new Map<string, Map<string, number>>();
+	if (moving !== 0 && rows.length > 0) {
+		const dates = rows.flatMap((r) => [r.scheduledDate, addDays(r.scheduledDate, moving)]);
+		for (const siteId of new Set(rows.map((r) => r.siteId)))
+			loads.set(siteId, await dayLoads(db, siteId, dates));
+	}
+
 	for (const id of ids) {
 		const o = found.get(id);
 		if (!o) {
@@ -182,7 +199,7 @@ async function runBulk(db: D1, user: CurrentUser, body: BulkRequest) {
 		}
 		const skip = (message: string) => outcomes.push({ id, code: o.code, ok: false, message });
 		if (scope !== null && !scope.has(o.siteId)) {
-			skip("Está en una sede fuera de su alcance.");
+			skip("Está en una sede fuera de tu alcance.");
 			continue;
 		}
 		if (!isPending(o.status)) {
@@ -199,6 +216,15 @@ async function runBulk(db: D1, user: CurrentUser, body: BulkRequest) {
 		switch (body.action) {
 			case "move": {
 				const date = addDays(o.scheduledDate, body.days);
+				const load = loads.get(o.siteId) ?? new Map<string, number>();
+				const added = o.minutes;
+				const overflow = dayOverflow(load.get(date) ?? 0, added);
+				if (overflow) {
+					skip(overflow);
+					continue;
+				}
+				load.set(date, (load.get(date) ?? 0) + added);
+				load.set(o.scheduledDate, (load.get(o.scheduledDate) ?? 0) - added);
 				const shift = body.days * 86_400_000;
 				statements.push(
 					db
@@ -257,6 +283,13 @@ async function runBulk(db: D1, user: CurrentUser, body: BulkRequest) {
 
 // ── Rutas ──────────────────────────────────────────────────────────────────
 
+/** Rechaza la fecha si con esta visita el día pasa de 10 horas (ADR 0044). */
+async function ensureDayFits(db: D1, siteId: string, minutes: number, date: string) {
+	const loads = await dayLoads(db, siteId, [date]);
+	const overflow = dayOverflow(loads.get(date) ?? 0, minutes);
+	if (overflow) invalid("scheduledDate", overflow);
+}
+
 /** Crea una OD manual (§4.2) validando activo, alcance y duplicados. */
 async function createWorkOrder(
 	c: Context<AppEnv>,
@@ -267,10 +300,10 @@ async function createWorkOrder(
 	const asset = await db
 		.prepare(
 			`SELECT a.id, a.code, a.class, a.status, a.active, a.room_id AS roomId, r.code AS roomCode,
-			f.site_id AS siteId,
+			f.site_id AS siteId, COALESCE(sr.own_minutes, t.standard_minutes) AS minutes,
 			t.checkpoint_template_id AS templateId, t.protocol_id AS protocolId
 			FROM assets a JOIN units u ON u.id = a.unit_id JOIN floors f ON f.id = u.floor_id
-			JOIN asset_types t ON t.id = a.asset_type_id LEFT JOIN assets r ON r.id = a.room_id WHERE a.id = ?`,
+			JOIN asset_types t ON t.id = a.asset_type_id LEFT JOIN schedule_rules sr ON sr.asset_id = a.id LEFT JOIN assets r ON r.id = a.room_id WHERE a.id = ?`,
 		)
 		.bind(body.assetId)
 		.first<{
@@ -282,6 +315,7 @@ async function createWorkOrder(
 			roomId: string | null;
 			roomCode: string | null;
 			siteId: string;
+			minutes: number;
 			templateId: string | null;
 			protocolId: string | null;
 		}>();
@@ -304,6 +338,8 @@ async function createWorkOrder(
 			.bind(asset.id, body.scheduledDate)
 			.first<{ code: string }>();
 		if (dup) invalid("scheduledDate", `El activo ya tiene la orden ${dup.code} ese día.`);
+		// Lo urgente (alta, aislamiento, brote) no espera por el tope del día (ADR 0044).
+		await ensureDayFits(db, asset.siteId, asset.minutes, body.scheduledDate);
 	}
 
 	const [template, protocol] = await Promise.all([
@@ -463,6 +499,8 @@ export const workOrderRoutes = new Hono<AppEnv>()
 		const date = body.scheduledDate ?? order.scheduledDate;
 		const start = body.windowStart ?? bogotaHhmm(order.windowStart);
 		const end = body.windowEnd ?? bogotaHhmm(order.windowEnd);
+		if (date !== order.scheduledDate && order.kind === "scheduled")
+			await ensureDayFits(db, order.siteId, order.minutes, date);
 		const next = {
 			scheduledDate: date,
 			windowStart: bogotaInstant(date, start),

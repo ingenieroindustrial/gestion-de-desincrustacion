@@ -1,10 +1,12 @@
 import { describe, expect, it } from "vite-plus/test";
 import type { MonthAsset, MonthOrder } from "../../../src/client/routes/schedule/api.ts";
-import { DEFAULT_RULE } from "../../../src/shared/index.ts";
+import { DEFAULT_RULE, hours } from "../../../src/shared/index.ts";
 import {
 	buildEntries,
+	classCount,
 	groupByDate,
-	hours,
+	loadByDay,
+	pendingToSchedule,
 	ruleSummary,
 	SKIPPED,
 	skipReason,
@@ -33,6 +35,7 @@ const order = (assetId: string, status: MonthOrder["status"], date: string): Mon
 	status,
 	date,
 	assetId,
+	minutes: 30,
 });
 
 describe("mes de programación", () => {
@@ -93,6 +96,26 @@ describe("mes de programación", () => {
 		expect(groupByDate(entries).map(([d]) => d)).toEqual(["", "2027-01-21", SKIPPED]);
 		expect(skipReason(manual)).toBe("Solo a mano");
 		expect(skipReason(quarterly)).toMatch(/^Toca en marzo/);
+	});
+
+	it("avisa lo que falta por clase solo cuando el mes ya tiene algo programado", () => {
+		const equipment = { ...asset("q"), class: "equipment" as const };
+		const assets = [asset("a"), asset("b"), equipment];
+		const build = (proposal: { assetId: string; date: string }[]) =>
+			buildEntries({ ...context, assets, orders: [] }, proposal);
+		expect(pendingToSchedule(build([]))).toEqual([]);
+		const pending = pendingToSchedule(build([{ assetId: "q", date: "2027-01-21" }]));
+		expect(classCount(pending)).toBe("2 habitaciones");
+		expect(classCount(build([]))).toBe("2 habitaciones y 1 equipo");
+	});
+
+	it("suma por día todas las órdenes y lo propuesto", () => {
+		const entries = buildEntries(context, [{ assetId: "d", date: "2027-01-20" }]);
+		expect(loadByDay(context.orders, entries)).toEqual({
+			"2027-01-20": 60,
+			"2027-01-14": 30,
+			"2027-01-10": 30,
+		});
 	});
 
 	it("resume los parámetros en una frase", () => {

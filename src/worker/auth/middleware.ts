@@ -24,15 +24,15 @@ export const requireAuth = createMiddleware<AppEnv>(async (c, next) => {
 			401,
 			"unauthenticated",
 			"Sesión requerida",
-			"Ingrese de nuevo para continuar.",
+			"Ingresa de nuevo para continuar.",
 		);
 	}
 	if (user.mustChangePassword && !ALLOWED_DURING_PASSWORD_CHANGE.has(c.req.path)) {
 		throw new ApiError(
 			403,
 			"password_change_required",
-			"Debe cambiar su contraseña",
-			"Su contraseña es temporal. Cámbiela para continuar.",
+			"Debes cambiar tu contraseña",
+			"Tu contraseña es temporal. Cámbiala para continuar.",
 		);
 	}
 	c.set("user", user);
@@ -47,8 +47,8 @@ export function requireRole(...allowed: RoleKey[]) {
 			throw new ApiError(
 				403,
 				"forbidden",
-				"No tiene permiso",
-				"Su rol no permite realizar esta acción.",
+				"No tienes permiso",
+				"Tu rol no permite realizar esta acción.",
 			);
 		}
 		await next();

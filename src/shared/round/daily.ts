@@ -3,12 +3,13 @@ import {
 	type RoundContent,
 	roundGaps,
 	type RoundReadingsStatus,
+	SIGNATURE_ROLES,
 	type SignatureRole,
 } from "./schemas.ts";
 
 /**
- * Informe del día por servicio (ADR 0031): las visitas realizadas el mismo día en el mismo
- * servicio van en una sola hoja del formato. Módulo puro: cada visita conserva su ronda.
+ * Informe del día (ADR 0031 y 0045): la habitación y sus equipos realizados el mismo día van en una
+ * sola hoja del formato. Módulo puro: cada visita conserva su ronda.
  */
 
 interface DailySignature {
@@ -19,7 +20,13 @@ interface DailySignature {
 }
 
 export interface DailyVisit {
-	order: { code: string; assetCode: string; unitId: string };
+	order: {
+		code: string;
+		assetId: string;
+		assetCode: string;
+		/** Habitación donde está el equipo; sin ella, la hoja es la del propio activo. */
+		roomId?: string | null;
+	};
 	/** Día en que se realizó (AAAA-MM-DD). */
 	visitDate: string;
 	/** `null` si la visita se marcó como realizada y aún no se registra. */
@@ -29,18 +36,20 @@ export interface DailyVisit {
 export interface DailyReport<V extends DailyVisit> {
 	key: string;
 	date: string;
-	unitId: string;
+	/** La habitación de la hoja, o el equipo que no está en ninguna. */
+	placeId: string;
 	visits: V[];
 }
 
-/** Una hoja por servicio y día, en el orden en que llegan los días; dentro, por código. */
+/** Una hoja por habitación y día, en el orden en que llegan los días; dentro, por código. */
 export function dailyReports<V extends DailyVisit>(visits: readonly V[]): DailyReport<V>[] {
 	const map = new Map<string, DailyReport<V>>();
 	for (const v of visits) {
-		const key = `${v.visitDate}|${v.order.unitId}`;
+		const placeId = v.order.roomId ?? v.order.assetId;
+		const key = `${v.visitDate}|${placeId}`;
 		const report = map.get(key);
 		if (report) report.visits.push(v);
-		else map.set(key, { key, date: v.visitDate, unitId: v.order.unitId, visits: [v] });
+		else map.set(key, { key, date: v.visitDate, placeId, visits: [v] });
 	}
 	for (const r of map.values())
 		r.visits.sort((a, b) =>
@@ -116,3 +125,7 @@ export function dailyRole<V extends DailyVisit>(
 /** Visitas a las que les falta algo para que la hoja se pueda firmar. */
 export const dailyIncomplete = <V extends DailyVisit>(visits: readonly V[]): V[] =>
 	visits.filter((v) => v.round === null || roundGaps(v.round).length > 0);
+
+/** ¿Falta alguna de las tres firmas en la hoja? */
+export const dailyUnsigned = (visits: readonly DailyVisit[]): boolean =>
+	SIGNATURE_ROLES.some((role) => dailyRole(visits, role).unsigned.length > 0);

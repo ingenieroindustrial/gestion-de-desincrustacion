@@ -1,6 +1,6 @@
 /** Textos legales de la aplicación (ADR 0034): pie de página y «Aviso legal». */
 export const LEGAL_NOTICE =
-	"Aplicación de uso interno, solo para personal autorizado de la clínica. Las firmas electrónicas se rigen por la Ley 527 de 1999 y el Decreto 2364 de 2012. Los datos personales se tratan según la Ley 1581 de 2012. No registre datos de pacientes.";
+	"Aplicación de uso interno, solo para personal autorizado de la clínica. Las firmas electrónicas se rigen por la Ley 527 de 1999 y el Decreto 2364 de 2012. Los datos personales se tratan según la Ley 1581 de 2012. No registres datos de pacientes.";
 
 export interface LegalSection {
 	title: string;
@@ -21,13 +21,13 @@ export const LEGAL_SECTIONS: readonly LegalSection[] = [
 		paragraphs: [
 			"Se tratan según la Ley 1581 de 2012 y el Decreto 1377 de 2013, compilado en el Decreto Único Reglamentario 1074 de 2015.",
 			"La aplicación guarda el nombre, el cargo, el usuario y, de quienes firman, la firma manuscrita y el documento si lo escriben. Se usan para dejar constancia de quién realizó, recibió y revisó cada visita.",
-			"Usted puede pedir que sus datos se consulten, actualicen o corrijan. Dirija la solicitud a la clínica, que es la responsable del tratamiento.",
+			"Puedes pedir que tus datos se consulten, actualicen o corrijan. Dirige la solicitud a la clínica, que es la responsable del tratamiento.",
 		],
 	},
 	{
 		title: "Datos de pacientes",
 		paragraphs: [
-			"La aplicación no necesita ni guarda datos de pacientes. No los escriba en notas, observaciones ni nombres de equipos.",
+			"La aplicación no necesita ni guarda datos de pacientes. No los escribas en notas, observaciones ni nombres de equipos.",
 		],
 	},
 	{

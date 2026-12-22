@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { isoDateSchema } from "../schemas/common.ts";
 import { addDays } from "../schemas/work-orders.ts";
+import { DAY_MAX_MINUTES } from "./day-limit.ts";
 import { isoWeekday, monthRange } from "./days.ts";
 import { groupKey, preferredDays } from "./rules.ts";
 
@@ -107,6 +108,7 @@ function toBlocks(
 /**
  * Reparte los activos entre los días hábiles. Primero ubica lo que tiene día, semana o grupo
  * ya definido, en el día menos cargado que cumpla; con el resto completa la carga del mes.
+ * Ningún día pasa de 10 horas (ADR 0044): lo que no cabe queda por fuera de la propuesta.
  * Sin días disponibles no propone nada.
  */
 export function proposeMonth({
@@ -122,10 +124,14 @@ export function proposeMonth({
 		for (const a of block.assets) out.push({ assetId: a.id, date });
 		used[date] = (used[date] ?? 0) + block.minutes;
 	};
+	const fits = (block: Block, date: string) => (used[date] ?? 0) + block.minutes <= DAY_MAX_MINUTES;
+	const lightest = (options: readonly string[]) =>
+		options.reduce((best, d) => ((used[d] ?? 0) < (used[best] ?? 0) ? d : best));
 	const queue: Block[] = [];
 	for (const block of toBlocks(assets, groupDays)) {
 		if (block.groupDay && days.includes(block.groupDay)) {
-			place(block, block.groupDay);
+			// El grupo va el mismo día: si allí no cabe, queda por fuera en vez de separarse.
+			if (fits(block, block.groupDay)) place(block, block.groupDay);
 			continue;
 		}
 		const wants = block.assets.find((a) => a.preferredWeek || a.preferredWeekday);
@@ -133,11 +139,10 @@ export function proposeMonth({
 			queue.push(block);
 			continue;
 		}
-		const options = preferredDays(wants, days, isoWeekday);
-		place(
-			block,
-			options.reduce((best, d) => ((used[d] ?? 0) < (used[best] ?? 0) ? d : best)),
-		);
+		const options = preferredDays(wants, days, isoWeekday).filter((d) => fits(block, d));
+		// Con sus días preferidos llenos, va cualquier otro día con espacio.
+		if (options.length > 0) place(block, lightest(options));
+		else queue.push(block);
 	}
 	let pending =
 		queue.reduce((sum, b) => sum + b.minutes, 0) + days.reduce((sum, d) => sum + (used[d] ?? 0), 0);
@@ -149,8 +154,11 @@ export function proposeMonth({
 			const same: number =
 				floor === null
 					? 0
-					: queue.slice(0, FLOOR_LOOKAHEAD).findIndex((b) => b.lead.floorLevel === floor);
-			const index = same < 0 ? 0 : same;
+					: queue
+							.slice(0, FLOOR_LOOKAHEAD)
+							.findIndex((b) => b.lead.floorLevel === floor && fits(b, date));
+			const index = same < 0 ? queue.findIndex((b) => fits(b, date)) : same;
+			if (index < 0) break;
 			const next = queue[index] as Block;
 			// Se acepta si acerca el día a su cuota más de lo que la pasa.
 			if (!last && (used[date] ?? 0) + next.minutes / 2 > target) break;
@@ -160,6 +168,10 @@ export function proposeMonth({
 		}
 		pending -= used[date] ?? 0;
 	});
+	for (const block of queue) {
+		const options = days.filter((d) => fits(block, d));
+		if (options.length > 0) place(block, lightest(options));
+	}
 	return out;
 }
 
@@ -172,12 +184,12 @@ export const MONTHLY_MAX_ITEMS = 1000;
 
 export const monthlyConfirmSchema = z
 	.object({
-		siteId: z.string({ error: "Elija la sede." }).min(1, "Elija la sede."),
+		siteId: z.string({ error: "Elige la sede." }).min(1, "Elige la sede."),
 		month: monthSchema,
 		items: z
 			.array(z.object({ assetId: z.string().min(1), date: isoDateSchema }))
 			.min(1, "No hay nada por programar.")
-			.max(MONTHLY_MAX_ITEMS, `Confirme máximo ${MONTHLY_MAX_ITEMS} a la vez.`),
+			.max(MONTHLY_MAX_ITEMS, `Confirma máximo ${MONTHLY_MAX_ITEMS} a la vez.`),
 	})
 	.refine((v) => v.items.every((i) => i.date.startsWith(v.month)), {
 		message: "Todas las fechas deben ser del mes elegido.",

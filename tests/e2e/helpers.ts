@@ -34,6 +34,7 @@ export interface OrderItem {
 	id: string;
 	code: string;
 	status: string;
+	assetId: string;
 	assetCode: string;
 	assetName: string;
 	siteId: string;

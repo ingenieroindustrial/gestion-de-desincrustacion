@@ -8,18 +8,12 @@ import {
 	SparkleIcon,
 	WarningIcon,
 } from "@phosphor-icons/react";
+import { hours } from "../../../shared/scheduling/day-limit.ts";
 import { formatIsoDay } from "../../../shared/format.ts";
 import { isoWeekday, WEEKDAY_LABELS } from "../../../shared/scheduling/days.ts";
 import { cx } from "../../ui/cx.ts";
 import { step } from "../../ui/motion.tsx";
-import {
-	type Entry,
-	type EntryState,
-	groupByDate,
-	hours,
-	SKIPPED,
-	skipReason,
-} from "./month-model.ts";
+import { type Entry, type EntryState, groupByDate, SKIPPED, skipReason } from "./month-model.ts";
 
 export const ENTRY_STATES: Record<
 	EntryState,

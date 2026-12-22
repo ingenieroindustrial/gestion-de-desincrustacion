@@ -154,7 +154,7 @@ export function AssetsSection({ roles }: { roles: Role[] }) {
 			description={
 				isRoom
 					? "Cada habitación tiene su código QR. Los equipos ubicados en ella se revisan en la misma orden (ADR 0018)."
-					: "Ubique en una habitación los equipos que viven en ella; los demás conservan su propia orden."
+					: "Ubica en una habitación los equipos que viven en ella; los demás conservan su propia orden."
 			}
 			path="/catalog/assets"
 			queryKey="assets"

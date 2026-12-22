@@ -142,27 +142,27 @@ export function settingValueSchema(def: SettingDef): z.ZodType<SettingValue> {
 	const k = def.kind;
 	switch (k.type) {
 		case "boolean":
-			return z.boolean({ message: "Elija sí o no." });
+			return z.boolean({ message: "Elige sí o no." });
 		case "integer":
 			return z
-				.number({ message: "Escriba un número." })
+				.number({ message: "Escribe un número." })
 				.int("Debe ser un número entero.")
 				.min(k.min, `El mínimo es ${k.min}.`)
 				.max(k.max, `El máximo es ${k.max}.`);
 		case "optional_integer":
 			return z
-				.number({ message: "Escriba un número o deje el campo vacío." })
+				.number({ message: "Escribe un número o deja el campo vacío." })
 				.int("Debe ser un número entero.")
 				.min(k.min, `El mínimo es ${k.min}.`)
 				.max(k.max, `El máximo es ${k.max}.`)
 				.nullable();
 		case "percent":
 			return z
-				.number({ message: "Escriba un porcentaje." })
+				.number({ message: "Escribe un porcentaje." })
 				.min(k.min / 100, `El mínimo es ${k.min} %.`)
 				.max(k.max / 100, `El máximo es ${k.max} %.`);
 		case "time":
-			return z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Use el formato HH:MM de 24 horas.");
+			return z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Usa el formato HH:MM de 24 horas.");
 	}
 }
 

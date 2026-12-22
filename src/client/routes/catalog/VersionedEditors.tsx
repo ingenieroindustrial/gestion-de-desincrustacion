@@ -381,7 +381,7 @@ export function TemplatesSection({ roles }: { roles: Role[] }) {
 			<ErrorMessage error={list.error} />
 			{list.data && templates.length === 0 && (
 				<EmptyState title="Aún no hay plantillas">
-					Cree la primera con «Agregar plantilla».
+					Crea la primera con «Agregar plantilla».
 				</EmptyState>
 			)}
 			<div className="grid gap-4 xl:grid-cols-2">
@@ -659,7 +659,7 @@ export function ProtocolsSection({ roles }: { roles: Role[] }) {
 			<ErrorMessage error={list.error} />
 			{list.data && protocols.length === 0 && (
 				<EmptyState title="Aún no hay protocolos">
-					Cree el primero con «Agregar protocolo».
+					Crea el primero con «Agregar protocolo».
 				</EmptyState>
 			)}
 			<div className="grid gap-4 xl:grid-cols-2">

@@ -42,12 +42,12 @@ export const windowIssue = {
 	path: ["windowEnd"],
 };
 
-const notes = z.string().trim().max(500, "Use máximo 500 caracteres.").nullable().optional();
+const notes = z.string().trim().max(500, "Usa máximo 500 caracteres.").nullable().optional();
 const reason = z
-	.string({ error: "Indique el motivo." })
+	.string({ error: "Indica el motivo." })
 	.trim()
-	.min(3, "Indique el motivo.")
-	.max(300, "Use máximo 300 caracteres.");
+	.min(3, "Indica el motivo.")
+	.max(300, "Usa máximo 300 caracteres.");
 
 export const PRIORITIES = [1, 2, 3] as const;
 export const PRIORITY_LABELS: Record<(typeof PRIORITIES)[number], string> = {
@@ -56,16 +56,16 @@ export const PRIORITY_LABELS: Record<(typeof PRIORITIES)[number], string> = {
 	3: "Normal",
 };
 const priority = z.union([z.literal(1), z.literal(2), z.literal(3)], {
-	error: "Elija la prioridad.",
+	error: "Elige la prioridad.",
 });
 
 /** OD manual. Sin horas, se usa la jornada de 7:00 a 17:00. */
 export const workOrderCreateSchema = z
 	.object({
 		assetId: z
-			.string({ error: "Elija la habitación o el equipo." })
-			.min(1, "Elija la habitación o el equipo."),
-		kind: z.enum(WORK_ORDER_KINDS, { error: "Elija el tipo de orden." }),
+			.string({ error: "Elige la habitación o el equipo." })
+			.min(1, "Elige la habitación o el equipo."),
+		kind: z.enum(WORK_ORDER_KINDS, { error: "Elige el tipo de orden." }),
 		scheduledDate: isoDateSchema,
 		windowStart: hhmmSchema.optional(),
 		windowEnd: hhmmSchema.optional(),
@@ -98,11 +98,11 @@ export const bulkActionSchema = z.discriminatedUnion("action", [
 	z.object({
 		action: z.literal("move"),
 		days: z
-			.number({ error: "Indique cuántos días." })
-			.int("Use días enteros.")
-			.min(-60, "Mueva máximo 60 días.")
-			.max(60, "Mueva máximo 60 días.")
-			.refine((d) => d !== 0, "Indique cuántos días."),
+			.number({ error: "Indica cuántos días." })
+			.int("Usa días enteros.")
+			.min(-60, "Mueve máximo 60 días.")
+			.max(60, "Mueve máximo 60 días.")
+			.refine((d) => d !== 0, "Indica cuántos días."),
 	}),
 	z.object({ action: z.literal("cancel"), reason }),
 ]);
@@ -111,8 +111,8 @@ export const bulkRequestSchema = z.intersection(
 	z.object({
 		ids: z
 			.array(z.string().min(1))
-			.min(1, "Seleccione al menos una orden.")
-			.max(BULK_MAX, `Seleccione máximo ${BULK_MAX} órdenes por acción.`),
+			.min(1, "Selecciona al menos una orden.")
+			.max(BULK_MAX, `Selecciona máximo ${BULK_MAX} órdenes por acción.`),
 	}),
 	bulkActionSchema,
 );

@@ -25,10 +25,10 @@ describe("entradas del catálogo", () => {
 			name: "Kennedy",
 			address: null,
 		});
-		expect(firstMessage(siteInput.safeParse({ name: "K" }))).toBe("Escriba el nombre de la sede.");
+		expect(firstMessage(siteInput.safeParse({ name: "K" }))).toBe("Escribe el nombre de la sede.");
 		expect(floorInput.safeParse({ siteId: "s", name: "Piso 2", level: 2 }).success).toBe(true);
 		expect(firstMessage(floorInput.safeParse({ siteId: "s", name: "P2", level: 1.5 }))).toBe(
-			"Use un número entero.",
+			"Usa un número entero.",
 		);
 	});
 
@@ -36,7 +36,7 @@ describe("entradas del catálogo", () => {
 		const unit = { floorId: "f", name: "Cirugía", riskLevel: "critical" };
 		expect(unitInput.safeParse(unit).success).toBe(true);
 		expect(firstMessage(unitInput.safeParse({ ...unit, riskLevel: "alto" }))).toBe(
-			"Elija el nivel de riesgo.",
+			"Elige el nivel de riesgo.",
 		);
 		expect(unitUpdate.safeParse({ name: "Cirugía general" }).success).toBe(true);
 	});
@@ -69,7 +69,7 @@ describe("entradas del catálogo", () => {
 		expect(assetInput.parse(room).code).toBe("HAB-101");
 		expect(assetInput.safeParse({ ...room, roomId: "r" }).success).toBe(false);
 		expect(firstMessage(assetInput.safeParse({ ...room, code: "A B" }))).toBe(
-			"Use letras, números, punto, guion o guion bajo.",
+			"Usa letras, números, punto, guion o guion bajo.",
 		);
 		const equipment = { ...room, class: "equipment", roomKind: null, bedCount: null, roomId: "r" };
 		expect(assetInput.safeParse(equipment).success).toBe(true);

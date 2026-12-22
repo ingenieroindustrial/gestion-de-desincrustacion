@@ -32,8 +32,8 @@ function allow(c: Context<AppEnv>, roles: RoleKey[]) {
 		throw new ApiError(
 			403,
 			"forbidden",
-			"No tiene permiso",
-			"Su rol no permite realizar esta acción.",
+			"No tienes permiso",
+			"Tu rol no permite realizar esta acción.",
 		);
 	}
 }
@@ -352,7 +352,7 @@ export const checkpointPhotoRoutes = new Hono<AppEnv>()
 				415,
 				"unsupported_media_type",
 				"Formato no admitido",
-				"Use una foto WebP, JPEG o PNG.",
+				"Usa una foto WebP, JPEG o PNG.",
 			);
 		}
 		const bytes = await c.req.arrayBuffer();
@@ -361,7 +361,7 @@ export const checkpointPhotoRoutes = new Hono<AppEnv>()
 				413,
 				"photo_too_large",
 				"La foto es demasiado grande",
-				"La foto debe pesar menos de 400 KB. La aplicación la reduce antes de enviarla; intente de nuevo.",
+				"La foto debe pesar menos de 400 KB. La aplicación la reduce antes de enviarla; intenta de nuevo.",
 			);
 		}
 		if (!matchesImageType(bytes, type)) {
@@ -369,7 +369,7 @@ export const checkpointPhotoRoutes = new Hono<AppEnv>()
 				415,
 				"unsupported_media_type",
 				"El archivo no es una foto válida",
-				"El contenido no corresponde al formato indicado. Tome la foto de nuevo.",
+				"El contenido no corresponde al formato indicado. Toma la foto de nuevo.",
 			);
 		}
 		const db = c.env.DB;

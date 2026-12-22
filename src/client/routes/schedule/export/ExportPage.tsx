@@ -99,11 +99,11 @@ export function ExportPage({ search }: { search: ExportSearch }) {
 	const ORDER_ERROR = "La fecha final debe ser igual o posterior a la inicial.";
 	const rangeError =
 		!from || !to
-			? "Elija las dos fechas."
+			? "Elige las dos fechas."
 			: from > to
 				? ORDER_ERROR
 				: daysBetween(from, to) > EXPORT_MAX_DAYS
-					? `Elija máximo ${EXPORT_MAX_DAYS} días.`
+					? `Elige máximo ${EXPORT_MAX_DAYS} días.`
 					: undefined;
 	const fromError = rangeError && rangeError !== ORDER_ERROR ? rangeError : undefined;
 	const toError = rangeError === ORDER_ERROR ? rangeError : undefined;
@@ -143,7 +143,7 @@ export function ExportPage({ search }: { search: ExportSearch }) {
 		try {
 			await job();
 		} catch {
-			setBuildError("No se pudo generar el archivo. Intente de nuevo.");
+			setBuildError("No se pudo generar el archivo. Intenta de nuevo.");
 		} finally {
 			setBusy(false);
 		}
@@ -202,8 +202,8 @@ export function ExportPage({ search }: { search: ExportSearch }) {
 					</Link>
 				}
 			>
-				Elija el periodo y descargue la programación en Excel o CSV, el calendario del equipo, o
-				imprímala en lista, calendario u hojas de recorrido por servicio.
+				Elige el periodo y descarga la programación en Excel o CSV, el calendario del equipo, o
+				imprímela en lista, calendario u hojas de recorrido por servicio.
 			</PageHeader>
 
 			<div className="flex flex-col gap-6 px-4 py-6 md:px-8 print:hidden">
@@ -257,7 +257,7 @@ export function ExportPage({ search }: { search: ExportSearch }) {
 					</div>
 					<p className="text-sm text-graphite" aria-live="polite">
 						{rangeError
-							? "Corrija las fechas para ver cuántas órdenes se exportan."
+							? "Corrige las fechas para ver cuántas órdenes se exportan."
 							: data.isPending
 								? "Contando órdenes…"
 								: data.isError
@@ -269,19 +269,19 @@ export function ExportPage({ search }: { search: ExportSearch }) {
 							tone="caution"
 							title={`Se exportan solo las primeras ${formatInteger(EXPORT_MAX_ORDERS)} órdenes`}
 						>
-							Acorte el periodo o elija una sede o un servicio para exportar todo.
+							Acorta el periodo o elige una sede o un servicio para exportar todo.
 						</Message>
 					)}
 					{data.isError && (
 						<Message tone="fail" title="No se pudieron cargar las órdenes">
-							{data.error instanceof ApiProblem ? data.error.problem.detail : "Intente de nuevo."}
+							{data.error instanceof ApiProblem ? data.error.problem.detail : "Intenta de nuevo."}
 						</Message>
 					)}
 				</section>
 
 				{!rangeError && data.isSuccess && orders.length === 0 ? (
 					<EmptyState title="No hay órdenes en este periodo">
-						Cambie las fechas, la sede o el estado.
+						Cambia las fechas, la sede o el estado.
 					</EmptyState>
 				) : (
 					<div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
@@ -300,7 +300,7 @@ export function ExportPage({ search }: { search: ExportSearch }) {
 								]}
 							/>
 							<p className="text-sm text-graphite">
-								Los encabezados son los de la plantilla de importación: puede editar el archivo y
+								Los encabezados son los de la plantilla de importación: puedes editar el archivo y
 								volver a importarlo como programación nueva.
 							</p>
 							<div className="controls mt-auto flex flex-wrap gap-2">
@@ -346,7 +346,7 @@ export function ExportPage({ search }: { search: ExportSearch }) {
 								]}
 							/>
 							<p className="text-sm text-graphite">
-								A4 horizontal. Para un PDF, elija «Guardar como PDF» en el cuadro de impresión. El
+								A4 horizontal. Para un PDF, elige «Guardar como PDF» en el cuadro de impresión. El
 								recorrido trae una hoja por servicio y día, con columnas para anotar a mano.
 							</p>
 							<div className="controls mt-auto">
