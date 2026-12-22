@@ -293,7 +293,7 @@ function ReportBody({ report, print = false }: { report: MonthlyReport; print?: 
 							<div key={i} className="border-b border-graphite" />
 						))}
 						<div className="mt-6 grid grid-cols-2 gap-12 text-xs">
-							<div className="border-t border-ink pt-1">Coordinación de desincrustación</div>
+							<div className="border-t border-ink pt-1">Líder de desincrustación</div>
 							<div className="border-t border-ink pt-1">Comité de Infecciones</div>
 						</div>
 					</div>

@@ -67,7 +67,7 @@ describe("matriz de autorización por rol", () => {
 		});
 	}
 
-	it("solo Coordinación, Biomédica y Administración escriben órdenes y rondas", async () => {
+	it("solo Líder, Biomédica y Administración escriben órdenes y rondas", async () => {
 		for (const role of ROLES)
 			for (const path of [
 				"/work-orders/no-existe/done",

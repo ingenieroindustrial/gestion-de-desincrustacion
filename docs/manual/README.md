@@ -5,7 +5,7 @@ Cada rol ve solo su menú. Empiece por la guía de su rol.
 | Rol | Qué hace en la aplicación | Guía |
 |---|---|---|
 | Administrador | Usuarios, catálogo, configuración y política de firma | [Administración](administracion.md) |
-| Coordinación de desincrustación | Programa el mes y sigue las órdenes | [Programación y órdenes](programacion-coordinacion.md) |
+| Líder de desincrustación | Programa el mes y sigue las órdenes | [Programación y órdenes](programacion-coordinacion.md) |
 | Biomédico | Marca las visitas y registra la ronda con luminometría y firmas | [Seguimiento Biomédica](campo-biomedica.md) · [Ronda e informe](ronda-e-informe.md) |
 | Calidad, Gerencia | Consultan el tablero y, Calidad, las rondas | [Tablero e informes](tablero-e-informes.md) |
 

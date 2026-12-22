@@ -344,7 +344,7 @@ function RoundBody({ id, detail, local }: { id: string; detail: RoundDetail; loc
 				) : (
 					order.status !== "cancelled" && (
 						<Message title="Esta ronda todavía no se ha llenado">
-							La llena Biomédica o Coordinación.
+							La llena Biomédica o el Líder.
 						</Message>
 					)
 				)

@@ -5,14 +5,14 @@ Cada persona entra con su **usuario y contraseña**, que le crea el Administrado
 | Rol | Pantallas | Qué puede hacer |
 |---|---|---|
 | **Administrador** | Todas | Todo lo de los demás roles (ADR 0026). Además, usuarios, configuración y política de firma. |
-| **Coordinación de desincrustación** | Tablero, Programación, Seguimiento, Ronda | Mantiene los inventarios de habitaciones y equipos, genera y confirma la programación del mes, crea, reprograma y cancela órdenes, marca visitas, llena y firma rondas. |
+| **Líder de desincrustación** | Tablero, Programación, Seguimiento, Ronda | Mantiene los inventarios de habitaciones y equipos, genera y confirma la programación del mes, crea, reprograma y cancela órdenes, marca visitas, llena y firma rondas. |
 | **Biomédico** | Tablero, Programación, Seguimiento, Ronda | Mantiene los inventarios, marca visitas realizadas o pendientes, llena la ronda con la luminometría y recoge las firmas. Trabaja sin conexión. |
 | **Calidad y Epidemiología** | Tablero, Ronda | Consulta indicadores, rondas y el informe de rondas. |
 | **Gerencia** | Tablero | Consulta indicadores. |
 
 **Órdenes, Informes, Catálogo, Usuarios y Configuración** solo las ve el Administrador (ADR 0038). El informe de rondas no cambia: se abre desde **Ronda**.
 
-GRUPO ELITE hace la limpieza y no necesita usuario. Quien recibe o revisa firma en la pantalla de Biomédica o Coordinación.
+GRUPO ELITE hace la limpieza y no necesita usuario. Quien recibe o revisa firma en la pantalla de Biomédica o del Líder.
 
 Los roles Operario, Verificador, Receptor y Solicitante ya no se asignan (ADR 0028).
 

@@ -545,7 +545,7 @@ const demoSignature = () => {
 const SIGNERS: Record<SignatureRole, { name: string; title: string }> = {
 	delivered: { name: "Andrés Castro", title: "Ingeniero biomédico" },
 	received: { name: "Paola Ruiz", title: "Jefe de enfermería" },
-	reviewed: { name: "Laura Gómez", title: "Coordinadora de desincrustación" },
+	reviewed: { name: "Laura Gómez", title: "Líder de desincrustación" },
 };
 const inRoom = new Map<string, AssetRef[]>();
 for (const a of assetsList)

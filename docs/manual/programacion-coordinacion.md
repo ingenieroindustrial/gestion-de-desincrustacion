@@ -1,4 +1,4 @@
-# Programación y órdenes · Coordinación de desincrustación
+# Programación y órdenes · Líder de desincrustación
 
 ## Programar el mes
 ![Programación mensual](img/prog-1440.webp)
@@ -44,4 +44,4 @@ Solo la ve el Administrador (ADR 0038). **Órdenes** lista todo lo programado, c
 - Seleccione varias pendientes para **reprogramarlas** o **cancelarlas** en bloque.
 - El código abre el detalle: avance, luminometría, visitas anteriores y bitácora.
 
-Coordinación también puede marcar visitas en [Seguimiento Biomédica](campo-biomedica.md) y llenar o firmar [rondas](ronda-e-informe.md).
+El Líder también puede marcar visitas en [Seguimiento Biomédica](campo-biomedica.md) y llenar o firmar [rondas](ronda-e-informe.md).

@@ -236,7 +236,7 @@ export function ScheduleImportPage({ roles }: { roles: Role[] }) {
 			<div className="flex max-w-6xl flex-col gap-6 px-4 py-6 md:px-8">
 				{!canWrite ? (
 					<Message title="Su rol no importa la programación">
-						Pida a Coordinación o a Biomédica que cargue el archivo.
+						Pida al Líder o a Biomédica que cargue el archivo.
 					</Message>
 				) : (
 					<ol className="grid gap-4 md:grid-cols-2">
