@@ -15,7 +15,6 @@ import { Segmented } from "../../../ui/Segmented.tsx";
 import { Select } from "../../../ui/Select.tsx";
 import { type Asset, byId, type Site, type Unit, useCatalogList } from "../api.ts";
 
-type ClassFilter = "room" | "equipment" | "all";
 type LabelSize = "large" | "small";
 
 /** Formatos sobre A4 con 10 mm de margen (190 × 277 mm útiles). */
@@ -30,13 +29,11 @@ export function LabelsPage() {
 	const units = useCatalogList<Unit>("units", "/catalog/units");
 	const [siteId, setSiteId] = useState("");
 	const [unitId, setUnitId] = useState("");
-	const [assetClass, setAssetClass] = useState<ClassFilter>("room");
 	const [size, setSize] = useState<LabelSize>("large");
 
 	const params = new URLSearchParams();
 	if (siteId) params.set("siteId", siteId);
 	if (unitId) params.set("unitId", unitId);
-	if (assetClass !== "all") params.set("class", assetClass);
 	const search = params.toString();
 	const assets = useQuery({
 		queryKey: ["catalog", "assets", `labels:${search}`],
@@ -115,7 +112,7 @@ export function LabelsPage() {
 					className="inline-flex w-fit items-center gap-1.5 text-sm font-semibold text-brand"
 				>
 					<ArrowLeftIcon aria-hidden="true" size={16} />
-					Volver a Activos
+					Volver a Áreas
 				</Link>
 				<h2 id="etiquetas-titulo" className="text-xl font-semibold text-ink">
 					Etiquetas QR
@@ -123,7 +120,7 @@ export function LabelsPage() {
 				<p className="max-w-prose text-sm text-graphite">
 					Elige la sede o el servicio e imprime en A4 al 100 %, sin ajustar a la página. Para un
 					PDF, elige «Guardar como PDF» en el cuadro de impresión. El operario escanea el QR para
-					abrir la orden del activo.
+					abrir la orden del área.
 				</p>
 			</div>
 
@@ -146,16 +143,6 @@ export function LabelsPage() {
 					onChange={(e) => setUnitId(e.target.value)}
 				/>
 				<Segmented
-					legend="Activos"
-					value={assetClass}
-					onChange={setAssetClass}
-					options={[
-						{ value: "room", label: "Habitaciones" },
-						{ value: "equipment", label: "Equipos" },
-						{ value: "all", label: "Todos" },
-					]}
-				/>
-				<Segmented
 					legend="Tamaño"
 					value={size}
 					onChange={setSize}
@@ -168,18 +155,16 @@ export function LabelsPage() {
 
 			{!siteId && !unitId ? (
 				<EmptyState title="Elige una sede para ver las etiquetas">
-					Puedes limitar la hoja a un servicio y a habitaciones o equipos.
+					También puedes limitar la hoja a un servicio.
 				</EmptyState>
 			) : assets.isPending ? (
-				<p className="text-sm text-graphite">Cargando activos…</p>
+				<p className="text-sm text-graphite">Cargando áreas…</p>
 			) : assets.isError ? (
-				<Message tone="fail" title="No se pudieron cargar los activos">
+				<Message tone="fail" title="No se pudieron cargar las áreas">
 					Revisa la conexión e intenta de nuevo.
 				</Message>
 			) : list.length === 0 ? (
-				<EmptyState title="No hay activos con esos filtros">
-					Cambia el servicio o la clase de activo.
-				</EmptyState>
+				<EmptyState title="No hay áreas con esos filtros">Cambia la sede o el servicio.</EmptyState>
 			) : (
 				<>
 					<div className="controls flex flex-wrap items-center gap-4 print:hidden">
@@ -237,7 +222,7 @@ function Label({
 		>
 			<QrCode
 				value={url}
-				label={`QR del activo ${code}`}
+				label={`QR del área ${code}`}
 				className={cx("shrink-0", large ? "size-[40mm]" : "size-[27mm]")}
 			/>
 			<div className="flex min-w-0 flex-col gap-[1mm]">

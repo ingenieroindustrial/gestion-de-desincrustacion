@@ -7,6 +7,8 @@ import { cx } from "../../ui/cx.ts";
 import { EmptyState } from "../../ui/Message.tsx";
 import { step } from "../../ui/motion.tsx";
 import type { DashboardData, DashboardSearch, FloorPlanData, FloorRoom } from "./api.ts";
+import { workingDaysBetween } from "../../../shared/scheduling/cycle.ts";
+import type { CycleProgress } from "../schedule/api.ts";
 
 /** Intensidad según el incumplimiento: más oscuro es peor. Pasos discretos para leerlos de un vistazo. */
 export const HEAT_STEPS = [
@@ -189,63 +191,75 @@ export function RankedBars({
 }
 
 /**
- * Mes en curso, día por día: el contorno es lo programado y el relleno lo realizado.
- * Una barra con el fondo en rojo es un día pasado que quedó con visitas pendientes.
+ * Lo realizado cada día hábil del ciclo, frente a la meta. Los días que faltan quedan con su
+ * lugar vacío, para ver cuánto ciclo queda.
  */
-export function MonthProgress({ data }: { data: DashboardData["month"] }) {
-	if (data.days.length === 0)
-		return (
-			<EmptyState title="Este mes aún no tiene programación">
-				Genera la programación del mes para ver aquí el avance día por día.
-			</EmptyState>
-		);
-	const max = Math.max(...data.days.map((d) => d.scheduled));
+export function CycleDays({ progress }: { progress: CycleProgress }) {
+	const { cycle, today, goal } = progress;
+	if (!cycle) return null;
+	const byDate = new Map(progress.doneByDay.map((d) => [d.date, d.n]));
+	const days = [
+		...new Set([
+			...workingDaysBetween(cycle.startsOn, cycle.endsOn, new Set(progress.holidays)),
+			// Un sábado o festivo trabajado también cuenta.
+			...progress.doneByDay.flatMap((d) =>
+				d.n > 0 && d.date >= cycle.startsOn && d.date <= cycle.endsOn ? [d.date] : [],
+			),
+		]),
+	].sort();
+	const max = Math.max(goal, ...byDate.values()) * 1.1;
+	const line = (goal / max) * 100;
 	return (
 		<figure className="flex w-full min-w-0 flex-col gap-2">
-			<ol className="flex h-40 items-end gap-1 md:h-56" aria-label="Avance por día">
-				{data.days.map((d, i) => {
-					const late = d.date < data.today && d.done < d.scheduled;
-					const text = `${formatIsoDay(d.date)}: ${formatInteger(d.done)} de ${formatInteger(d.scheduled)} realizadas${late ? ", con visitas vencidas" : ""}`;
-					return (
-						<li
-							key={d.date}
-							title={text}
-							className="flex h-full min-w-0 flex-1 flex-col justify-end gap-1"
-						>
-							<span className="sr-only">{text}</span>
-							<span
-								aria-hidden="true"
+			<div className="relative">
+				<ol className="flex h-36 items-end gap-1 md:h-48" aria-label="Realizadas por día">
+					{days.map((date, i) => {
+						const n = byDate.get(date) ?? 0;
+						const future = date > today;
+						const text = future
+							? `${formatIsoDay(date)}: por venir`
+							: `${formatIsoDay(date)}: ${formatInteger(n)} realizadas, ${n >= goal ? "cumple la meta" : `meta ${formatInteger(goal)}`}`;
+						return (
+							<li
+								key={date}
+								title={text}
 								className={cx(
-									"grow-y relative block overflow-hidden rounded-t-xs border",
-									late ? "border-fail/50 bg-fail-wash" : "border-control/50 bg-paper-sunk",
-									d.date === data.today && "outline-2 outline-offset-1 outline-ink",
-								)}
-								style={{ height: `${Math.max(4, (d.scheduled / max) * 100)}%`, ...step(i) }}
-							>
-								<span
-									className="absolute inset-x-0 bottom-0 bg-brand"
-									style={{ height: `${(d.done / d.scheduled) * 100}%` }}
-								/>
-							</span>
-							<span
-								aria-hidden="true"
-								className={cx(
-									"text-center font-mono text-2xs tabular",
-									d.date === data.today ? "font-bold text-ink" : "text-graphite",
-									i % 2 === 1 && d.date !== data.today && "max-xl:invisible",
+									"flex h-full min-w-0 flex-1 flex-col justify-end border-b",
+									date === today ? "border-b-2 border-ink bg-highlight/50" : "border-control/50",
 								)}
 							>
-								{Number(d.date.slice(8))}
-							</span>
-						</li>
-					);
-				})}
-			</ol>
+								<span className="sr-only">{text}</span>
+								{n > 0 && (
+									<span
+										aria-hidden="true"
+										className="grow-y block rounded-t-xs bg-brand"
+										style={{ height: `${(n / max) * 100}%`, ...step(i) }}
+									/>
+								)}
+							</li>
+						);
+					})}
+				</ol>
+				<span
+					aria-hidden="true"
+					className="pointer-events-none absolute inset-x-0 border-t border-dashed border-ink"
+					style={{ bottom: `${line}%` }}
+				/>
+			</div>
+			<div
+				aria-hidden="true"
+				className="flex justify-between font-mono text-2xs text-graphite tabular"
+			>
+				<span>{formatIsoDay(cycle.startsOn)}</span>
+				<span>{formatIsoDay(cycle.endsOn)}</span>
+			</div>
 			<figcaption className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-graphite">
-				<Key className="border-brand bg-brand">Realizadas</Key>
-				<Key className="border-control/50 bg-paper-sunk">Por realizar</Key>
-				<Key className="border-fail/50 bg-fail-wash">Vencidas</Key>
-				<span>El día de hoy va enmarcado.</span>
+				<Key className="border-brand bg-brand">Realizadas por día</Key>
+				<span className="flex items-center gap-1.5">
+					<span aria-hidden="true" className="w-4 border-t border-dashed border-ink" />
+					Meta: {formatInteger(goal)} al día
+				</span>
+				<span>Hoy va resaltado.</span>
 			</figcaption>
 		</figure>
 	);
@@ -305,13 +319,13 @@ function roomState(room: FloorRoom) {
 
 /**
  * Plano esquemático en vivo (§4.7): pisos y servicios generados del catálogo; cada
- * habitación con su último estado o su última ATP, siempre con icono y texto.
+ * área con su último estado o su última ATP, siempre con icono y texto.
  */
 export function FloorPlan({ data }: { data: FloorPlanData }) {
 	if (data.floors.length === 0)
 		return (
-			<EmptyState title="Sin habitaciones en el catálogo">
-				Registra las habitaciones de la sede en Catálogo para ver el plano.
+			<EmptyState title="Sin áreas en el catálogo">
+				Registra las áreas de la sede en Catálogo para ver el plano.
 			</EmptyState>
 		);
 	return (
@@ -327,7 +341,7 @@ export function FloorPlan({ data }: { data: FloorPlanData }) {
 						{floor.units.map((unit) => (
 							<div key={unit.id} className="flex flex-col gap-1.5">
 								<p className="eyebrow">
-									{unit.name} · {unit.rooms.length} habitaciones
+									{unit.name} · {unit.rooms.length} {unit.rooms.length === 1 ? "área" : "áreas"}
 								</p>
 								<ul className="flex flex-wrap gap-1.5">
 									{unit.rooms.map((room) => {
@@ -374,7 +388,7 @@ export function FloorPlan({ data }: { data: FloorPlanData }) {
 				</section>
 			))}
 			<p className="flex flex-wrap gap-x-4 gap-y-1 text-2xs text-graphite">
-				<span>Cada habitación muestra su última orden programada hasta hoy.</span>
+				<span>Cada área muestra su última orden.</span>
 				<span>Primero se avisa si está vencida; luego, el resultado de la luminometría.</span>
 				<span>Borde punteado ámbar: aislamiento.</span>
 			</p>

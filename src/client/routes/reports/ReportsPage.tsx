@@ -49,7 +49,7 @@ interface MonthlyReport {
 		metrics: Record<string, number | null>;
 	}>;
 	hotspots: Array<{ surface: string; fails: number; n: number; failRate: number }>;
-	/** Lo que no se hizo en el mes: sigue vencido o pasó al siguiente. */
+	/** Lo que no se hizo en el mes: sigue vencido o pasó al ciclo siguiente. */
 	notDone: Array<{
 		id: string;
 		code: string;
@@ -264,7 +264,7 @@ function ReportBody({ report, print = false }: { report: MonthlyReport; print?: 
 								<span className="font-mono font-semibold">{n.assetCode}</span> · {n.unit}
 								<span className="block text-xs text-graphite">
 									{formatIsoDay(n.scheduledDate)} ·{" "}
-									{n.status === "cancelled" ? "pasó al mes siguiente" : "sigue vencida"}
+									{n.status === "cancelled" ? "pasó al ciclo siguiente" : "sigue vencida"}
 								</span>
 							</li>
 						))}

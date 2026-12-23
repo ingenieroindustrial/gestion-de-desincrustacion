@@ -14,7 +14,7 @@ import { type Asset, byId, type Site, type Unit, useCatalogList } from "../api.t
 
 const CATALOG_ROLES: Role[] = ["admin", "coordinator", "quality", "biomedical", "management"];
 
-/** Destino del QR impreso (`/a/{token}`): la ficha del activo y la ronda de su visita abierta. */
+/** Destino del QR impreso (`/a/{token}`): la ficha del área y la ronda de su visita abierta. */
 export function AssetQrPage({ token, roles }: { token: string; roles: Role[] }) {
 	const canRead = roles.some((r) => CATALOG_ROLES.includes(r));
 	const asset = useQuery({
@@ -41,43 +41,43 @@ export function AssetQrPage({ token, roles }: { token: string; roles: Role[] }) 
 
 	return (
 		<>
-			<PageHeader title="Activo escaneado" eyebrow="Código QR" />
+			<PageHeader title="Área escaneada" eyebrow="Código QR" />
 			<div className="flex max-w-xl flex-col gap-4 px-4 py-6 md:px-8">
 				{!canRead ? (
-					<Message tone="info" title="Tu usuario no puede ver este activo">
+					<Message tone="info" title="Tu usuario no puede ver esta área">
 						Pide al Administrador el acceso que necesitas.
 					</Message>
 				) : asset.isPending ? (
-					<p className="text-sm text-graphite">Buscando el activo…</p>
+					<p className="text-sm text-graphite">Buscando el área…</p>
 				) : !found ? (
-					<Message tone="caution" title="Este QR no corresponde a ningún activo">
-						La etiqueta puede ser de otra instalación o estar dañada. Busca el activo por su código
-						en el catálogo.
+					<Message tone="caution" title="Este QR no corresponde a ningún área">
+						La etiqueta puede ser de otra instalación o estar dañada. Busca el área por su código en
+						el catálogo.
 					</Message>
 				) : (
 					<div className="surface flex flex-col gap-3 rounded-md p-5">
 						<p className="flex items-center gap-2 text-sm text-graphite">
 							<QrCodeIcon aria-hidden="true" size={18} />
-							{found.class === "room" ? "Habitación" : "Equipo"}
 							{found.roomKind
-								? ` · ${ROOM_KIND_LABELS[found.roomKind as keyof typeof ROOM_KIND_LABELS]}`
-								: ""}
+								? ROOM_KIND_LABELS[found.roomKind as keyof typeof ROOM_KIND_LABELS]
+								: "Área"}
 						</p>
 						<p className="font-mono text-2xl font-bold text-ink">{found.code}</p>
 						<p className="text-lg text-ink">{found.name}</p>
 						<p className="text-sm text-graphite">
 							{[unit?.name, site?.name].filter(Boolean).join(" · ")}
-							{found.roomCode ? ` · Habitación ${found.roomCode}` : ""}
+							{found.roomCode ? ` · dentro de ${found.roomCode}` : ""}
 						</p>
 						{!found.active && (
-							<Message tone="caution" title="Activo archivado">
-								Ya no se programa. Retira la etiqueta o restaura el activo en el catálogo.
+							<Message tone="caution" title="Área archivada">
+								Ya no se programa. Retira la etiqueta o restaura el área en el catálogo.
 							</Message>
 						)}
 						{order && (
 							<p className="flex flex-wrap items-center gap-2 text-sm">
 								<OrderStateBadge status={order.status} scheduledDate={order.scheduledDate} />
-								Visita del {formatIsoDay(order.scheduledDate)}
+								{order.cycleId ? "Ciclo que cierra el" : "Visita del"}{" "}
+								{formatIsoDay(order.scheduledDate)}
 							</p>
 						)}
 						<div className="controls flex flex-wrap gap-2">

@@ -21,7 +21,7 @@ export async function buildTemplate(lists: TemplateLists): Promise<Blob> {
 	const { Workbook } = await excel();
 	const wb = new Workbook();
 	wb.creator = "Gestión de Desincrustación";
-	const sheet = wb.addWorksheet("Activos", { views: [{ state: "frozen", ySplit: 1 }] });
+	const sheet = wb.addWorksheet("Áreas", { views: [{ state: "frozen", ySplit: 1 }] });
 	sheet.columns = ASSET_IMPORT_COLUMNS.map((c) => ({
 		header: c.required ? `${c.header}` : c.header,
 		key: c.key,
@@ -37,14 +37,14 @@ export async function buildTemplate(lists: TemplateLists): Promise<Blob> {
 	// Listas en una hoja aparte para las validaciones de datos.
 	const listSheet = wb.addWorksheet("Listas");
 	const columns: [string, string[]][] = [
-		["Clase", ["Habitación", "Equipo"]],
-		["Tipos de activo", [...lists.roomTypes, ...lists.equipmentTypes]],
+		["Clase", ["Espacio", "Equipo"]],
+		["Tipos de área", [...lists.roomTypes, ...lists.equipmentTypes]],
 		["Sedes", lists.sites.map((s) => s.name)],
 		[
 			"Servicios",
 			[...new Set(lists.sites.flatMap((s) => s.units))].sort((a, b) => a.localeCompare(b, "es")),
 		],
-		["Tipo de habitación", Object.values(ROOM_KIND_LABELS)],
+		["Uso del espacio", Object.values(ROOM_KIND_LABELS)],
 	];
 	columns.forEach(([title, values], i) => {
 		const col = listSheet.getColumn(i + 1);
@@ -82,14 +82,14 @@ export async function buildTemplate(lists: TemplateLists): Promise<Blob> {
 	const help = wb.addWorksheet("Instrucciones");
 	help.getColumn(1).width = 26;
 	help.getColumn(2).width = 90;
-	help.addRow(["Importación de activos"]).font = { bold: true, size: 14 };
+	help.addRow(["Importación de áreas"]).font = { bold: true, size: 14 };
 	help.addRow([
 		"Cómo funciona",
-		"Una fila por habitación o equipo. Si el código ya existe, la fila actualiza ese activo; si no, lo crea. Nada se borra.",
+		"Una fila por área. Si el código ya existe, la fila actualiza esa área; si no, la crea. Nada se borra.",
 	]);
 	help.addRow([
-		"Equipos en habitaciones",
-		"Escribe el código de la habitación en la columna «Habitación (código)». La habitación puede venir en este mismo archivo.",
+		"Equipos dentro de un espacio",
+		"Escribe el código del espacio en la columna «Dentro de (código)». El espacio puede venir en este mismo archivo.",
 	]);
 	help.addRow(["Máximo", "5.000 filas por archivo."]);
 	help.addRow([]);
@@ -114,7 +114,7 @@ function cellText(value: unknown, text: string): string {
 }
 
 /** Lee una hoja (o la primera) de un .xlsx, o un .csv, como filas de texto. */
-export async function readRows(file: File, sheetName = "Activos"): Promise<string[][]> {
+export async function readRows(file: File, sheetName = "Áreas"): Promise<string[][]> {
 	if (/\.csv$/i.test(file.name) || file.type === "text/csv") return parseCsv(await file.text());
 	const { Workbook } = await excel();
 	const wb = new Workbook();

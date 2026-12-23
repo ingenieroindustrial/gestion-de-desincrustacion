@@ -34,7 +34,7 @@ export type ShownSignature = Pick<
 > & { queued?: boolean };
 
 const ROLE_HINTS: Record<SignatureRole, string> = {
-	delivered: "Quien entrega la habitación o el equipo.",
+	delivered: "Quien entrega el área.",
 	received: "Quien recibe en el servicio.",
 	reviewed: "Quien revisa la ronda. Puede firmar después.",
 };

@@ -2,6 +2,7 @@ import {
 	EXPORT_COLUMNS,
 	type ExportOrder,
 	type SheetGrouping,
+	exportDates,
 	exportRow,
 	groupSheets,
 } from "../../../../shared/export/schedule.ts";
@@ -11,8 +12,8 @@ const INK = "FF0F2340";
 const RULE = "FFD3DBE6";
 
 /**
- * Libro de la programación (§4.8): encabezado fijo, autofiltro, anchos y la fecha
- * como celda de fecha real. Los encabezados coinciden con la plantilla de importación.
+ * Libro de la programación (§4.8): encabezado fijo, autofiltro, anchos y las fechas
+ * como celdas de fecha real.
  */
 export async function buildScheduleWorkbook(
 	orders: readonly ExportOrder[],
@@ -41,13 +42,14 @@ export async function buildScheduleWorkbook(
 		header.alignment = { vertical: "middle", wrapText: true };
 		header.height = 30;
 		for (const order of group.orders) {
-			const row = exportRow(order, options.siteNames);
-			const added = sheet.addRow({
-				...row,
-				// Fecha real (medianoche UTC) para que Excel ordene, filtre y la reimporte.
-				date: new Date(`${order.scheduledDate}T00:00:00Z`),
-			});
-			added.getCell("date").numFmt = "dd/mm/yyyy";
+			const added = sheet.addRow(exportRow(order, options.siteNames));
+			// Fechas reales (medianoche UTC) para que Excel las ordene y filtre.
+			for (const [key, day] of Object.entries(exportDates(order))) {
+				if (!day) continue;
+				const cell = added.getCell(key);
+				cell.value = new Date(`${day}T00:00:00Z`);
+				cell.numFmt = "dd/mm/yyyy";
+			}
 			added.getCell("notes").alignment = { wrapText: true, vertical: "top" };
 			added.eachCell((cell) => {
 				cell.border = { bottom: { style: "thin", color: { argb: RULE } } };

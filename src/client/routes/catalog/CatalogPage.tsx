@@ -5,8 +5,8 @@ import { PageHeader } from "../common/PageHeader.tsx";
 
 export const CATALOG_TABS = [
 	{ to: "/catalogo/estructura", label: "Estructura" },
-	{ to: "/catalogo/activos", label: "Activos" },
-	{ to: "/catalogo/tipos", label: "Tipos de activo" },
+	{ to: "/catalogo/activos", label: "Áreas" },
+	{ to: "/catalogo/tipos", label: "Tipos de área" },
 	{ to: "/catalogo/plantillas", label: "Plantillas" },
 	{ to: "/catalogo/protocolos", label: "Protocolos" },
 	{ to: "/catalogo/insumos", label: "Insumos" },
@@ -17,8 +17,8 @@ export function CatalogPage() {
 	return (
 		<>
 			<PageHeader guide="catalog" title="Catálogo" eyebrow="Datos maestros">
-				Estructura física, activos, tipos, plantillas, protocolos e insumos. Nada se borra: lo que
-				ya no se usa se archiva.
+				Estructura física, áreas, tipos, plantillas, protocolos e insumos. Nada se borra: lo que ya
+				no se usa se archiva.
 			</PageHeader>
 			<nav
 				aria-label="Secciones del catálogo"

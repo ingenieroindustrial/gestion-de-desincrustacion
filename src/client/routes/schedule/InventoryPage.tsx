@@ -2,27 +2,16 @@ import {
 	ArrowLeftIcon,
 	CheckCircleIcon,
 	HandIcon,
-	LinkIcon,
 	PencilSimpleIcon,
 	PlusIcon,
 	SlidersHorizontalIcon,
 } from "@phosphor-icons/react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { type ReactNode, useId, useMemo, useState } from "react";
+import { type ReactNode, useState } from "react";
 import { formatInteger } from "../../../shared/format.ts";
 import { ASSET_STATUS_LABELS } from "../../../shared/schemas/catalog-input.ts";
-import { WEEKDAY_LABELS } from "../../../shared/scheduling/days.ts";
-import { defaultMonth } from "../../../shared/scheduling/monthly.ts";
-import {
-	EVERY_MONTHS,
-	everyLabel,
-	groupKey,
-	type ScheduleRule,
-	type ScheduleRulePatch,
-	WEEK_LABELS,
-} from "../../../shared/scheduling/rules.ts";
-import { todayInBogota } from "../../../shared/work-order/overdue.ts";
+import type { AreaRule } from "../../../shared/scheduling/cycle.ts";
 import { queryClient } from "../../auth/session.ts";
 import { api, ApiProblem } from "../../lib/api.ts";
 import { Button, buttonClasses } from "../../ui/Button.tsx";
@@ -33,61 +22,27 @@ import { EmptyState, Message } from "../../ui/Message.tsx";
 import { SkeletonList } from "../../ui/motion.tsx";
 import { Segmented } from "../../ui/Segmented.tsx";
 import { Select } from "../../ui/Select.tsx";
-import { type Asset, type Site, useCatalogList } from "../catalog/api.ts";
+import { type Asset, byId, type Site, type Unit, useCatalogList } from "../catalog/api.ts";
 import { useAssetFields } from "../catalog/asset-fields.ts";
 import { ResourceForm } from "../catalog/ResourceSection.tsx";
 import { PageHeader } from "../common/PageHeader.tsx";
-import { type MonthAsset, ORDERS_KEY, useMonth } from "./api.ts";
-import { dayPreference } from "./month-model.ts";
+import { type Area, ORDERS_KEY, useCycleContext } from "./api.ts";
+import { AreaFilters, type AreaPlace, inPlace } from "./AreaFilters.tsx";
+import { areaCount } from "./cycle-text.ts";
 
-/** Textos de cada inventario. */
-const INVENTORY = {
-	room: {
-		title: "Inventario de habitaciones",
-		tab: "Habitaciones",
-		add: "Agregar habitación",
-		many: "habitaciones",
-		empty: "Aún no hay habitaciones en esta sede",
-	},
-	equipment: {
-		title: "Inventario de equipos",
-		tab: "Equipos",
-		add: "Agregar equipo",
-		many: "equipos",
-		empty: "Aún no hay equipos en esta sede",
-	},
-} as const;
-type View = "all" | "custom" | "manual";
+type View = "all" | "cycle" | "manual";
 
-const isCustom = (a: ScheduleRule) =>
-	a.everyMonths !== 1 ||
-	a.preferredWeek !== null ||
-	a.preferredWeekday !== null ||
-	a.ownMinutes !== null ||
-	a.groupName !== null;
-
-/**
- * Inventario de habitaciones e inventario de equipos (ADR 0036): qué existe en la sede y cómo entra
- * cada uno a la programación automática (ADR 0033).
- */
-export function InventoryPage({
-	initialSearch,
-	assetClass,
-	onClass,
-}: {
-	initialSearch: string;
-	assetClass: MonthAsset["class"];
-	onClass: (assetClass: MonthAsset["class"]) => void;
-}) {
+/** Inventario de áreas (ADR 0046): qué existe en la sede y qué entra solo a cada ciclo. */
+export function InventoryPage({ initialSearch }: { initialSearch: string }) {
 	const sites = useCatalogList<Site>("sites", "/catalog/sites");
 	const [chosenSite, setChosenSite] = useState("");
 	const siteId = chosenSite || (sites.data?.[0]?.id ?? "");
-	const context = useMonth(siteId, defaultMonth(todayInBogota()));
+	const context = useCycleContext(siteId);
 	return (
 		<>
 			<PageHeader
 				guide="inventory"
-				title={INVENTORY[assetClass].title}
+				title="Inventario de áreas"
 				eyebrow="Programación"
 				actions={
 					<Link to="/programacion" className={buttonClasses("quiet")}>
@@ -96,8 +51,8 @@ export function InventoryPage({
 					</Link>
 				}
 			>
-				La programación del mes sale de estos dos inventarios. Define qué se programa
-				automáticamente, cada cuánto, en qué días y qué se programa junto.
+				Todo lo que se desincrusta en la sede. Al abrir un ciclo entran todas, menos las marcadas
+				«Solo a mano».
 			</PageHeader>
 			<div className="flex flex-col gap-5 px-4 py-6 md:px-8">
 				{siteId && (
@@ -117,11 +72,9 @@ export function InventoryPage({
 					</Message>
 				) : context.data ? (
 					<InventoryBoard
-						key={`${siteId}:${assetClass}`}
-						assetClass={assetClass}
-						onClass={onClass}
+						key={siteId}
 						siteId={siteId}
-						all={context.data.assets}
+						areas={context.data.areas}
 						initialSearch={initialSearch}
 					/>
 				) : sites.isSuccess && !siteId ? (
@@ -129,7 +82,7 @@ export function InventoryPage({
 						Crea la sede, sus pisos y sus servicios en el catálogo para poder programar.
 					</EmptyState>
 				) : (
-					<SkeletonList label="Cargando habitaciones y equipos…" rows={8} />
+					<SkeletonList label="Cargando las áreas…" rows={8} />
 				)}
 			</div>
 		</>
@@ -138,69 +91,46 @@ export function InventoryPage({
 
 function InventoryBoard({
 	siteId,
-	all,
-	assetClass,
-	onClass,
+	areas,
 	initialSearch,
 }: {
 	siteId: string;
-	/** Habitaciones y equipos: los grupos juntan los dos inventarios. */
-	all: MonthAsset[];
-	assetClass: MonthAsset["class"];
-	onClass: (assetClass: MonthAsset["class"]) => void;
+	areas: Area[];
 	initialSearch: string;
 }) {
-	const names = INVENTORY[assetClass];
-	const assets = useMemo(() => all.filter((a) => a.class === assetClass), [all, assetClass]);
-	const catalogSearch = `class=${assetClass}&siteId=${siteId}`;
 	const catalog = useQuery({
-		queryKey: ["catalog", "assets", catalogSearch],
-		queryFn: () => api<Asset[]>(`/catalog/assets?${catalogSearch}`),
+		queryKey: ["catalog", "assets", `siteId=${siteId}`],
+		queryFn: () => api<Asset[]>(`/catalog/assets?siteId=${siteId}`),
 	});
+	const units = useCatalogList<Unit>("units", "/catalog/units");
+	const unitById = byId(units.data);
 	const [form, setForm] = useState<Asset | "new" | null>(null);
-	const [notice, setNotice] = useState<string | null>(null);
+	const [notice, setNotice] = useState<{ title: string; text?: string } | null>(null);
 	const [view, setView] = useState<View>("all");
-	const [unitId, setUnitId] = useState("");
-	const [search, setSearch] = useState(initialSearch);
+	const [place, setPlace] = useState<AreaPlace>({ q: initialSearch || undefined });
 	const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
 	const [editing, setEditing] = useState<string[]>([]);
-	const [saved, setSaved] = useState(0);
 
-	const units = useMemo(
-		() =>
-			[...new Map(assets.map((a) => [a.unitId, a.unitName]))].sort((a, b) =>
-				a[1].localeCompare(b[1], "es"),
-			),
-		[assets],
-	);
-	const groups = useMemo(() => {
-		const map = new Map<string, { name: string; count: number }>();
-		for (const a of all) {
-			const key = groupKey(a.groupName);
-			if (key === null || a.groupName === null) continue;
-			const group = map.get(key) ?? { name: a.groupName, count: 0 };
-			map.set(key, { ...group, count: group.count + 1 });
-		}
-		return map;
-	}, [all]);
-	const needle = search.trim().toLowerCase();
-	const shown = assets.filter(
-		(a) =>
-			(!unitId || a.unitId === unitId) &&
-			(view === "all" || (view === "manual" ? !a.included : a.included && isCustom(a))) &&
-			(!needle || `${a.code} ${a.name} ${a.groupName ?? ""}`.toLowerCase().includes(needle)),
-	);
-	const programmed = new Set(assets.map((a) => a.id));
-	const apart = (catalog.data ?? []).filter(
-		(a) =>
-			!programmed.has(a.id) &&
-			view === "all" &&
-			(!unitId || a.unitId === unitId) &&
-			(!needle || `${a.code} ${a.name}`.toLowerCase().includes(needle)),
-	);
+	const placed = areas.filter((a) => inPlace(a, place));
+	const manual = placed.filter((a) => !a.included);
+	const shown =
+		view === "all" ? placed : view === "manual" ? manual : placed.filter((a) => a.included);
+	const listed = new Set(areas.map((a) => a.id));
+	const apart = (catalog.data ?? []).filter((a) => {
+		if (listed.has(a.id) || view !== "all") return false;
+		const unit = unitById.get(a.unitId);
+		return inPlace(
+			{ ...a, floorId: unit?.floorId ?? "", unitName: unit?.name ?? "", floorName: "" },
+			place,
+		);
+	});
 	const openForm = (id: string) => {
 		setNotice(null);
 		setForm(catalog.data?.find((a) => a.id === id) ?? null);
+	};
+	const edit = (ids: string[]) => {
+		setNotice(null);
+		setEditing(ids);
 	};
 	const allSelected = shown.length > 0 && shown.every((a) => selected.has(a.id));
 	const toggle = (id: string) =>
@@ -209,23 +139,27 @@ function InventoryBoard({
 			if (!next.delete(id)) next.add(id);
 			return next;
 		});
-	const manual = assets.filter((a) => !a.included).length;
+	const single = editing.length === 1 ? areas.find((a) => a.id === editing[0]) : undefined;
 
 	return (
 		<>
 			<div className="controls flex flex-wrap items-end justify-between gap-3">
 				<div className="wide min-w-0 lg:flex-1">
-					<Segmented
-						legend="Inventario"
+					<Segmented<View>
+						legend="Programación"
 						hideLegend
 						size="field"
-						value={assetClass}
-						onChange={onClass}
-						options={(["room", "equipment"] as const).map((c) => ({
-							value: c,
-							label: INVENTORY[c].tab,
-							count: formatInteger(all.filter((a) => a.class === c).length),
-						}))}
+						value={view}
+						onChange={setView}
+						options={[
+							{ value: "all", label: "Todas", count: formatInteger(placed.length) },
+							{
+								value: "cycle",
+								label: "En cada ciclo",
+								count: formatInteger(placed.length - manual.length),
+							},
+							{ value: "manual", label: "Solo a mano", count: formatInteger(manual.length) },
+						]}
 					/>
 				</div>
 				<Button
@@ -236,58 +170,29 @@ function InventoryBoard({
 						setForm("new");
 					}}
 				>
-					{names.add}
+					Agregar área
 				</Button>
 			</div>
-			<div className="controls flex flex-wrap items-end gap-3">
-				<Segmented<View>
-					legend="Parámetros"
-					value={view}
-					onChange={setView}
-					options={[
-						{ value: "all", label: "Todos" },
-						{ value: "custom", label: "Con ajustes" },
-						{ value: "manual", label: `Solo a mano (${formatInteger(manual)})` },
-					]}
-				/>
-				<Select
-					label="Servicio"
-					placeholder="Todos"
-					className="lg:min-w-52"
-					options={units.map(([value, label]) => ({ value, label }))}
-					value={unitId}
-					onChange={(e) => setUnitId(e.target.value)}
-				/>
-				<Field
-					label="Buscar"
-					type="search"
-					placeholder="Código o nombre"
-					className="lg:min-w-52"
-					value={search}
-					onChange={(e) => setSearch(e.target.value)}
-				/>
-			</div>
+			<AreaFilters areas={areas} value={place} onChange={setPlace} />
 
-			{saved > 0 && (
-				<Message
-					tone="ok"
-					title={`Parámetros guardados en ${formatInteger(saved)} ${saved === 1 ? "activo" : "activos"}`}
-				>
-					Rigen desde la próxima vez que generes la programación. Las órdenes ya programadas no
-					cambian.
+			{notice && (
+				<Message tone="ok" title={notice.title}>
+					{notice.text}
 				</Message>
 			)}
 
-			{notice && <Message tone="ok" title={notice} />}
-
 			{shown.length === 0 ? (
-				<EmptyState title={assets.length === 0 ? names.empty : "Nada coincide con esos filtros"}>
-					{assets.length === 0
-						? `Usa «${names.add}» para empezar.`
-						: "Cambia el servicio, los parámetros o la búsqueda."}
+				<EmptyState
+					title={
+						areas.length === 0 ? "Aún no hay áreas en esta sede" : "Nada coincide con esos filtros"
+					}
+				>
+					{areas.length === 0
+						? "Usa «Agregar área» para empezar."
+						: "Cambia el piso, el servicio o la búsqueda."}
 				</EmptyState>
 			) : (
-				<section aria-label={names.title} className="surface overflow-hidden">
+				<section aria-label="Áreas" className="surface overflow-hidden">
 					<label className="flex min-h-12 cursor-pointer items-center gap-3 border-b border-rule bg-paper-sunk/70 px-4 text-sm font-semibold">
 						<input
 							type="checkbox"
@@ -297,20 +202,16 @@ function InventoryBoard({
 								setSelected(allSelected ? new Set() : new Set(shown.map((a) => a.id)))
 							}
 						/>
-						Seleccionar {shown.length === 1 ? "el resultado" : `los ${formatInteger(shown.length)}`}
+						Seleccionar {shown.length === 1 ? "el resultado" : `las ${formatInteger(shown.length)}`}
 					</label>
 					<ul className="divide-y divide-rule">
 						{shown.map((a) => (
-							<RuleRow
+							<AreaRow
 								key={a.id}
-								asset={a}
-								groupSize={groups.get(groupKey(a.groupName) ?? "")?.count ?? 0}
+								area={a}
 								selected={selected.has(a.id)}
 								onToggle={() => toggle(a.id)}
-								onEdit={() => {
-									setSaved(0);
-									setEditing([a.id]);
-								}}
+								onEdit={() => edit([a.id])}
 								onData={() => openForm(a.id)}
 							/>
 						))}
@@ -324,9 +225,7 @@ function InventoryBoard({
 						<h2 id="aparte" className="font-semibold">
 							No se programan por separado
 						</h2>
-						<p className="text-sm text-graphite">
-							Van con su habitación o están fuera de servicio.
-						</p>
+						<p className="text-sm text-graphite">Están dentro de otra área o fuera de servicio.</p>
 					</header>
 					<ul className="divide-y divide-rule">
 						{apart.map((a) => (
@@ -336,7 +235,7 @@ function InventoryBoard({
 									<span className="text-sm lg:truncate">{a.name}</span>
 									<span className="text-xs text-graphite">
 										{a.status === "active"
-											? `Se revisa con ${a.roomCode ?? "su habitación"}`
+											? `Se revisa con ${a.roomCode ?? "el área donde está"}`
 											: ASSET_STATUS_LABELS[a.status]}
 									</span>
 								</span>
@@ -350,21 +249,13 @@ function InventoryBoard({
 			{selected.size > 0 && (
 				<div className="rise glass sticky bottom-24 z-10 flex flex-wrap items-center justify-between gap-3 p-4 lg:bottom-4">
 					<p role="status" className="font-semibold">
-						{selected.size === 1
-							? "1 seleccionado"
-							: `${formatInteger(selected.size)} seleccionados`}
+						{areaCount(selected.size)} {selected.size === 1 ? "seleccionada" : "seleccionadas"}
 					</p>
 					<div className="controls flex flex-wrap gap-2">
 						<Button variant="quiet" onClick={() => setSelected(new Set())}>
 							Quitar selección
 						</Button>
-						<Button
-							icon={<SlidersHorizontalIcon size={18} />}
-							onClick={() => {
-								setSaved(0);
-								setEditing([...selected]);
-							}}
-						>
+						<Button icon={<SlidersHorizontalIcon size={18} />} onClick={() => edit([...selected])}>
 							Cambiar parámetros
 						</Button>
 					</div>
@@ -374,25 +265,23 @@ function InventoryBoard({
 			<Dialog
 				open={editing.length > 0}
 				onClose={() => setEditing([])}
-				title={
-					editing.length === 1
-						? (assets.find((a) => a.id === editing[0])?.code ?? "")
-						: `${formatInteger(editing.length)} ${names.many}`
-				}
+				title={single ? single.code : areaCount(editing.length)}
 				description={
-					editing.length === 1
-						? describe(assets.find((a) => a.id === editing[0]))
+					single
+						? `${single.name} · ${single.unitName} · ${single.floorName}`
 						: "Solo se cambia lo que modifiques aquí."
 				}
 			>
 				<RuleForm
 					key={editing.join()}
 					siteId={siteId}
-					assets={assets.filter((a) => editing.includes(a.id))}
-					groups={[...groups.values()].map((g) => g.name)}
+					areas={areas.filter((a) => editing.includes(a.id))}
 					onClose={() => setEditing([])}
 					onSaved={(n) => {
-						setSaved(n);
+						setNotice({
+							title: `Parámetros guardados en ${areaCount(n)}`,
+							text: "Rigen desde el próximo ciclo. El que está abierto no cambia.",
+						});
 						setEditing([]);
 						setSelected(new Set());
 					}}
@@ -402,19 +291,18 @@ function InventoryBoard({
 			<Dialog
 				open={form !== null}
 				onClose={() => setForm(null)}
-				title={form === null ? "" : form === "new" ? names.add : `Editar ${form.code}`}
+				title={form === null ? "" : form === "new" ? "Agregar área" : `Editar ${form.code}`}
 			>
 				{form !== null && (
 					<AssetForm
 						key={form === "new" ? "new" : form.id}
-						assetClass={assetClass}
 						siteId={siteId}
 						asset={form === "new" ? null : form}
 						onClose={() => setForm(null)}
-						onDone={(text) => {
+						onDone={(title, text) => {
 							setForm(null);
 							setSelected(new Set());
-							setNotice(text);
+							setNotice({ title, ...(text ? { text } : {}) });
 						}}
 					/>
 				)}
@@ -437,51 +325,54 @@ function EditButton({ code, onClick }: { code: string; onClick: () => void }) {
 	);
 }
 
-/** Datos de una habitación o un equipo, y su salida del inventario. */
+/** Datos de un área y su salida del inventario. */
 function AssetForm({
-	assetClass,
 	siteId,
 	asset,
 	onClose,
 	onDone,
 }: {
-	assetClass: MonthAsset["class"];
 	siteId: string;
 	asset: Asset | null;
 	onClose: () => void;
-	onDone: (notice: string) => void;
+	onDone: (title: string, text?: string) => void;
 }) {
-	const fields = useAssetFields(assetClass, siteId);
+	const { fields, fixed } = useAssetFields(siteId);
 	const refresh = () => queryClient.invalidateQueries({ queryKey: ORDERS_KEY });
 	const archive = useMutation({
 		mutationFn: (id: string) => api<Asset>(`/catalog/assets/${id}/archive`, { method: "POST" }),
 		onSuccess: async (row) => {
 			await Promise.all([refresh(), queryClient.invalidateQueries({ queryKey: ["catalog"] })]);
-			onDone(`${row.code} salió del inventario.`);
+			onDone(`${row.code} salió del inventario`);
 		},
 	});
 	return (
 		<div className="flex flex-col gap-6">
 			<ResourceForm<Asset>
 				bare
-				title={asset ? `Editar ${asset.code}` : INVENTORY[assetClass].add}
+				title={asset ? `Editar ${asset.code}` : "Agregar área"}
 				path="/catalog/assets"
-				fields={fields}
+				fields={fields(asset)}
 				initialRow={asset ? { ...asset } : { status: "active" }}
-				fixed={{ class: assetClass }}
+				fixed={fixed}
 				editing={asset}
 				onClose={onClose}
 				onSaved={(row) => {
 					void refresh();
-					onDone(`Se guardó ${row.code}.`);
+					onDone(
+						`Se guardó ${row.code}`,
+						asset
+							? undefined
+							: "Entra en el próximo ciclo. Para el actual, agrégala en Programación.",
+					);
 				}}
 			/>
 			{asset && (
 				<div className="flex flex-col items-start gap-3 border-t border-rule pt-5">
 					<h3 className="font-semibold">Quitar del inventario</h3>
 					<p className="text-sm text-graphite">
-						No se borra: conserva su historia y se puede restaurar en Catálogo. Sus órdenes
-						pendientes siguen vigentes; si no se van a hacer, quítalas primero en Programación.
+						No se borra: conserva su historia y se puede restaurar en Catálogo. Si está pendiente en
+						el ciclo y no se va a hacer, quítala primero en Programación.
 					</p>
 					{archive.error && (
 						<Message tone="fail" title="No se pudo quitar">
@@ -503,28 +394,24 @@ function AssetForm({
 	);
 }
 
-const describe = (a: MonthAsset | undefined) => a && `${a.name} · ${a.unitName} · ${a.floorName}`;
-
-function RuleRow({
-	asset,
-	groupSize,
+function AreaRow({
+	area,
 	selected,
 	onToggle,
 	onEdit,
 	onData,
 }: {
-	asset: MonthAsset;
-	groupSize: number;
+	area: Area;
 	selected: boolean;
 	onToggle: () => void;
 	onEdit: () => void;
 	onData: () => void;
 }) {
-	const Icon = asset.included ? CheckCircleIcon : HandIcon;
+	const Icon = area.included ? CheckCircleIcon : HandIcon;
 	return (
 		<li
 			className={cx(
-				"grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 px-4 py-2.5 transition-colors lg:grid-cols-[auto_minmax(0,1.3fr)_minmax(0,1.1fr)_minmax(0,1.3fr)_minmax(0,1.2fr)_auto]",
+				"grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 px-4 py-2.5 transition-colors lg:grid-cols-[auto_minmax(0,1.4fr)_minmax(0,1.1fr)_minmax(0,1.2fr)_auto]",
 				selected ? "bg-highlight" : "hover:bg-highlight/35",
 			)}
 		>
@@ -535,42 +422,30 @@ function RuleRow({
 					checked={selected}
 					onChange={onToggle}
 				/>
-				<span className="sr-only">Seleccionar {asset.code}</span>
+				<span className="sr-only">Seleccionar {area.code}</span>
 			</label>
 			<span className="flex min-w-0 flex-col">
-				<span className="font-mono text-sm font-semibold">{asset.code}</span>
-				<span className="text-sm lg:truncate">{asset.name}</span>
+				<span className="font-mono text-sm font-semibold">{area.code}</span>
+				<span className="text-sm lg:truncate">{area.name}</span>
+				<span className="text-xs text-graphite">{area.typeName}</span>
 			</span>
 			<Cell>
 				<span className="truncate font-semibold max-lg:font-normal max-lg:text-graphite">
-					{asset.unitName}
+					{area.unitName}
 				</span>
-				<span className="text-xs text-graphite max-lg:hidden">{asset.floorName}</span>
+				<span className="text-xs text-graphite max-lg:hidden">{area.floorName}</span>
 			</Cell>
 			<Cell>
 				<span
 					className={cx(
 						"inline-flex items-center gap-1.5 font-semibold",
-						asset.included ? "text-ok" : "text-graphite",
+						area.included ? "text-ok" : "text-graphite",
 					)}
 				>
 					<Icon aria-hidden="true" size={16} className="shrink-0" />
-					{asset.included ? everyLabel(asset.everyMonths) : "Solo a mano"}
+					{area.included ? "En cada ciclo" : "Solo a mano"}
 				</span>
-				<span className="text-xs text-graphite">
-					{asset.included && `${dayPreference(asset) || "cualquier día hábil"} · `}
-					{asset.minutes} min
-				</span>
-			</Cell>
-			<Cell>
-				{asset.groupName && (
-					<span className="inline-flex min-w-0 items-center gap-1.5">
-						<LinkIcon aria-hidden="true" size={16} className="shrink-0 text-brand" />
-						<span className="truncate">
-							{asset.groupName} <span className="text-xs text-graphite">({groupSize})</span>
-						</span>
-					</span>
-				)}
+				<span className="text-xs text-graphite">{area.ownMinutes ?? area.typeMinutes} min</span>
 			</Cell>
 			<span className="flex max-lg:col-start-3 max-lg:row-start-1">
 				<button
@@ -580,9 +455,9 @@ function RuleRow({
 				>
 					<SlidersHorizontalIcon aria-hidden="true" size={18} />
 					<span className="max-lg:sr-only">Parámetros</span>
-					<span className="sr-only"> de {asset.code}</span>
+					<span className="sr-only"> de {area.code}</span>
 				</button>
-				<EditButton code={asset.code} onClick={onData} />
+				<EditButton code={area.code} onClick={onData} />
 			</span>
 		</li>
 	);
@@ -596,42 +471,37 @@ function Cell({ children }: { children: ReactNode }) {
 	);
 }
 
-/** Valor que comparten todos; `undefined` si difieren. */
-function common<K extends keyof ScheduleRule>(
-	assets: readonly MonthAsset[],
-	key: K,
-): ScheduleRule[K] | undefined {
-	const first = assets[0]?.[key];
-	return assets.every((a) => a[key] === first) ? first : undefined;
+/** Valor que comparten todas; `undefined` si difieren. */
+function common<K extends keyof AreaRule>(areas: readonly Area[], key: K): AreaRule[K] | undefined {
+	const first = areas[0]?.[key];
+	return areas.every((a) => a[key] === first) ? first : undefined;
 }
-
-const MIXED = "mixed";
-const mixedOption = { value: MIXED, label: "Varios valores (sin cambiar)" };
 
 function RuleForm({
 	siteId,
-	assets,
-	groups,
+	areas,
 	onClose,
 	onSaved,
 }: {
 	siteId: string;
-	assets: MonthAsset[];
-	groups: string[];
+	areas: Area[];
 	onClose: () => void;
 	onSaved: (n: number) => void;
 }) {
-	const [patch, setPatch] = useState<ScheduleRulePatch>({});
-	const [minutesText, setMinutesText] = useState<string | null>(null);
-	const listId = useId();
-	const set = (change: ScheduleRulePatch) => setPatch((p) => ({ ...p, ...change }));
-	const value = <K extends keyof ScheduleRule>(key: K) =>
-		(key in patch ? patch[key] : common(assets, key)) as ScheduleRule[K] | undefined;
+	const [included, setIncluded] = useState(() => common(areas, "included"));
+	/** Nulo mientras no se escriba: lo que no se toca no cambia. */
+	const [minutes, setMinutes] = useState<string | null>(null);
+	const own = common(areas, "ownMinutes");
+	const typeMinutes = [...new Set(areas.map((a) => a.typeMinutes))];
+	const patch: Partial<AreaRule> = {
+		...(included !== undefined && included !== common(areas, "included") ? { included } : {}),
+		...(minutes === null ? {} : { ownMinutes: minutes === "" ? null : Number(minutes) }),
+	};
 	const save = useMutation({
 		mutationFn: () =>
-			api<{ updated: number }>("/monthly/rules", {
+			api<{ updated: number }>("/cycles/rules", {
 				method: "PUT",
-				body: { siteId, assetIds: assets.map((a) => a.id), rule: patch },
+				body: { siteId, assetIds: areas.map((a) => a.id), rule: patch },
 			}),
 		onSuccess: async (r) => {
 			await queryClient.invalidateQueries({ queryKey: ORDERS_KEY });
@@ -639,18 +509,6 @@ function RuleForm({
 		},
 	});
 	const problem = save.error instanceof ApiProblem ? save.error : null;
-	const included = value("included");
-	const every = value("everyMonths");
-	const week = value("preferredWeek");
-	const weekday = value("preferredWeekday");
-	const minutes = value("ownMinutes");
-	const group = value("groupName");
-	const typeMinutes = [...new Set(assets.map((a) => a.typeMinutes))];
-	const pick = (v: number | null | undefined) => (v === undefined ? MIXED : String(v ?? ""));
-	const mixed = (v: unknown) => (v === undefined ? [mixedOption] : []);
-	const everyOptions = [...new Set([...EVERY_MONTHS, ...(every ? [every] : [])])].sort(
-		(a, b) => a - b,
-	);
 	return (
 		<form
 			className="flex flex-col gap-5"
@@ -660,83 +518,23 @@ function RuleForm({
 				else save.mutate();
 			}}
 		>
-			<Segmented
-				legend="Programación automática"
-				size="field"
-				value={included === undefined ? null : included ? "yes" : "no"}
-				onChange={(v) => set({ included: v === "yes" })}
-				options={[
-					{ value: "yes", label: "Incluir" },
-					{ value: "no", label: "Solo a mano" },
-				]}
-			/>
-			{included === false ? (
-				<p className="text-sm text-graphite">
-					No entra al generar el mes. Se puede programar a mano cuando se necesite.
-				</p>
-			) : (
-				<>
-					<Select
-						label="Frecuencia"
-						hint="Se cuenta desde la última visita."
-						options={[
-							...mixed(every),
-							...everyOptions.map((n) => ({ value: String(n), label: everyLabel(n) })),
-						]}
-						value={pick(every)}
-						onChange={(e) =>
-							e.target.value !== MIXED && set({ everyMonths: Number(e.target.value) })
-						}
-					/>
-					<div className="grid grid-cols-2 gap-3">
-						<Select
-							label="Semana preferida"
-							options={[
-								...mixed(week),
-								{ value: "", label: "Cualquiera" },
-								...Object.entries(WEEK_LABELS).map(([v, label]) => ({ value: v, label })),
-							]}
-							value={pick(week)}
-							onChange={(e) =>
-								e.target.value !== MIXED && set({ preferredWeek: Number(e.target.value) || null })
-							}
-						/>
-						<Select
-							label="Día preferido"
-							options={[
-								...mixed(weekday),
-								{ value: "", label: "Cualquiera" },
-								...Object.entries(WEEKDAY_LABELS)
-									.slice(0, 5)
-									.map(([v, label]) => ({ value: v, label })),
-							]}
-							value={pick(weekday)}
-							onChange={(e) =>
-								e.target.value !== MIXED &&
-								set({ preferredWeekday: Number(e.target.value) || null })
-							}
-						/>
-					</div>
-				</>
-			)}
-			<Field
-				label="Programar junto con (grupo)"
-				list={listId}
-				maxLength={60}
-				value={group ?? ""}
-				onChange={(e) => set({ groupName: e.target.value || null })}
-				error={problem?.fieldError("rule.groupName")}
-				hint={
-					group === undefined
-						? "Tienen grupos distintos. Si no escribes nada, no cambian."
-						: "Las habitaciones y los equipos con el mismo nombre de grupo quedan el mismo día."
-				}
-			/>
-			<datalist id={listId}>
-				{groups.map((g) => (
-					<option key={g} value={g} />
-				))}
-			</datalist>
+			<div className="flex flex-col gap-2">
+				<Segmented
+					legend="Al abrir un ciclo"
+					size="field"
+					value={included === undefined ? null : included ? "yes" : "no"}
+					onChange={(v) => setIncluded(v === "yes")}
+					options={[
+						{ value: "yes", label: "Incluir" },
+						{ value: "no", label: "Solo a mano" },
+					]}
+				/>
+				{included === false && (
+					<p className="text-sm text-graphite">
+						No entra sola. Se puede agregar al ciclo en Programación cuando se necesite.
+					</p>
+				)}
+			</div>
 			<Field
 				label="Duración"
 				type="number"
@@ -744,21 +542,16 @@ function RuleForm({
 				min={5}
 				max={600}
 				suffix="min"
-				value={minutesText ?? (minutes === null || minutes === undefined ? "" : String(minutes))}
-				onChange={(e) => {
-					setMinutesText(e.target.value);
-					set({ ownMinutes: e.target.value === "" ? null : Number(e.target.value) });
-				}}
+				value={minutes ?? String(own ?? "")}
+				onChange={(e) => setMinutes(e.target.value)}
 				error={problem?.fieldError("rule.ownMinutes")}
 				hint={
-					minutes === undefined
+					own === undefined
 						? "Tienen duraciones distintas. Si no escribes nada, no cambian."
-						: typeMinutes.length === 1
-							? `Vacía usa la del tipo de activo: ${typeMinutes[0]} min.`
-							: "Vacía usa la del tipo de cada activo."
+						: `${typeMinutes.length === 1 ? `Vacía usa la de su tipo: ${typeMinutes[0]} min.` : "Vacía usa la del tipo de cada área."} Sirve para proponer las horas de la ronda.`
 				}
 			/>
-			{save.error && (
+			{save.error && !problem?.fieldError("rule.ownMinutes") && (
 				<Message tone="fail" title="No se guardaron los parámetros">
 					{problem
 						? (problem.problem.detail ??

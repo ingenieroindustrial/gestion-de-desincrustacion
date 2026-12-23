@@ -1,25 +1,19 @@
 import {
 	ArrowCounterClockwiseIcon,
 	CalendarBlankIcon,
-	CalendarCheckIcon,
 	CheckCircleIcon,
 	ClockIcon,
-	HourglassMediumIcon,
 	NotePencilIcon,
 	SignatureIcon,
+	SirenIcon,
 	WarningIcon,
 } from "@phosphor-icons/react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { useEffect, useMemo, useRef, useState } from "react";
-import { formatDate, formatInteger, formatIsoDay } from "../../../shared/format.ts";
-import {
-	DUE_GROUPS,
-	type DueGroup,
-	dueGroup,
-	dueLabel,
-	todayInBogota,
-} from "../../../shared/work-order/overdue.ts";
+import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
+import { formatInteger, formatIsoDay } from "../../../shared/format.ts";
+import { WORK_ORDER_KIND_LABELS } from "../../../shared/schemas/scheduling.ts";
+import { dueLabel, todayInBogota } from "../../../shared/work-order/overdue.ts";
 import { ApiProblem } from "../../lib/api.ts";
 import { warmRounds } from "../../offline/cache.ts";
 import { submit } from "../../offline/outbox.ts";
@@ -29,18 +23,27 @@ import { cx } from "../../ui/cx.ts";
 import { Dialog } from "../../ui/Dialog.tsx";
 import { Field } from "../../ui/Field.tsx";
 import { EmptyState, Message } from "../../ui/Message.tsx";
-import { CountUp, DrawnCheck, ProgressRing, SkeletonList, step } from "../../ui/motion.tsx";
+import { CountUp, DrawnCheck, SkeletonList, step } from "../../ui/motion.tsx";
 import { OrderStateBadge } from "../../ui/OrderStateBadge.tsx";
 import { OutboxBar } from "../../ui/OutboxBar.tsx";
 import { RoundBadge } from "../../ui/RoundBadge.tsx";
 import { Segmented } from "../../ui/Segmented.tsx";
 import { PageHeader } from "../common/PageHeader.tsx";
 import { ROUNDS_KEY, roundQuery } from "../round/api.ts";
-import { type OrderItem, ORDERS_KEY, useOrders, useOrderSummary } from "../schedule/api.ts";
-import { ClassPicker, type PlaceFilter, PlaceSelects, TeamTag } from "../schedule/filters.tsx";
+import {
+	type OrderItem,
+	ORDERS_KEY,
+	useCycleProgress,
+	useOrders,
+	useOrderSummary,
+} from "../schedule/api.ts";
+import { CycleSummary } from "../schedule/CycleSummary.tsx";
+import { type PlaceFilter, PlaceSelects, TeamTag } from "../schedule/filters.tsx";
 
 /** Rondas que se dejan listas para abrir sin señal. */
 const WARM_ROUNDS = 15;
+/** Filas que se dibujan de una vez; el resto sale con «Mostrar más». */
+const PAGE_ROWS = 60;
 /** Lo que tarda la fila en salir después de marcarla. */
 const LEAVE_MS = 700;
 
@@ -51,7 +54,17 @@ interface Marked {
 	doneOn: string | null;
 }
 
-/** Seguimiento Biomédica (ADR 0028): qué se venció, qué toca hoy y qué ya se realizó. */
+type GroupKey = "urgent" | "overdue" | "cycle";
+const GROUPS: ReadonlyArray<{ key: GroupKey; label: string }> = [
+	{ key: "urgent", label: "Puntuales" },
+	{ key: "overdue", label: "Vencidas" },
+	{ key: "cycle", label: "Áreas del ciclo" },
+];
+/** En el mismo orden en que llegan del servidor (`sort=visit`). */
+const groupOf = (o: OrderItem, today: string): GroupKey =>
+	o.kind !== "scheduled" ? "urgent" : o.scheduledDate < today ? "overdue" : "cycle";
+
+/** Seguimiento Biomédica (ADR 0028 y 0046): qué falta del ciclo y qué ya se realizó, cualquier día. */
 export function FollowUpPage() {
 	const client = useQueryClient();
 	const [view, setView] = useState<"pending" | "done">("pending");
@@ -62,11 +75,21 @@ export function FollowUpPage() {
 	const [error, setError] = useState<{ title: string; detail?: string | undefined } | null>(null);
 	const [dating, setDating] = useState<OrderItem | null>(null);
 	const today = todayInBogota();
+	const [search, setSearch] = useState("");
+	const needle = useDeferredValue(search.trim().toLowerCase());
+	const [limit, setLimit] = useState(PAGE_ROWS);
 	const summary = useOrderSummary(place);
+	const progress = useCycleProgress(place.siteId);
 	const orders = useOrders(
 		view === "pending"
-			? { ...place, statuses: ["scheduled"], sort: "date", dir: "asc" }
-			: { ...place, statuses: ["done", "closed"], sort: "date", dir: "desc" },
+			? { ...place, statuses: ["scheduled"], sort: "visit", dir: "asc" }
+			: {
+					...place,
+					statuses: ["done", "closed"],
+					sort: "done",
+					dir: "desc",
+					q: needle || undefined,
+				},
 		{ offline: true },
 	);
 	const { entries: outbox } = useOutbox();
@@ -77,7 +100,19 @@ export function FollowUpPage() {
 				map.set(e.orderId, e.action);
 		return map;
 	}, [outbox]);
-	const items = useMemo(() => orders.data?.pages.flatMap((p) => p.items) ?? [], [orders.data]);
+	const loaded = useMemo(() => orders.data?.pages.flatMap((p) => p.items) ?? [], [orders.data]);
+	// Lo pendiente se carga completo: se busca al instante y queda disponible sin señal.
+	const { hasNextPage, isFetchingNextPage, isError, fetchNextPage } = orders;
+	useEffect(() => {
+		if (view === "pending" && hasNextPage && !isFetchingNextPage && !isError) void fetchNextPage();
+	}, [view, hasNextPage, isFetchingNextPage, isError, fetchNextPage]);
+	const items = useMemo(
+		() =>
+			view === "pending" && needle
+				? loaded.filter((o) => `${o.assetCode} ${o.assetName}`.toLowerCase().includes(needle))
+				: loaded,
+		[loaded, view, needle],
+	);
 	const counts = summary.data?.counts;
 	const offlineCopy = orders.data?.pages[0]?.offlineCopy;
 
@@ -141,16 +176,19 @@ export function FollowUpPage() {
 	};
 
 	const groups = useMemo(() => {
-		const map = new Map<DueGroup, OrderItem[]>();
+		const map = new Map<GroupKey, OrderItem[]>();
 		for (const o of items) {
-			const key = dueGroup(o.scheduledDate, today);
+			const key = groupOf(o, today);
 			map.set(key, [...(map.get(key) ?? []), o]);
 		}
-		return DUE_GROUPS.flatMap((g) => {
-			const list = map.get(g.key);
-			return list ? [{ ...g, list }] : [];
+		let room = limit;
+		return GROUPS.flatMap((g) => {
+			const all = map.get(g.key) ?? [];
+			const list = all.slice(0, Math.max(0, room));
+			room -= list.length;
+			return list.length ? [{ ...g, list, total: all.length }] : [];
 		});
-	}, [items, today]);
+	}, [items, today, limit]);
 
 	const row = (o: OrderItem, i: number) => (
 		<FollowRow
@@ -171,10 +209,10 @@ export function FollowUpPage() {
 			<PageHeader
 				guide="followUp"
 				title="Seguimiento Biomédica"
-				eyebrow="Realizadas, pendientes y vencimientos"
+				eyebrow="Lo realizado y lo que falta"
 			>
 				<span className="leading-7">
-					Marca cada visita de <TeamTag /> cuando se realice.
+					Marca cada área que termine <TeamTag />, en el orden que sea.
 				</span>
 			</PageHeader>
 			<div className="flex flex-col gap-6 px-4 py-6 md:px-8">
@@ -185,26 +223,21 @@ export function FollowUpPage() {
 					</Message>
 				)}
 
-				<section
-					aria-label="Resumen"
-					className="grid grid-cols-2 gap-3 lg:grid-cols-[auto_repeat(4,minmax(0,1fr))]"
-				>
-					<div className="surface col-span-2 flex items-center gap-4 p-4 lg:col-span-1 lg:pr-8">
-						<ProgressRing
-							value={counts && counts.month > 0 ? counts.doneMonth / counts.month : 0}
-							size={84}
-							stroke={9}
-							label={`${counts?.doneMonth ?? 0} realizadas de ${counts?.month ?? 0} este mes`}
-						>
-							<CountUp value={counts?.doneMonth ?? 0} className="font-mono text-xl font-semibold" />
-						</ProgressRing>
-						<p className="text-sm">
-							<span className="block font-semibold">Realizadas este mes</span>
-							<span className="text-graphite">
-								de {formatInteger(counts?.month ?? 0)} programadas
-							</span>
-						</p>
-					</div>
+				{progress.data && <CycleSummary progress={progress.data} />}
+				{progress.data && !progress.data.cycle && (
+					<Message
+						tone="info"
+						title="Aún no hay un ciclo abierto"
+						action={
+							<Link to="/programacion" className={buttonClasses("secondary")}>
+								Ir a Programación
+							</Link>
+						}
+					>
+						Al abrirlo aparecen aquí todas las áreas por realizar.
+					</Message>
+				)}
+				<section aria-label="Resumen" className="grid grid-cols-2 gap-3 lg:grid-cols-3">
 					<Tile
 						label="Vencidas"
 						value={counts?.overdue ?? 0}
@@ -212,17 +245,11 @@ export function FollowUpPage() {
 						tone={counts?.overdue ? "fail" : "plain"}
 						i={1}
 					/>
-					<Tile label="Para hoy" value={counts?.today ?? 0} Icon={CalendarCheckIcon} i={2} />
-					<Tile
-						label="Próximos 7 días"
-						value={counts?.week ?? 0}
-						Icon={HourglassMediumIcon}
-						i={3}
-					/>
+					<Tile label="Puntuales" value={counts?.urgent ?? 0} Icon={SirenIcon} i={2} />
 					<Link
 						to="/ronda"
 						search={{ ver: counts?.unsigned ? "sign" : "fill" }}
-						className="lift rounded-md text-ink no-underline"
+						className="lift rounded-md text-ink no-underline max-lg:col-span-2"
 					>
 						<Tile
 							label="Rondas por firmar"
@@ -233,7 +260,7 @@ export function FollowUpPage() {
 									? `${formatInteger(counts.unfilled)} ${counts.unfilled === 1 ? "realizada" : "realizadas"} sin llenar`
 									: undefined
 							}
-							i={4}
+							i={3}
 						/>
 					</Link>
 				</section>
@@ -247,16 +274,24 @@ export function FollowUpPage() {
 						onChange={(v) => {
 							setView(v);
 							setLast(null);
+							setLimit(PAGE_ROWS);
 						}}
 						options={[
 							{ value: "pending", label: "Pendientes" },
 							{ value: "done", label: "Realizadas" },
 						]}
 					/>
-					<ClassPicker
+					<Field
+						label="Buscar área"
+						type="search"
 						size="field"
-						value={place.assetClass}
-						onChange={(assetClass) => setPlace((p) => ({ ...p, assetClass }))}
+						placeholder="Código o nombre"
+						className="wide lg:min-w-72 lg:flex-1"
+						value={search}
+						onChange={(e) => {
+							setSearch(e.target.value);
+							setLimit(PAGE_ROWS);
+						}}
 					/>
 					<div className="controls grid w-full grid-cols-3 gap-3 2xl:w-auto 2xl:flex-1">
 						<PlaceSelects
@@ -289,19 +324,26 @@ export function FollowUpPage() {
 				) : items.length === 0 ? (
 					<EmptyState
 						title={
-							view === "pending" ? "No hay visitas pendientes" : "Aún no hay visitas realizadas"
+							needle
+								? "Ninguna área coincide con la búsqueda"
+								: view === "pending"
+									? "No hay áreas pendientes"
+									: "Aún no hay áreas realizadas"
 						}
 						action={
-							view === "pending" && (
+							view === "pending" &&
+							!needle && (
 								<Link to="/programacion" className={buttonClasses("secondary")}>
 									Ver la programación
 								</Link>
 							)
 						}
 					>
-						{view === "pending"
-							? "Todo lo programado con estos filtros está al día."
-							: "Aparecen aquí cuando se marcan como realizadas."}
+						{needle
+							? "Revisa el código o cambia los filtros."
+							: view === "pending"
+								? "Todo lo del ciclo con estos filtros está realizado."
+								: "Aparecen aquí cuando se marcan como realizadas."}
 					</EmptyState>
 				) : view === "pending" ? (
 					groups.map((g) => (
@@ -315,9 +357,7 @@ export function FollowUpPage() {
 							>
 								{g.key === "overdue" && <WarningIcon aria-hidden="true" size={20} weight="fill" />}
 								{g.label}
-								<span className="tabular font-normal text-graphite">
-									{counts ? formatInteger(counts[g.key]) : g.list.length}
-								</span>
+								<span className="tabular font-normal text-graphite">{formatInteger(g.total)}</span>
 							</h2>
 							<ul className="flex flex-col gap-2">{g.list.map(row)}</ul>
 						</section>
@@ -325,7 +365,14 @@ export function FollowUpPage() {
 				) : (
 					<ul className="flex flex-col gap-2">{items.map(row)}</ul>
 				)}
-				{orders.hasNextPage && (
+				{view === "pending" && items.length > limit && (
+					<div className="controls">
+						<Button size="field" variant="secondary" onClick={() => setLimit((n) => n + PAGE_ROWS)}>
+							Mostrar más
+						</Button>
+					</div>
+				)}
+				{view === "done" && orders.hasNextPage && (
 					<div className="controls">
 						<Button
 							size="field"
@@ -428,7 +475,15 @@ function FollowRow({
 	const locked = o.status === "closed" || o.signatures > 0;
 	const shown = leaving ? (state === "done" ? "pending" : "done") : state;
 	// El color sigue a la marca de inmediato: verde al realizarla, naranja o rojo al devolverla.
-	const tone = shown === "done" ? "ok" : o.scheduledDate < today ? "fail" : "pending";
+	const overdue = o.scheduledDate < today;
+	const tone = shown === "done" ? "ok" : overdue ? "fail" : "pending";
+	/** Realizada: su día. Del ciclo: la visita anterior. Puntual o vencida: su fecha límite. */
+	const date =
+		o.status !== "scheduled"
+			? o.doneAt && todayInBogota(new Date(o.doneAt))
+			: o.cycleId && !overdue
+				? o.lastVisit
+				: o.scheduledDate;
 	const { row, text, Icon } = TONES[tone];
 	return (
 		<li
@@ -443,13 +498,22 @@ function FollowRow({
 			<div className="flex flex-col max-sm:col-span-2 max-sm:row-start-2 max-sm:flex-row max-sm:items-baseline max-sm:justify-between sm:max-lg:col-start-2 sm:max-lg:row-start-1 sm:max-lg:items-end">
 				<span className={cx("inline-flex items-center gap-1.5 text-sm font-semibold", text)}>
 					<Icon aria-hidden="true" size={16} weight="fill" className="shrink-0" />
-					{o.status === "scheduled"
-						? dueLabel(o.scheduledDate, today)
-						: o.doneAt && `Hecha ${formatDate(o.doneAt)}`}
+					{o.status !== "scheduled"
+						? "Realizada"
+						: o.cycleId && !overdue
+							? o.lastVisit
+								? "Última visita"
+								: "Sin visitas anteriores"
+							: dueLabel(o.scheduledDate, today)}
 				</span>
-				<time dateTime={o.scheduledDate} className="font-mono text-sm">
-					{formatIsoDay(o.scheduledDate)}
-				</time>
+				{date && (
+					<time dateTime={date} className="font-mono text-sm">
+						{formatIsoDay(date)}
+					</time>
+				)}
+				{o.kind !== "scheduled" && (
+					<span className="text-sm text-graphite">{WORK_ORDER_KIND_LABELS[o.kind]}</span>
+				)}
 			</div>
 			<div className="flex min-w-0 flex-col max-lg:col-start-1 max-lg:row-start-1 max-sm:col-span-2">
 				<span className="font-mono text-lg leading-tight font-semibold">{o.assetCode}</span>
@@ -485,7 +549,7 @@ function FollowRow({
 								{
 									value: "pending",
 									label: "Pendiente",
-									tone: o.scheduledDate < today ? "fail" : "pending",
+									tone: overdue ? "fail" : "pending",
 								},
 								{ value: "done", label: "Realizada", tone: "ok" },
 							]}

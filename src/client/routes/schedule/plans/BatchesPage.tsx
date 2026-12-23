@@ -16,6 +16,7 @@ import { Dialog } from "../../../ui/Dialog.tsx";
 import { EmptyState, Message } from "../../../ui/Message.tsx";
 import { PageHeader } from "../../common/PageHeader.tsx";
 import { ORDERS_KEY } from "../api.ts";
+import { cycleRange } from "../cycle-text.ts";
 import { SiteSelect } from "../filters.tsx";
 import { type Batch, BATCHES_KEY, type BatchStatus, type UndoResult, useBatches } from "./api.ts";
 
@@ -33,6 +34,8 @@ const ACTION_LABELS: Record<string, string> = {
 };
 
 function describe(b: Batch): string {
+	if (b.source === "cycle")
+		return b.summary.cycle ? `Ciclo del ${cycleRange(b.summary.cycle)}` : "Ciclo";
 	if (b.source === "monthly")
 		return b.summary.month
 			? `Programación de ${formatMonth(b.summary.month)}`
@@ -75,8 +78,8 @@ export function BatchesPage({ roles }: { roles: Role[] }) {
 					</Link>
 				}
 			>
-				Cada programación mensual, importación o acción masiva queda como un lote. Deshacerlo
-				cancela las órdenes que siguen pendientes; ninguna se borra.
+				Cada ciclo y cada acción sobre varias órdenes queda aquí. Deshacerlo cancela lo que sigue
+				pendiente; nada se borra.
 			</PageHeader>
 			<div className="flex flex-col gap-5 px-4 py-6 md:px-8">
 				{result && <ResultMessage batch={result.batch} undo={result.undo} />}
@@ -91,8 +94,7 @@ export function BatchesPage({ roles }: { roles: Role[] }) {
 				)}
 				{batches.isSuccess && items.length === 0 && (
 					<EmptyState title="Aún no hay lotes">
-						Aparecen aquí cuando confirmas la programación de un mes, importas un archivo o cambias
-						varias órdenes a la vez.
+						Aparecen aquí cuando abres un ciclo o cambias varias órdenes a la vez.
 					</EmptyState>
 				)}
 				{items.length > 0 && (
@@ -157,7 +159,7 @@ export function BatchesPage({ roles }: { roles: Role[] }) {
 								<li key={b.id} className="flex flex-col gap-1.5 py-3">
 									<div className="flex items-start justify-between gap-3">
 										<span className="font-semibold">{describe(b)}</span>
-										<span className="text-sm tabular-nums">
+										<span className="text-sm whitespace-nowrap tabular-nums">
 											{formatInteger(b.workOrderCount)} OD
 										</span>
 									</div>
@@ -288,9 +290,9 @@ function ConfirmDialog({
 					</p>
 				) : (
 					<p>
-						Las órdenes del lote que siguen pendientes pasan a cancelada. No cuentan en los
-						indicadores y ninguna se borra. Las que ya se realizaron se conservan y se listan al
-						terminar.
+						Las órdenes que siguen pendientes pasan a cancelada: no cuentan en los indicadores y
+						ninguna se borra. Las que ya se realizaron se conservan y se listan al terminar.
+						{b?.source === "cycle" && " El ciclo anterior vuelve a quedar como estaba."}
 					</p>
 				)}
 				<p className="text-graphite">Un lote solo se deshace una vez.</p>

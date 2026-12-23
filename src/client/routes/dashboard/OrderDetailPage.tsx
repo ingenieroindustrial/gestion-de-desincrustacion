@@ -27,6 +27,8 @@ interface OrderDetail {
 	id: string;
 	code: string;
 	status: WorkOrderStatus;
+	/** De un ciclo: `scheduledDate` es su cierre. */
+	cycleId: string | null;
 	scheduledDate: string;
 	doneAt: string | null;
 	doneByName: string | null;
@@ -152,7 +154,8 @@ export function OrderDetailPage({ id }: { id: string }) {
 					<>
 						<ol className="grid gap-3 md:grid-cols-3" aria-label="Avance de la visita">
 							<Step i={0} done Icon={CalendarBlankIcon} title="Programada">
-								Para el {formatIsoDay(data.scheduledDate)}
+								{data.cycleId ? "En el ciclo que cierra el" : "Para el"}{" "}
+								{formatIsoDay(data.scheduledDate)}
 							</Step>
 							<Step
 								i={1}

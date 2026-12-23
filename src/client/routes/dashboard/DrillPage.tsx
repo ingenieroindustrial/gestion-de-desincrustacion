@@ -48,11 +48,11 @@ export function DrillPage({ search }: { search: DrillSearch }) {
 						{data.formula && <span className="block">{data.formula}</span>}
 						{!live && (
 							<span>
-								Programadas del {formatIsoDay(data.from)} al {formatIsoDay(data.to)}
+								Del {formatIsoDay(data.from)} al {formatIsoDay(data.to)}
 								{search.semana ? " (una semana)" : ""} ·{" "}
 							</span>
 						)}
-						{formatInteger(data.total)} {search.indicador === "coverage" ? "activos" : "órdenes"}
+						{formatInteger(data.total)} {search.indicador === "coverage" ? "áreas" : "órdenes"}
 						{data.items.length < data.total
 							? `; se muestran las primeras ${data.items.length}`
 							: ""}
@@ -84,15 +84,15 @@ export function DrillPage({ search }: { search: DrillSearch }) {
 							<thead>
 								<tr className="border-b border-rule text-left text-xs text-graphite">
 									<th scope="col" className="py-2 pr-3 font-semibold">
-										{search.indicador === "coverage" ? "Activo" : "Orden"}
+										{search.indicador === "coverage" ? "Área" : "Orden"}
 									</th>
 									<th scope="col" className="py-2 pr-3 font-semibold">
-										Activo y servicio
+										Área y servicio
 									</th>
 									{search.indicador !== "coverage" && (
 										<>
 											<th scope="col" className="py-2 pr-3 font-semibold">
-												Programada
+												Fecha límite
 											</th>
 											<th scope="col" className="py-2 pr-3 font-semibold">
 												Estado
@@ -116,7 +116,7 @@ export function DrillPage({ search }: { search: DrillSearch }) {
 												item.assetCode
 											)}
 										</td>
-										<td data-label="Activo" className="py-2 pr-3">
+										<td data-label="Área" className="py-2 pr-3">
 											<span className="block">{item.assetName}</span>
 											<span className="text-xs text-graphite">
 												{item.id ? `${item.assetCode} · ` : ""}
@@ -125,7 +125,7 @@ export function DrillPage({ search }: { search: DrillSearch }) {
 										</td>
 										{search.indicador !== "coverage" && (
 											<>
-												<td data-label="Programada" className="py-2 pr-3 whitespace-nowrap">
+												<td data-label="Fecha límite" className="py-2 pr-3 whitespace-nowrap">
 													{item.scheduledDate ? formatIsoDay(item.scheduledDate) : ""}
 													{item.doneAt && (
 														<span className="block text-xs text-graphite">

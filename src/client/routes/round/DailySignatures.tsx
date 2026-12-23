@@ -25,7 +25,7 @@ export function DailySignatures({
 	place,
 }: {
 	visits: readonly SheetVisit[];
-	/** La habitación de la hoja. */
+	/** El área de la hoja. */
 	place: string;
 }) {
 	const [role, setRole] = useState<SignatureRole | null>(null);

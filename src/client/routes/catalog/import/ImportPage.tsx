@@ -76,7 +76,7 @@ function fileRoomsFor(chunk: AssetImportRow[], rooms: Map<string, string>) {
 	return [...out].map(([code, site]) => ({ code, site }));
 }
 
-/** Importación de activos desde Excel o CSV (§4.1): plantilla, previsualización y confirmación. */
+/** Importación de áreas desde Excel o CSV (§4.1): plantilla, previsualización y confirmación. */
 export function ImportPage({ roles }: { roles: Role[] }) {
 	const isAdmin = roles.includes("admin");
 	const types = useCatalogList<AssetType>("asset-types", "/catalog/asset-types");
@@ -99,7 +99,7 @@ export function ImportPage({ roles }: { roles: Role[] }) {
 				units: unitList.filter((u) => u.siteId === s.id).map((u) => u.name),
 			})),
 		});
-		download(blob, "plantilla-activos.xlsx");
+		download(blob, "plantilla-areas.xlsx");
 	}
 
 	async function onFile(event: ChangeEvent<HTMLInputElement>) {
@@ -128,7 +128,7 @@ export function ImportPage({ roles }: { roles: Role[] }) {
 				setStage({
 					kind: "failed",
 					title: "El archivo no tiene filas",
-					detail: "Agrega al menos un activo debajo de los encabezados.",
+					detail: "Agrega al menos un área debajo de los encabezados.",
 				});
 				return;
 			}
@@ -239,7 +239,7 @@ export function ImportPage({ roles }: { roles: Role[] }) {
 						.slice(0, 3)
 						.flatMap((r) => r.errors.map((e) => `Fila ${r.row}: ${e}`)),
 					total.created + total.updated > 0
-						? `Se alcanzaron a guardar ${formatInteger(total.created + total.updated)} activos.`
+						? `Se alcanzaron a guardar ${formatInteger(total.created + total.updated)} áreas.`
 						: "",
 					"Vuelve a cargar el archivo: lo ya importado aparecerá «Sin cambios».",
 				]
@@ -260,16 +260,16 @@ export function ImportPage({ roles }: { roles: Role[] }) {
 					Volver a Activos
 				</Link>
 				<h2 id="importar-titulo" className="text-xl font-semibold text-ink">
-					Importar activos desde Excel
+					Importar áreas desde Excel
 				</h2>
 				<p className="max-w-prose text-sm text-graphite">
-					Carga habitaciones y equipos en bloque. Primero se revisa cada fila contra el catálogo;
-					nada se guarda hasta que confirmes. Si un código ya existe, la fila actualiza ese activo.
+					Carga muchas áreas a la vez. Primero se revisa cada fila contra el catálogo; nada se
+					guarda hasta que confirmes. Si un código ya existe, la fila actualiza esa área.
 				</p>
 			</div>
 
 			{!isAdmin ? (
-				<Message tone="info" title="Solo el Administrador importa activos">
+				<Message tone="info" title="Solo el Administrador importa áreas">
 					Pide al Administrador que cargue el archivo.
 				</Message>
 			) : (
@@ -334,7 +334,7 @@ export function ImportPage({ roles }: { roles: Role[] }) {
 						title="Importación terminada"
 						action={
 							<Link to="/catalogo/activos" className={buttonClasses("secondary")}>
-								Ver activos
+								Ver áreas
 							</Link>
 						}
 					>
@@ -420,7 +420,7 @@ function Preview({
 			) : (
 				<div className="controls flex flex-wrap items-center gap-3">
 					<Button onClick={onCommit}>
-						Importar {formatInteger(writable)} {writable === 1 ? "activo" : "activos"}
+						Importar {formatInteger(writable)} {writable === 1 ? "área" : "áreas"}
 					</Button>
 					<p className="text-sm text-graphite">
 						{formatInteger(counts.create)} nuevos y {formatInteger(counts.update)} actualizados.

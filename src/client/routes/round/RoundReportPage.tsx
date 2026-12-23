@@ -30,7 +30,7 @@ import { RoundBadge } from "../../ui/RoundBadge.tsx";
 import { Segmented } from "../../ui/Segmented.tsx";
 import { MeetsTag } from "../../ui/StatusTag.tsx";
 import { PageHeader } from "../common/PageHeader.tsx";
-import { ClassPicker, type PlaceFilter, PlaceSelects } from "../schedule/filters.tsx";
+import { type PlaceFilter, PlaceSelects } from "../schedule/filters.tsx";
 import { ROUNDS_KEY } from "./api.ts";
 import { DailySignatures } from "./DailySignatures.tsx";
 import { RoundSheet, type SheetVisit } from "./RoundSheet.tsx";
@@ -43,7 +43,7 @@ export interface RoundReportSearch extends PlaceFilter {
 	from?: string | undefined;
 	to?: string | undefined;
 	view?: View | undefined;
-	/** Una sola habitación con sus equipos, o un equipo sin habitación. */
+	/** Una sola área, con los equipos que están en ella. */
 	roomId?: string | undefined;
 }
 
@@ -71,7 +71,7 @@ async function fetchVisits(params: URLSearchParams) {
 	return { items: whole.length > 0 ? whole : items, truncated: true };
 }
 
-/** Nombre de la hoja: la habitación, o el equipo que no está en ninguna. */
+/** Nombre de la hoja: el área, o la que contiene al equipo. */
 const placeOf = ({ order }: Visit) =>
 	order.roomId
 		? `${order.roomCode} · ${order.roomName}`
@@ -82,7 +82,7 @@ const plural = (n: number, one: string, many: string) =>
 
 /**
  * Informe de rondas (ADR 0029 y 0031). Toda visita marcada como realizada entra sola en su fecha;
- * desde aquí se le registra la luminometría. Cada habitación tiene una hoja
+ * desde aquí se le registra la luminometría. Cada área tiene una hoja
  * por día con sus equipos (ADR 0045), y se firma una sola vez.
  */
 export function RoundReportPage({
@@ -104,7 +104,7 @@ export function RoundReportPage({
 	else {
 		params.set("from", from);
 		params.set("to", to);
-		for (const key of ["siteId", "unitId", "roomId", "assetClass"] as const) {
+		for (const key of ["siteId", "unitId", "roomId"] as const) {
 			const value = search[key];
 			if (value) params.set(key, value);
 		}
@@ -145,8 +145,8 @@ export function RoundReportPage({
 					</>
 				}
 			>
-				Una hoja por fecha de realización y habitación. Cada visita realizada se agrega
-				automáticamente a la suya.
+				Una hoja por fecha de realización y área. Cada visita realizada se agrega automáticamente a
+				la suya.
 			</PageHeader>
 			<div className="flex flex-col gap-6 px-4 py-6 md:px-8">
 				{!search.ids && !search.roomId && (
@@ -165,10 +165,6 @@ export function RoundReportPage({
 							error={invalid ? "Debe ser posterior a la inicial." : undefined}
 						/>
 						<PlaceSelects value={search} onChange={onSearch} hideFloor />
-						<ClassPicker
-							value={search.assetClass}
-							onChange={(assetClass) => onSearch({ assetClass })}
-						/>
 					</section>
 				)}
 				{report.isError ? (
@@ -273,7 +269,7 @@ function ReportDays({
 	));
 }
 
-/** La hoja de una habitación en un día: sus visitas y el paso a verla y firmarla. */
+/** La hoja de un área en un día: sus visitas y el paso a verla y firmarla. */
 function ReportCard({
 	report,
 	shown,

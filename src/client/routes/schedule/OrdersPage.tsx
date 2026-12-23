@@ -20,7 +20,7 @@ import { Select } from "../../ui/Select.tsx";
 import { PageHeader } from "../common/PageHeader.tsx";
 import { type OrderItem, useOrders } from "./api.ts";
 import { BulkBar, type BulkResult, BulkResultMessage } from "./BulkBar.tsx";
-import { ClassPicker, PlaceSelects, TeamTag } from "./filters.tsx";
+import { PlaceSelects, TeamTag } from "./filters.tsx";
 import { OrderDialog } from "./OrderDialogs.tsx";
 
 type Filters = Partial<WorkOrderQuery>;
@@ -51,7 +51,7 @@ const statusOf = (f: Filters) =>
 		: (STATUS_FILTERS.find((s) => !s.patch.overdue && s.patch.statuses?.[0] === f.statuses?.[0])
 				?.value ?? "all");
 
-/** Órdenes ya programadas: consultar, mover, cancelar y abrir la ronda de cada una. */
+/** Todas las órdenes: consultar, mover las puntuales, cancelar y abrir la ronda de cada una. */
 export function OrdersPage({ roles }: { roles: Role[] }) {
 	const canWrite = roles.some((r) => r === "coordinator" || r === "biomedical" || r === "admin");
 	const [filters, setFilters] = useState<Filters>(DEFAULT_FILTERS);
@@ -81,7 +81,7 @@ export function OrdersPage({ roles }: { roles: Role[] }) {
 			<PageHeader
 				guide="orders"
 				title="Órdenes"
-				eyebrow="Lo que ya está programado"
+				eyebrow="Órdenes del ciclo y puntuales"
 				actions={
 					<Link
 						to="/programacion/exportar"
@@ -104,14 +104,9 @@ export function OrdersPage({ roles }: { roles: Role[] }) {
 			</PageHeader>
 			<div className="flex flex-col gap-5 px-4 py-6 md:px-8">
 				<section aria-label="Filtros" className="flex flex-col gap-4">
-					<div className="controls flex flex-wrap items-end justify-between gap-3">
-						<ClassPicker
-							value={filters.assetClass}
-							onChange={(assetClass) => update({ assetClass })}
-						/>
+					<div className="controls flex flex-wrap items-end justify-between gap-3 md:hidden">
 						<Button
 							variant="secondary"
-							className="md:hidden"
 							aria-expanded={showFilters}
 							aria-controls={gridId}
 							onClick={() => setShowFilters((v) => !v)}
@@ -170,7 +165,7 @@ export function OrdersPage({ roles }: { roles: Role[] }) {
 							? "Cargando órdenes…"
 							: `${formatInteger(total)} ${total === 1 ? "orden" : "órdenes"}`}
 					</p>
-					{(active > 0 || statusOf(filters) !== "pending" || filters.assetClass) && (
+					{(active > 0 || statusOf(filters) !== "pending") && (
 						<Button
 							variant="quiet"
 							onClick={() =>
@@ -179,7 +174,6 @@ export function OrdersPage({ roles }: { roles: Role[] }) {
 									siteId: undefined,
 									floorId: undefined,
 									unitId: undefined,
-									assetClass: undefined,
 									overdue: undefined,
 									from: undefined,
 									to: undefined,
@@ -219,7 +213,7 @@ export function OrdersPage({ roles }: { roles: Role[] }) {
 							</Link>
 						}
 					>
-						Cambia el estado o las fechas, o genera la programación del mes.
+						Cambia el estado o las fechas, o abre el ciclo en Programación.
 					</EmptyState>
 				) : (
 					<>
@@ -257,7 +251,7 @@ export function OrdersPage({ roles }: { roles: Role[] }) {
 
 // ── Tabla virtualizada ─────────────────────────────────────────────────
 
-/** Fecha programada y, si sigue pendiente, cuánto falta o cuánto lleva vencida. */
+/** Fecha límite (el cierre, si es de un ciclo) y, si sigue pendiente, cuánto falta o cuánto lleva vencida. */
 function When({ o }: { o: OrderItem }) {
 	const today = todayInBogota();
 	return (
@@ -389,18 +383,13 @@ function OrderTable({
 							</th>
 						)}
 						<SortHeader
-							label="Fecha programada"
+							label="Fecha límite"
 							sort="date"
 							filters={filters}
 							onSort={onSort}
 							className={selectable ? "" : "pl-4"}
 						/>
-						<SortHeader
-							label="Habitación o equipo"
-							sort="asset"
-							filters={filters}
-							onSort={onSort}
-						/>
+						<SortHeader label="Área" sort="asset" filters={filters} onSort={onSort} />
 						<th scope="col" className="py-2 pr-3 uppercase">
 							Servicio
 						</th>

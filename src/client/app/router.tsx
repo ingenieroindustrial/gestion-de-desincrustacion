@@ -26,10 +26,6 @@ const AdminUsersPage = lazyNamed(
 	() => import("../routes/admin/AdminUsersPage.tsx"),
 	"AdminUsersPage",
 );
-const ScheduleImportPage = lazyNamed(
-	() => import("../routes/schedule/import/ScheduleImportPage.tsx"),
-	"ScheduleImportPage",
-);
 const BatchesPage = lazyNamed(
 	() => import("../routes/schedule/plans/BatchesPage.tsx"),
 	"BatchesPage",
@@ -43,7 +39,7 @@ const InventoryPage = lazyNamed(
 	() => import("../routes/schedule/InventoryPage.tsx"),
 	"InventoryPage",
 );
-const MonthPage = lazyNamed(() => import("../routes/schedule/MonthPage.tsx"), "MonthPage");
+const CyclePage = lazyNamed(() => import("../routes/schedule/CyclePage.tsx"), "CyclePage");
 const OrdersPage = lazyNamed(() => import("../routes/schedule/OrdersPage.tsx"), "OrdersPage");
 const RoundsPage = lazyNamed(() => import("../routes/round/RoundsPage.tsx"), "RoundsPage");
 const RoundPage = lazyNamed(() => import("../routes/round/RoundPage.tsx"), "RoundPage");
@@ -263,43 +259,21 @@ const assetQrRoute = createRoute({
 const scheduleRoute = createRoute({
 	getParentRoute: () => appRoute,
 	path: "/programacion",
-	component: () => <MonthPage />,
+	component: () => <CyclePage />,
 });
 const inventoryRoute = createRoute({
 	getParentRoute: () => appRoute,
 	path: "/programacion/inventario",
-	validateSearch: z.object({
-		ver: z.enum(["habitaciones", "equipos"]).optional().catch(undefined),
-		buscar: z.string().optional().catch(undefined),
-	}),
+	validateSearch: z.object({ buscar: z.string().optional().catch(undefined) }),
 	component: function Inventory() {
-		const { buscar, ver } = inventoryRoute.useSearch();
-		const navigate = inventoryRoute.useNavigate();
-		return (
-			<InventoryPage
-				key={buscar}
-				initialSearch={buscar ?? ""}
-				assetClass={ver === "equipos" ? "equipment" : "room"}
-				onClass={(c) =>
-					void navigate({
-						search: { ver: c === "room" ? "habitaciones" : "equipos" },
-						replace: true,
-						resetScroll: false,
-					})
-				}
-			/>
-		);
+		const { buscar } = inventoryRoute.useSearch();
+		return <InventoryPage key={buscar} initialSearch={buscar ?? ""} />;
 	},
 });
 const batchesRoute = createRoute({
 	getParentRoute: () => appRoute,
 	path: "/programacion/lotes",
 	component: () => <BatchesPage roles={useCatalogRoles()} />,
-});
-const scheduleImportRoute = createRoute({
-	getParentRoute: () => appRoute,
-	path: "/programacion/importar",
-	component: () => <ScheduleImportPage roles={useCatalogRoles()} />,
 });
 const scheduleExportRoute = createRoute({
 	getParentRoute: () => appRoute,
@@ -356,7 +330,6 @@ const roundReportRoute = createRoute({
 		ids: z.string().optional().catch(undefined),
 		siteId: z.string().optional().catch(undefined),
 		unitId: z.string().optional().catch(undefined),
-		assetClass: z.enum(["room", "equipment"]).optional().catch(undefined),
 		from: isoDateSchema.optional().catch(undefined),
 		to: isoDateSchema.optional().catch(undefined),
 		view: z.enum(["visits", "missing", "unsigned", "sheets"]).optional().catch(undefined),
@@ -405,7 +378,6 @@ export const router = createRouter({
 			inventoryRoute,
 			batchesRoute,
 			holidaysRoute,
-			scheduleImportRoute,
 			scheduleExportRoute,
 			followUpRoute,
 			roundsRoute,

@@ -1,42 +1,10 @@
 import { UsersThreeIcon } from "@phosphor-icons/react";
 import { TEAM_NAME } from "../../../shared/team.ts";
 import type { WorkOrderQuery } from "../../../shared/schemas/work-orders.ts";
-import { Segmented } from "../../ui/Segmented.tsx";
 import { Select } from "../../ui/Select.tsx";
 import { type Floor, type Site, type Unit, useCatalogList } from "../catalog/api.ts";
 
-export type PlaceFilter = Pick<
-	Partial<WorkOrderQuery>,
-	"siteId" | "floorId" | "unitId" | "assetClass"
->;
-
-type ClassChoice = "all" | "room" | "equipment";
-
-/** Todas, solo habitaciones o solo equipos: la misma elección en todas las pantallas. */
-export function ClassPicker({
-	value,
-	onChange,
-	size = "desk",
-}: {
-	value: PlaceFilter["assetClass"];
-	onChange: (value: PlaceFilter["assetClass"]) => void;
-	size?: "field" | "desk";
-}) {
-	return (
-		<Segmented<ClassChoice>
-			legend="Qué ver"
-			hideLegend
-			size={size}
-			value={value ?? "all"}
-			onChange={(v) => onChange(v === "all" ? undefined : v)}
-			options={[
-				{ value: "all", label: "Todas" },
-				{ value: "room", label: "Habitaciones" },
-				{ value: "equipment", label: "Equipos" },
-			]}
-		/>
-	);
-}
+export type PlaceFilter = Pick<Partial<WorkOrderQuery>, "siteId" | "floorId" | "unitId">;
 
 /** Filtro de sede, igual en todas las pestañas. Se ve aunque haya una sola. */
 export function SiteSelect({

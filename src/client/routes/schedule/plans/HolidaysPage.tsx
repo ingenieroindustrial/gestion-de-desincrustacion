@@ -47,8 +47,8 @@ export function HolidaysPage({ roles }: { roles: Role[] }) {
 	return (
 		<>
 			<PageHeader title="Festivos" eyebrow="Configuración">
-				Se calculan cada año con la Ley Emiliani y la Semana Santa. La programación mensual los
-				salta.
+				Se calculan cada año con la Ley Emiliani y la Semana Santa. No cuentan como días hábiles del
+				ciclo.
 			</PageHeader>
 			<div className="grid gap-8 px-4 py-6 md:px-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,20rem)]">
 				<section className="flex flex-col gap-3">
