@@ -849,14 +849,30 @@ input::-ms-reveal {
 	line-height: 1.3;
 }
 .round-sheet h2 {
-	margin-bottom: 0.8em;
-	border: 1px solid var(--line);
-	background: #dfe5ed;
-	padding: 0.45em;
+	font: inherit;
+	letter-spacing: inherit;
+}
+.round-sheet .sheet-format td {
+	padding: 0.2em 0.35em;
 	text-align: center;
-	font-size: 1.25em;
+	font-size: 0.72em;
+	line-height: 1.25;
+}
+.round-sheet .sheet-format .sheet-name {
+	font-size: 1.05em;
 	font-weight: 700;
-	letter-spacing: 0.01em;
+}
+.round-sheet .sheet-format .sheet-responsibles td {
+	font-size: 0.88em;
+}
+.round-sheet .sheet-format .sheet-responsibles th {
+	font-size: 0.9em;
+}
+.round-sheet .sheet-logo img {
+	width: auto;
+	height: 5.4rem;
+	max-height: 21mm;
+	margin: 0 auto;
 }
 .round-sheet .sheet-head {
 	display: grid;
