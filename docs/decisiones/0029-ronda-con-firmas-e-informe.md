@@ -1,6 +1,6 @@
 # 0029 · Ronda actividades desincrustación: formato, luminometría, firmas e informe
 
-- **Estado:** aceptada (22/12/2026). Reemplaza el ADR 0003 (bandas) y la entrega y el acta del ADR 0023. Ajusta §4.3 a §4.6
+- **Estado:** aceptada (22/12/2026). Reemplaza el ADR 0003 (bandas) y la entrega y el acta del ADR 0023. Ajusta §4.3 a §4.6. El encabezado lo agrega el ADR 0047
 - **Origen:** pedidos de Andrés: el formato en papel «sin encabezado», «permitir generar un informe con el estilo de ese formato», «Revisado por permite la firma digital» y que lo marcado como realizado «viaje al informe», por la fecha en que se marcó
 
 ## Decisión
