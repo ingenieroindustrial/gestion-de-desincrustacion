@@ -711,14 +711,6 @@ input::-ms-reveal {
 		transform: scale(0.996, 1.014);
 	}
 }
-@keyframes zero-mop {
-	25% {
-		transform: rotate(-1.6deg);
-	}
-	75% {
-		transform: translateX(1.5%) rotate(1.6deg);
-	}
-}
 @keyframes zero-scrub {
 	30% {
 		transform: translateX(-2%) rotate(-0.8deg);
@@ -808,13 +800,11 @@ input::-ms-reveal {
 	.zero-ready .zero-figure {
 		animation: zero-breathe 2.2s ease-in-out 2;
 	}
-	.zero-ready[data-pose="mop"] .zero-figure {
-		animation: zero-mop 1.4s ease-in-out 3;
-	}
 	.zero-ready[data-pose="kneel"] .zero-figure {
 		animation: zero-scrub 0.9s ease-in-out 4;
 	}
-	.zero-ready:is([data-pose="clipboard"], [data-pose="squeegee"]) .zero-figure {
+	.zero-ready:is([data-pose="clipboard"], [data-pose="squeegee"], [data-pose="monitor"])
+		.zero-figure {
 		animation: zero-nod 2.2s ease-in-out 2;
 	}
 	.zero-ready[data-pose="celebrate"] .zero-figure {
