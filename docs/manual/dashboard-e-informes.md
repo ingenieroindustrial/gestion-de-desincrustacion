@@ -3,9 +3,11 @@
 ## Dashboard
 ![Dashboard](img/zero-tablero-1440.webp)
 
-- **Filtros:** periodo, sede, servicio y tipo de activo. Quedan en la dirección, así que puedes compartir el enlace.
-- **Indicadores:** cumplimiento del programa, realizadas a tiempo, luminometría conforme a la primera, superficies conformes, rondas firmadas y cobertura del mes. Cada tarjeta trae la meta (con la marca «ejemplo» si el Comité no la ha validado), la variación y la tendencia.
-- **Situación actual:** vencidas por antigüedad, rondas sin firmar y cobertura del mes.
+- **Filtros:** periodo, sede, servicio y tipo de área. Quedan en la dirección, así que puedes compartir el enlace.
+- **Indicadores:** cumplimiento del programa, realizadas a tiempo, luminometría conforme a la primera, superficies conformes, rondas firmadas y cobertura del ciclo. Cada tarjeta trae la meta (con la marca «ejemplo» si el Comité no la ha validado), la variación y la tendencia.
+- **Ciclo:** avance, lo que falta y las áreas realizadas cada día frente a la meta diaria.
+- **Situación actual:** vencidas por antigüedad y rondas sin firmar.
+- Una visita cuenta en el día en que se realizó. Un área sin realizar baja el cumplimiento cuando el ciclo cierra, no antes.
 - **Ver órdenes** abre la lista que forma cada cifra.
 - La línea «Actualizado» dice qué tan frescos están los datos.
 

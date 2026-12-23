@@ -1,6 +1,6 @@
 # 0036 · Inventario de habitaciones e inventario de equipos
 
-- **Estado:** aceptada (22/12/2026). Amplía el ADR 0033 y ajusta el 0010
+- **Estado:** aceptada (22/12/2026). Ajustada por el ADR 0046: un solo inventario de áreas. Amplía el ADR 0033 y ajusta el 0010
 - **Origen:** pedido de Andrés: «En programación coloca algo como inventario de equipos y otro que sea inventario de habitaciones […] y que la programación esté asociada a esos dos inventarios»
 
 ## Decisión

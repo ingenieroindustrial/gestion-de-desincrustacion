@@ -1,6 +1,6 @@
 # 0033 · Parámetros de la programación automática
 
-- **Estado:** aceptada (22/12/2026). Amplía el ADR 0027
+- **Estado:** aceptada (22/12/2026). **Reemplazada por el ADR 0046**. Amplía el ADR 0027
 - **Origen:** pedido de Andrés: «El coordinador o quien programe debe poder parametrizar habitaciones y equipos para que estos se asocien en la programación automática»
 
 ## Decisión

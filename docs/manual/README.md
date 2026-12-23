@@ -5,13 +5,13 @@ Cada rol ve solo su menú. Empieza por la guía de tu rol.
 | Rol | Qué hace en la aplicación | Guía |
 |---|---|---|
 | Administrador | Usuarios, catálogo, configuración y política de firma | [Administración](administracion.md) |
-| Líder de desincrustación | Programa el mes y sigue las órdenes | [Programación y órdenes](programacion-coordinacion.md) |
+| Líder de desincrustación | Abre el ciclo y sigue lo que falta | [Programación y órdenes](programacion-coordinacion.md) |
 | Biomédico | Marca las visitas y registra la ronda con luminometría y firmas | [Seguimiento Biomédica](campo-biomedica.md) · [Ronda e informe](ronda-e-informe.md) |
 | Calidad, Gerencia | Consultan el Dashboard y, Calidad, las rondas | [Dashboard e informes](dashboard-e-informes.md) |
 
 La tabla completa de permisos está en [Roles y permisos](roles.md).
 
-El recorrido del mes: **Programación** propone y confirma las fechas, **Seguimiento Biomédica** marca lo realizado, la visita se agrega automáticamente al **informe de rondas** y ahí se registran la luminometría y las firmas.
+El recorrido del ciclo: **Programación** lo abre con todas las áreas, **Seguimiento Biomédica** marca lo realizado cada día, la visita se agrega automáticamente al **informe de rondas** y ahí se registran la luminometría y las firmas.
 
 Para el equipo técnico: [Usuarios de staging y previews](usuarios-entorno.md) · [Guía de salida a producción](guia-produccion.md).
 
