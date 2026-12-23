@@ -35,7 +35,8 @@ const MATRIX: { path: string; allowed: Role[] }[] = [
 	{ path: "/work-orders", allowed: [...OPERATE, "quality"] },
 	{ path: "/work-orders/summary", allowed: [...OPERATE, "quality"] },
 	{ path: "/schedule-batches", allowed: [...OPERATE, "quality"] },
-	{ path: "/monthly/context", allowed: OPERATE },
+	{ path: "/cycles/context", allowed: OPERATE },
+	{ path: "/cycles/progress", allowed: [...OPERATE, "quality", "management"] },
 ];
 
 const PASSWORD = "Clave-Matriz-2026";
@@ -76,8 +77,8 @@ describe("matriz de autorización por rol", () => {
 				"/rounds/no-existe",
 				"/rounds/no-existe/signatures",
 				"/rounds/no-existe/addenda",
-				"/monthly/confirm",
-				"/schedule-batches",
+				"/cycles",
+				"/schedule-batches/no-existe/undo",
 			]) {
 				const { status } = await clients.get(role)!.request("POST", `/api/v1${path}`, {});
 				if (OPERATE.includes(role)) expect([401, 403], `${role} ${path}`).not.toContain(status);

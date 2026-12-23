@@ -4,90 +4,88 @@ import {
 	getJson,
 	login,
 	orders,
+	pendingOf,
 	pickPending,
 	statusOf,
 	USERS,
 } from "./helpers.ts";
 
 /**
- * Flujo completo del rediseño (ADR 0027 a 0029): programar el mes, marcar en Seguimiento
+ * Flujo completo (ADR 0028, 0029 y 0046): abrir el ciclo, marcar en Seguimiento
  * Biomédica, llenar la ronda con luminometría, firmar los tres y ver el informe.
  */
 
-test("programación: propone el mes, lo confirma y las órdenes quedan en Seguimiento", async ({
+interface Progress {
+	today: string;
+	cycles: { id: string; endsOn: string; pending: number }[];
+	cycle: { id: string; endsOn: string; total: number; done: number };
+}
+
+test("programación: cierra el ciclo, abre el siguiente con todas las áreas y lo deshace", async ({
 	page,
 }) => {
 	await login(page, USERS.coordinator);
+	const [site] = await getJson<{ id: string }[]>(page, "/catalog/sites");
+	const progress = () => getJson<Progress>(page, `/cycles/progress?siteId=${site?.id}`);
+	const before = await progress();
 	await page.goto("/programacion");
-	// «Ambos» viene elegido y suma lo de las otras dos vistas.
-	const views = page.getByRole("group", { name: "Ver", exact: true });
-	await expect(views.getByRole("radio", { name: /^Ambos/ })).toBeChecked();
-	const [both, rooms, equipment] = (await views.locator("label").allInnerTexts()).map((t) =>
-		Number(t.replace(/\D/g, "")),
-	);
-	expect(both).toBeGreaterThan(0);
-	expect(both).toBe((rooms ?? 0) + (equipment ?? 0));
-	await page
-		.getByRole("button", { name: /^(Generar programación|Programar lo que falta)$/ })
-		.click();
+	await expect(page.getByRole("heading", { level: 2, name: /^Ciclo del/ })).toBeVisible();
+
+	// Cerrar antes deja lo que falta vencido y habilita el ciclo siguiente.
+	const dialog = page.getByRole("dialog");
+	const yesterday = new Date(Date.parse(before.today) - 86_400_000).toISOString().slice(0, 10);
+	await page.getByRole("button", { name: "Cambiar fecha de cierre" }).click();
+	await dialog.getByLabel("Cierra").fill(yesterday);
+	await expectAccessible(page);
+	await dialog.getByRole("button", { name: "Guardar fecha" }).click();
+	await expect(page.getByText(/^El ciclo cerró y faltan? .* por realizar/)).toBeVisible();
+
+	await page.getByRole("button", { name: "Abrir ciclo siguiente" }).click();
+	await expect(dialog.getByText(/del ciclo anterior quedaron sin realizar/)).toBeVisible();
+	await expect(dialog.getByText(/^Son 45 días/)).toBeVisible();
 	await expectAccessible(page);
 	const [response] = await Promise.all([
-		page.waitForResponse((r) => r.url().endsWith("/monthly/confirm")),
-		page.getByRole("button", { name: "Confirmar programación" }).click(),
+		page.waitForResponse((r) => r.url().endsWith("/api/v1/cycles")),
+		dialog.getByRole("button", { name: "Abrir ciclo" }).click(),
 	]);
 	expect(response.status()).toBe(201);
-	const { batchId, orders: count } = (await response.json()) as { batchId: string; orders: number };
-	expect(count).toBeGreaterThan(0);
-
-	await page.getByRole("link", { name: "Ver en Seguimiento" }).click();
+	const opened = (await response.json()) as { id: string; areas: number; carriedOver: number };
+	expect(opened.carriedOver).toBeGreaterThanOrEqual(before.cycles[0]?.pending ?? 0);
+	await expect(page.getByText(/^Ciclo abierto con [\d.]+ áreas/)).toBeVisible();
 	await expect(
-		page.getByRole("heading", { level: 1, name: "Seguimiento Biomédica" }),
+		page.getByRole("img", { name: new RegExp(`^0 de ${opened.areas} áreas realizadas`) }),
 	).toBeVisible();
-	await expect(page.getByText("GRUPO ELITE").first()).toBeVisible();
 
-	// Deshacer cancela lo pendiente sin borrar nada (ADR 0020).
-	const undo = await page.request.post(`/api/v1/schedule-batches/${batchId}/undo`, { data: {} });
-	expect(((await undo.json()) as { cancelled: number }).cancelled).toBe(count);
+	// Deshacer lo cancela sin borrar y devuelve lo pendiente al ciclo anterior (ADR 0020).
+	const { items } = await getJson<{ items: { id: string; source: string }[] }>(
+		page,
+		`/schedule-batches?siteId=${site?.id}`,
+	);
+	const batch = items.find((b) => b.source === "cycle");
+	const undo = await page.request.post(`/api/v1/schedule-batches/${batch?.id}/undo`, { data: {} });
+	expect(((await undo.json()) as { cancelled: number }).cancelled).toBe(opened.areas);
+	const restored = await page.request.patch(`/api/v1/cycles/${before.cycle.id}`, {
+		data: { endsOn: before.cycle.endsOn },
+	});
+	expect(restored.ok()).toBe(true);
+	expect((await progress()).cycle).toEqual(before.cycle);
 });
 
-test("programación: se agrega y se quita una habitación o un equipo del mes", async ({ page }) => {
-	await login(page, USERS.coordinator);
-	await page.goto("/programacion");
-	const add = page.getByRole("button", { name: /^Agregar / }).first();
-	const code = ((await add.textContent()) ?? "").replace("Agregar", "").trim();
-	const button = (action: string) =>
-		page.getByRole("button", { name: `${action} ${code}`, exact: true });
-
-	// En la propuesta se quita al instante.
-	await button("Agregar").click();
-	await expect(page.getByText(/^Propuesta de 1 (habitación|equipo),/)).toBeVisible();
-	await button("Quitar").click();
-	await expect(page.getByText(/^Propuesta de/)).toBeHidden();
-
-	// Ya confirmada es una orden: se quita con motivo y se puede volver a agregar.
-	await button("Agregar").click();
-	await page.getByRole("button", { name: "Confirmar programación" }).click();
-	await expect(page.getByText("Quedó programada 1 orden")).toBeVisible();
-	await button("Quitar").click();
-	const dialog = page.getByRole("dialog");
-	await dialog.getByLabel("Motivo").fill("En remodelación");
-	await expectAccessible(page);
-	await dialog.getByRole("button", { name: "Quitar del mes" }).click();
-	await expect(dialog).toBeHidden();
-	await expect(button("Agregar")).toBeVisible();
-});
-
-test("seguimiento: marca realizada, deshace y separa habitaciones de equipos", async ({ page }) => {
+test("seguimiento: se busca un área, se marca realizada y se deshace", async ({ page }) => {
 	await login(page, USERS.biomedical);
-	const equipment = await pickPending(page, "equipment");
+	const area = (await orders(page, "statuses=scheduled&round=none&sort=visit")).findLast(
+		(o) => o.cycleId,
+	);
+	if (!area) throw new Error("No hay áreas pendientes en el ciclo.");
 	await page.goto("/seguimiento");
-	await page.getByRole("group", { name: "Qué ver" }).getByText("Equipos").click();
-	const row = page.getByRole("listitem").filter({ hasText: equipment.assetCode }).first();
+	await expect(page.getByRole("heading", { level: 2, name: /^Áreas del ciclo/ })).toBeVisible();
+	await page.getByLabel("Buscar área").fill(area.assetCode);
+	const row = page.getByRole("listitem").filter({ hasText: area.assetCode }).first();
 	await row.getByText("Realizada", { exact: true }).click();
-	await expect(page.getByText(`${equipment.assetCode} quedó realizada hoy`)).toBeVisible();
-	await expect.poll(() => statusOf(page, equipment.id)).toBe("done");
+	await expect(page.getByText(`${area.assetCode} quedó realizada hoy`)).toBeVisible();
+	await expect.poll(() => statusOf(page, area.id)).toBe("done");
 	await page.getByRole("button", { name: "Deshacer" }).click();
-	await expect.poll(() => statusOf(page, equipment.id)).toBe("scheduled");
+	await expect.poll(() => statusOf(page, area.id)).toBe("scheduled");
 });
 
 test("seguimiento sin señal: lo marcado queda en cola y se envía al volver", async ({
@@ -148,10 +146,7 @@ test("ronda: se llena con luminometría, la firman los tres y sale el informe", 
 	await login(page, USERS.biomedical);
 	const room = await pickPending(page, "room");
 	// Solo se puede agregar un equipo realizado el mismo día (ADR 0035).
-	const [equipment] = await orders(
-		page,
-		`statuses=scheduled&round=none&assetClass=equipment&siteId=${room.siteId}`,
-	);
+	const [equipment] = await pendingOf(page, "equipment", `&siteId=${room.siteId}`);
 	if (!equipment) throw new Error("No hay equipos pendientes en la sede.");
 	await page.goto(`/ronda/${room.id}`);
 	const picker = page.getByLabel("Equipo realizado el mismo día");
@@ -215,17 +210,16 @@ test("ronda: se llena con luminometría, la firman los tres y sale el informe", 
 	await expectAccessible(page);
 });
 
-test("informe por habitación: la habitación y sus equipos del día van en una hoja y se firman una vez", async ({
+test("informe por área: el área y sus equipos del día van en una hoja y se firman una vez", async ({
 	page,
 }) => {
 	await login(page, USERS.biomedical);
 	// Una sede con dos equipos y una habitación pendientes; no toda sede los tiene en la semilla.
-	const pending = "statuses=scheduled&round=none&sort=date";
-	const equipment = await orders(page, `${pending}&assetClass=equipment`);
+	const equipment = await pendingOf(page, "equipment");
 	const inside = equipment.find((e) => equipment.filter((o) => o.siteId === e.siteId).length > 1);
 	const other = equipment.find((e) => e.siteId === inside?.siteId && e.id !== inside.id);
 	if (!inside || !other) throw new Error("Faltan equipos pendientes en una misma sede.");
-	const [room] = await orders(page, `${pending}&assetClass=room&siteId=${inside.siteId}`);
+	const [room] = await pendingOf(page, "room", `&siteId=${inside.siteId}`);
 	if (!room) throw new Error("Falta una habitación pendiente en la sede.");
 	// Uno de los equipos está en la habitación; el otro se realiza el mismo día en otra parte.
 	const moved = await page.request.patch(`/api/v1/catalog/assets/${inside.assetId}`, {
@@ -281,13 +275,11 @@ test("informe por habitación: la habitación y sus equipos del día van en una 
 	await expect(sheet.getByRole("img", { name: /Persona de Ejemplo/ })).toHaveCount(2);
 });
 
-test("ronda desde la lista: se llena ahí mismo y se firma una vez por habitación", async ({
-	page,
-}) => {
+test("ronda desde la lista: se llena ahí mismo y se firma una vez por área", async ({ page }) => {
 	await login(page, USERS.biomedical);
 	const room = await pickPending(page, "room");
 	await page.goto("/ronda");
-	await page.getByLabel("Buscar habitación o equipo").fill(room.assetCode);
+	await page.getByLabel("Buscar área").fill(room.assetCode);
 	const row = page.getByRole("listitem").filter({ hasText: room.assetCode }).first();
 	await row.getByRole("button", { name: `Llenar aquí ${room.assetCode}` }).click();
 	const form = page.getByRole("form", { name: `Llenar la ronda de ${room.assetCode}` });
@@ -313,9 +305,9 @@ test("ronda desde la lista: se llena ahí mismo y se firma una vez por habitaci�
 	await expect(page.getByText(`${room.assetCode}: ronda guardada`)).toBeVisible();
 	await expect.poll(() => statusOf(page, room.id)).toBe("done");
 
-	// La misma ronda queda por firmar, y se firma desde un informe por habitación.
+	// La misma ronda queda por firmar, y se firma desde el informe por área.
 	await page.getByRole("button", { name: "Ver las que faltan por firmar" }).click();
-	await page.getByRole("link", { name: "Firmar por habitación" }).click();
+	await page.getByRole("link", { name: "Firmar por área" }).click();
 	const signatures = page.getByRole("region", {
 		name: new RegExp(`^Firmas de ${room.assetCode} `),
 	});

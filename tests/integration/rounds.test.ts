@@ -280,7 +280,6 @@ describe("informe de rondas", () => {
 		expect(all.items[0]?.round).toMatchObject({ specificLocation: "Habitación 412" });
 		expect(all.next).toBeNull();
 		expect(all.items[0]).toMatchObject({ visitDate: today });
-		expect((await get(bio, `${range}&assetClass=equipment`)).items).toHaveLength(0);
 		expect((await get(bio, "ids=w2")).items.map((i) => i.order.code)).toEqual(["DES-T-w2"]);
 		expect((await get(bioSantaAna, range)).items).toEqual([]);
 		expect((await bio.request("GET", "/api/v1/rounds/report")).status).toBe(422);

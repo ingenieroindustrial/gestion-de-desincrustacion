@@ -11,6 +11,19 @@ function respond(status: number, body: unknown) {
 	});
 }
 
+const progress = {
+	siteId: "s1",
+	today: "2026-12-16",
+	goal: 11,
+	days: 45,
+	cycles: [],
+	cycle: { id: "c1", startsOn: "2026-12-01", endsOn: "2027-01-14", total: 20, done: 20 },
+	doneToday: 0,
+	cycleDoneToday: 0,
+	doneByDay: [],
+	holidays: [],
+};
+
 function mockSession(session: unknown) {
 	vi.stubGlobal(
 		"fetch",
@@ -20,8 +33,9 @@ function mockSession(session: unknown) {
 			if (url.includes("/work-orders/summary"))
 				return respond(200, {
 					today: "2026-12-16",
-					counts: { overdue: 0, month: 0, doneMonth: 0 },
+					counts: { overdue: 0, pending: 0, urgent: 0, unsigned: 0, unfilled: 0 },
 				});
+			if (url.includes("/cycles/progress")) return respond(200, progress);
 			if (url.includes("/catalog/")) return respond(200, []);
 			if (url.includes("/work-orders?"))
 				return respond(200, { items: [], nextCursor: null, total: 0 });
@@ -65,7 +79,8 @@ describe("rutas y sesión", () => {
 			await screen.findByRole("heading", { level: 1, name: "Seguimiento Biomédica" }),
 		).toBeInTheDocument();
 		expect(r.state.location.pathname).toBe("/seguimiento");
-		expect(await screen.findByText("No hay visitas pendientes")).toBeInTheDocument();
+		expect(await screen.findByText("No hay áreas pendientes")).toBeInTheDocument();
+		expect(screen.getByText("Todas las áreas quedaron realizadas.")).toBeInTheDocument();
 		expect(
 			screen.getAllByRole("link", { name: "Ronda actividades desincrustación" }).length,
 		).toBeGreaterThan(0);

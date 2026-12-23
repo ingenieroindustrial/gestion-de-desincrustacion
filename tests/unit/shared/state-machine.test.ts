@@ -78,7 +78,7 @@ describe("estados", () => {
 	});
 
 	it("explica los motivos de cancelación automáticos", () => {
-		expect(cancelReasonLabel(CARRIED_OVER)).toMatch(/mes siguiente/);
+		expect(cancelReasonLabel(CARRIED_OVER)).toMatch(/ciclo siguiente/);
 		expect(cancelReasonLabel(BATCH_UNDONE)).toMatch(/deshizo/);
 		expect(cancelReasonLabel("Obra")).toBe("Obra");
 		expect(cancelReasonLabel(null)).toBe("");

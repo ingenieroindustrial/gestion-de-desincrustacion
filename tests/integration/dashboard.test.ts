@@ -34,7 +34,7 @@ interface Dashboard {
 		unsigned: { n: number; overThreshold: number };
 		coverage: { total: number; covered: number };
 	};
-	month: { days: { scheduled: number; done: number }[] };
+	cycle: Record<string, unknown> | null;
 }
 
 async function get(client: Client, query = "") {
@@ -157,7 +157,8 @@ describe("tablero", () => {
 		expect(body.live.unsigned).toMatchObject({ n: 1, overThreshold: 1 });
 		expect(body.live.coverage.total).toBe(2);
 		expect(body.live.coverage.covered).toBeGreaterThanOrEqual(1);
-		expect(body.month.days.at(-1)).toMatchObject({ scheduled: 1, done: 1 });
+		// La sede no ha abierto ningún ciclo.
+		expect(body.cycle).toMatchObject({ siteId: expect.any(String), cycle: null, goal: 11 });
 		expect(body.hotspotMinReadings).toBe(2);
 		expect(body.hotspots).toEqual([expect.objectContaining({ fails: 1, n: 2, failRate: 0.5 })]);
 	});

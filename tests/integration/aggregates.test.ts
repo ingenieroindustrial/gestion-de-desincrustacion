@@ -45,22 +45,22 @@ describe("agregados diarios (ADR 0024)", () => {
 	it("marca el día y servicio de cada cambio y recalcula solo lo marcado", async () => {
 		await run(order, "w1", "2026-11-02", "closed", "2026-11-02T20:00:00Z");
 		await run(order, "w2", "2026-11-02", "scheduled", null);
-		// Realizada el 4 a las 7 p. m. de Bogotá (ya es 5 en UTC): un día tarde.
+		// Cuenta el día en que se realizó (ADR 0046): el 4 a las 7 p. m. de Bogotá (ya es 5 en UTC): un día tarde.
 		await run(order, "w3", "2026-11-03", "done", "2026-11-05T00:00:00Z");
 		const dirty = await env.DB.prepare("SELECT date, unit_id FROM kpi_dirty ORDER BY date").all();
 		expect(dirty.results).toEqual([
 			{ date: "2026-11-02", unit_id: "u1" },
-			{ date: "2026-11-03", unit_id: "u1" },
+			{ date: "2026-11-04", unit_id: "u1" },
 		]);
 
 		expect(await recomputeDirtyKpis(env.DB, 50)).toEqual({ processed: 2, pending: 0 });
 		expect(await daily("program_compliance")).toEqual([
 			{ date: "2026-11-02", unit: "u1", num: 1, den: 2 },
-			{ date: "2026-11-03", unit: "u1", num: 1, den: 1 },
+			{ date: "2026-11-04", unit: "u1", num: 1, den: 1 },
 		]);
 		expect(await daily("timeliness")).toEqual([
 			{ date: "2026-11-02", unit: "u1", num: 1, den: 1 },
-			{ date: "2026-11-03", unit: "u1", num: 0, den: 1 },
+			{ date: "2026-11-04", unit: "u1", num: 0, den: 1 },
 		]);
 
 		// Marcar w2 como realizada solo marca el 2 de noviembre.
@@ -75,6 +75,27 @@ describe("agregados diarios (ADR 0024)", () => {
 			den: 2,
 		});
 		expect((await daily("signed_rounds"))[0]).toMatchObject({ num: 1, den: 2 });
+	});
+
+	it("lo pendiente cuenta en su fecha límite y pasa al día en que se realiza", async () => {
+		await run(order, "ef1", "2026-12-10", "scheduled", null);
+		await recomputeDirtyKpis(env.DB, 50);
+		expect((await daily("program_compliance")).at(-1)).toMatchObject({
+			date: "2026-12-10",
+			num: 0,
+			den: 1,
+		});
+		await run(
+			"UPDATE work_orders SET status = 'done', done_at = '2026-11-20T15:00:00.000Z' WHERE id = 'ef1'",
+		);
+		expect(await recomputeDirtyKpis(env.DB, 50)).toEqual({ processed: 2, pending: 0 });
+		expect((await daily("program_compliance")).at(-1)).toMatchObject({
+			date: "2026-11-20",
+			num: 1,
+			den: 1,
+		});
+		await run("UPDATE work_orders SET cancel_reason = 'batch_undone', staged = 1 WHERE id = 'ef1'");
+		await recomputeDirtyKpis(env.DB, 50);
 	});
 
 	it("cuenta las mediciones de la ronda y marca el servicio anterior y el nuevo al mover la OD", async () => {
@@ -134,7 +155,7 @@ describe("agregados diarios (ADR 0024)", () => {
 		expect(second).toMatchObject({ num: 2, den: 2 });
 	});
 
-	it("una vencida que pasó al mes siguiente cuenta como no realizada; una cancelada con motivo, no", async () => {
+	it("una que pasó al ciclo siguiente cuenta como no realizada; una cancelada con motivo, no", async () => {
 		await run(order, "c1", "2026-09-01", "cancelled", null);
 		await run(order, "c2", "2026-09-01", "cancelled", null);
 		await run("UPDATE work_orders SET cancel_reason = 'carried_over' WHERE id = 'c1'");

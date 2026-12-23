@@ -39,7 +39,7 @@ export interface OrderItem {
 	assetName: string;
 	siteId: string;
 	unitId: string;
-	assetClass: "room" | "equipment";
+	cycleId: string | null;
 	scheduledDate: string;
 	round: "none" | "draft" | "signed";
 	signatures: number;
@@ -55,14 +55,16 @@ export async function getJson<T>(page: Page, path: string): Promise<T> {
 export const orders = async (page: Page, query: string) =>
 	(await getJson<{ items: OrderItem[] }>(page, `/work-orders?${query}`)).items;
 
-/** Una orden pendiente y vencida o para hoy, sin ronda, de la clase pedida. */
-export async function pickPending(page: Page, assetClass: "room" | "equipment") {
-	const list = await orders(
-		page,
-		`statuses=scheduled&round=none&assetClass=${assetClass}&sort=date`,
-	);
-	const [order] = list;
-	if (!order) throw new Error(`No hay órdenes pendientes de ${assetClass} en la semilla.`);
+/** Prefijos de los códigos de la semilla: un espacio con equipos o un equipo suelto. */
+const PREFIX = { room: "HAB-", equipment: "EQ-" } as const;
+
+/** Órdenes pendientes y sin ronda, en el orden de Seguimiento. */
+export const pendingOf = (page: Page, kind: keyof typeof PREFIX, extra = "") =>
+	orders(page, `statuses=scheduled&round=none&sort=visit&q=${PREFIX[kind]}${extra}`);
+
+export async function pickPending(page: Page, kind: keyof typeof PREFIX) {
+	const [order] = await pendingOf(page, kind);
+	if (!order) throw new Error(`No hay órdenes pendientes de ${kind} en la semilla.`);
 	return order;
 }
 

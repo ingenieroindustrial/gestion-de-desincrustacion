@@ -171,7 +171,7 @@ describe("estructura y activos", () => {
 			name: "Otra",
 		});
 		expect(dup.status).toBe(409);
-		expect((await json(dup)).errors).toEqual({ code: ["Ya existe un activo con ese código."] });
+		expect((await json(dup)).errors).toEqual({ code: ["Ya existe un área con ese código."] });
 
 		const wrongType = await admin.request("POST", "/api/v1/catalog/assets", {
 			class: "room",
@@ -181,7 +181,7 @@ describe("estructura y activos", () => {
 			name: "Habitación 302",
 		});
 		expect((await json(wrongType)).errors).toEqual({
-			assetTypeId: ["El tipo elegido no corresponde a la clase del activo."],
+			assetTypeId: ["El tipo elegido no corresponde a la clase del área."],
 		});
 
 		const pumps = await json(await admin.request("GET", "/api/v1/catalog/assets?class=equipment"));
@@ -194,7 +194,7 @@ describe("estructura y activos", () => {
 			roomId: pumps[0]?.id,
 		});
 		expect((await json(inPump)).errors).toEqual({
-			roomId: ["Elige una habitación, no un equipo."],
+			roomId: ["Elige un espacio, no un equipo."],
 		});
 	});
 

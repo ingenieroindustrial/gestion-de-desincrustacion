@@ -100,13 +100,20 @@ const dashboard = {
 		unsigned: { n: 4, oldestHours: 30, overThreshold: 2 },
 		coverage: { total: 100, covered: 90, value: 0.9, target: 0.95, targetIsExample: true },
 	},
-	month: {
-		month: "2026-12",
+	cycle: {
+		siteId: "sk",
 		today: "2026-12-16",
-		days: [
-			{ date: "2026-12-15", scheduled: 8, done: 8 },
-			{ date: "2026-12-16", scheduled: 4, done: 1 },
+		goal: 11,
+		days: 45,
+		cycles: [],
+		cycle: { id: "c1", startsOn: "2026-12-14", endsOn: "2026-12-18", total: 40, done: 12 },
+		doneToday: 4,
+		cycleDoneToday: 4,
+		doneByDay: [
+			{ date: "2026-12-14", n: 11 },
+			{ date: "2026-12-16", n: 4 },
 		],
+		holidays: [],
 	},
 };
 
@@ -230,7 +237,7 @@ afterEach(() => {
 });
 
 describe("tablero", () => {
-	it("muestra el avance del mes, lo pendiente, indicadores, control p, superficies críticas y plano", async () => {
+	it("muestra el avance del ciclo, lo pendiente, indicadores, control p, superficies críticas y plano", async () => {
 		renderAt("/dashboard");
 		const firstPass = await screen.findByRole("region", {
 			name: "Luminometría conforme a la primera",
@@ -243,12 +250,23 @@ describe("tablero", () => {
 		expect(screen.getByRole("region", { name: "Realizadas a tiempo" })).toHaveTextContent(
 			"Sin datos",
 		);
-		expect(screen.getByRole("region", { name: "Cobertura del mes" })).toHaveTextContent(
+		expect(screen.getByRole("region", { name: "Cobertura del ciclo" })).toHaveTextContent(
 			"90 de 100",
 		);
 		expect(screen.getByRole("img", { name: /1 semana\(s\) fuera de control/ })).toBeInTheDocument();
 		expect(screen.getByText("Teclado de la bomba")).toBeInTheDocument();
-		expect(screen.getByRole("img", { name: "9 realizadas de 12 programadas" })).toBeInTheDocument();
+		expect(
+			screen.getByRole("img", { name: "12 de 40 áreas realizadas en el ciclo" }),
+		).toBeInTheDocument();
+		// 28 pendientes más las 4 de hoy en 3 días hábiles: 11 al día, justo la meta.
+		expect(screen.getByText(/Faltan 28 áreas y quedan 3 días hábiles/)).toHaveTextContent(
+			"con 11 al día se termina a tiempo",
+		);
+		expect(screen.getByText("Faltan 7 para la meta del día")).toBeInTheDocument();
+		const days = within(screen.getByRole("list", { name: "Realizadas por día" }));
+		expect(days.getAllByRole("listitem")).toHaveLength(5);
+		expect(days.getByText("14/12/2026: 11 realizadas, cumple la meta")).toBeInTheDocument();
+		expect(days.getByText("17/12/2026: por venir")).toBeInTheDocument();
 		expect(screen.getByRole("region", { name: "Órdenes vencidas" })).toHaveTextContent("6");
 		expect(screen.getByRole("link", { name: "Más de 7 días" })).toHaveAttribute(
 			"href",
