@@ -34,7 +34,7 @@ export const ATP_EXPORT_COLUMNS: ReadonlyArray<{
 	{ key: "site", header: "Sede", width: 16, value: (r) => r.site },
 	{ key: "unit", header: "Servicio", width: 22, value: (r) => r.unit },
 	{ key: "assetCode", header: "Código", width: 14, value: (r) => r.assetCode },
-	{ key: "asset", header: "Habitación o equipo", width: 30, value: (r) => r.asset },
+	{ key: "asset", header: "Área", width: 30, value: (r) => r.asset },
 	{ key: "surface", header: "Superficie", width: 26, value: (r) => r.surface },
 	{ key: "rlu", header: "Valor medido (RLU)", width: 12, value: (r) => r.rlu },
 	{ key: "meets", header: "Resultado", width: 12, value: (r) => meetsText(r.meets) },

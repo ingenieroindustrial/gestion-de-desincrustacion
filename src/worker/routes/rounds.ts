@@ -249,7 +249,6 @@ const reportQuery = z.object({
 	unitId: z.string().max(64).optional(),
 	/** La habitación con los equipos que están en ella. */
 	roomId: z.string().max(64).optional(),
-	assetClass: z.enum(["room", "equipment"]).optional(),
 	after: z.string().max(80).optional(),
 });
 
@@ -291,10 +290,10 @@ export const roundRoutes = new Hono<AppEnv>()
 				WHERE w.staged = 0 AND w.status IN ('done', 'closed')
 				AND (?1 IS NULL OR f.site_id IN (SELECT value FROM json_each(?1)))
 				AND (?2 IS NULL OR w.id IN (SELECT value FROM json_each(?2)))
-				AND (?5 IS NULL OR f.site_id = ?5) AND (?6 IS NULL OR a.unit_id = ?6) AND (?7 IS NULL OR a.class = ?7)
-				AND (?9 IS NULL OR a.id = ?9 OR a.room_id = ?9)
+				AND (?5 IS NULL OR f.site_id = ?5) AND (?6 IS NULL OR a.unit_id = ?6)
+				AND (?8 IS NULL OR a.id = ?8 OR a.room_id = ?8)
 				) WHERE (?3 IS NULL OR visitDate >= ?3) AND (?4 IS NULL OR visitDate <= ?4)
-				AND (?8 IS NULL OR visitDate || '|' || code > ?8)
+				AND (?7 IS NULL OR visitDate || '|' || code > ?7)
 				ORDER BY visitDate, code LIMIT ${REPORT_PAGE + 1}`,
 			)
 			.bind(
@@ -304,7 +303,6 @@ export const roundRoutes = new Hono<AppEnv>()
 				q.to ?? null,
 				q.siteId ?? null,
 				q.unitId ?? null,
-				q.assetClass ?? null,
 				q.after ?? null,
 				q.roomId ?? null,
 			)

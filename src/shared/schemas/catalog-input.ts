@@ -62,7 +62,7 @@ export const unitInput = z.object({
 export const unitUpdate = unitInput.partial();
 
 export const assetTypeInput = z.object({
-	class: z.enum(["room", "equipment"], { error: "Elige si es habitación o equipo." }),
+	class: z.enum(["room", "equipment"], { error: "Elige si es un espacio o un equipo." }),
 	name: name("el nombre del tipo"),
 	checkpointTemplateId: z.string().min(1).nullable(),
 	protocolId: z.string().min(1).nullable(),
@@ -76,8 +76,8 @@ export const assetTypeInput = z.object({
 });
 
 const assetBase = z.object({
-	class: z.enum(["room", "equipment"], { error: "Elige si es habitación o equipo." }),
-	assetTypeId: ref("Elige el tipo de activo."),
+	class: z.enum(["room", "equipment"], { error: "Elige si es un espacio o un equipo." }),
+	assetTypeId: ref("Elige el tipo de área."),
 	unitId: ref("Elige el servicio."),
 	code: z
 		.string({ error: "Escribe el código." })
@@ -86,7 +86,7 @@ const assetBase = z.object({
 		.min(2, "Escribe el código.")
 		.max(40, "Usa máximo 40 caracteres.")
 		.regex(/^[A-Z0-9][A-Z0-9._-]*$/, "Usa letras, números, punto, guion o guion bajo."),
-	name: name("el nombre del activo"),
+	name: name("el nombre del área"),
 	roomId: z.string().min(1).nullable().optional(),
 	roomKind: z.enum(ROOM_KIND_VALUES).nullable().optional(),
 	bedCount: z.number().int("Usa un número entero.").min(0).max(20).nullable().optional(),
@@ -107,7 +107,7 @@ const classFieldsOk = (v: {
 	v.class === undefined ||
 	(v.class === "room" ? !v.roomId : v.roomKind == null && v.bedCount == null);
 const classIssue = {
-	message: "Una habitación no se ubica en otra; un equipo no tiene tipo de habitación ni camas.",
+	message: "Un espacio no se ubica dentro de otro; un equipo no tiene uso del espacio ni camas.",
 	path: ["class"],
 };
 export const assetInput = assetBase.refine(classFieldsOk, classIssue);

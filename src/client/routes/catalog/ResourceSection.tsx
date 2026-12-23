@@ -34,6 +34,11 @@ export type FieldDef = Base &
 
 export type FormValues = Record<string, string | boolean>;
 
+/** Valores que se envían al crear sin mostrarse; pueden depender de lo elegido en el formulario. */
+export type FixedValues =
+	| Record<string, unknown>
+	| ((values: FormValues) => Record<string, unknown>);
+
 export interface Column<T> {
 	header: string;
 	cell: (row: T) => ReactNode;
@@ -68,7 +73,7 @@ export function toBody(fields: FieldDef[], values: FormValues, initial: FormValu
 	for (const f of fields) {
 		if (f.visible && !f.visible(values)) {
 			if (!initial) continue;
-			// Un campo que deja de aplicar se limpia (p. ej. la habitación de un equipo).
+			// Un campo que deja de aplicar se limpia (p. ej. el área donde está un equipo).
 			if (initial[f.name] !== "" && initial[f.name] !== false) body[f.name] = null;
 			continue;
 		}
@@ -215,7 +220,7 @@ export function ResourceForm<T extends { id: string }>({
 	title: string;
 	bare?: boolean;
 	path: string;
-	fixed?: Record<string, unknown> | undefined;
+	fixed?: FixedValues | undefined;
 	fields: FieldDef[];
 	initialRow: Record<string, unknown>;
 	editing: T | null;
@@ -230,7 +235,10 @@ export function ResourceForm<T extends { id: string }>({
 		mutationFn: () =>
 			api<T>(editing ? `${path}/${editing.id}` : path, {
 				method: editing ? "PATCH" : "POST",
-				body: { ...(editing ? {} : fixed), ...toBody(fields, values, editing ? initial : null) },
+				body: {
+					...(editing ? {} : typeof fixed === "function" ? fixed(values) : fixed),
+					...toBody(fields, values, editing ? initial : null),
+				},
 			}),
 		onSuccess: async (row) => {
 			await queryClient.invalidateQueries({ queryKey: ["catalog"] });
@@ -315,8 +323,7 @@ export function ResourceSection<T extends { id: string; active: boolean }>({
 	editExtra,
 	fixedOnCreate,
 }: {
-	/** Valores que se envían al crear sin mostrarse en el formulario (p. ej. la clase del activo). */
-	fixedOnCreate?: Record<string, unknown>;
+	fixedOnCreate?: FixedValues;
 	title: string;
 	/** Sustantivo en singular para botones y avisos: «sede», «activo». */
 	noun: string;
@@ -325,7 +332,7 @@ export function ResourceSection<T extends { id: string; active: boolean }>({
 	queryKey: string;
 	search?: string;
 	columns: Column<T>[];
-	fields: FieldDef[];
+	fields: FieldDef[] | ((editing: T | null) => FieldDef[]);
 	defaults?: Record<string, unknown>;
 	canWrite: boolean;
 	rowName: (row: T) => string;
@@ -382,9 +389,11 @@ export function ResourceSection<T extends { id: string; active: boolean }>({
 			{editing && (
 				<ResourceForm<T>
 					key={editing === "new" ? "new" : editing.id}
-					title={editing === "new" ? `Nuevo ${noun}` : `Editar ${rowName(editing)}`}
+					title={editing === "new" ? `Agregar ${noun}` : `Editar ${rowName(editing)}`}
 					path={path}
-					fields={fields}
+					fields={
+						typeof fields === "function" ? fields(editing === "new" ? null : editing) : fields
+					}
 					initialRow={editing === "new" ? defaults : (editing as Record<string, unknown>)}
 					editing={editing === "new" ? null : editing}
 					onClose={() => setEditing(null)}

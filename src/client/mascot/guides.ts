@@ -7,54 +7,54 @@ export interface GuideStep {
 export const GUIDES = {
 	dashboard: [
 		{
-			title: "Así va el mes",
-			text: "Aquí ves cuántas visitas programadas ya se realizaron, cuáles están vencidas y qué rondas faltan por firmar.",
+			title: "Así va el ciclo",
+			text: "Aquí ves cuántas áreas llevas, si cumples la meta de cada día, qué está vencido y qué rondas faltan por firmar.",
 		},
 		{
 			title: "Cada cifra se puede abrir",
-			text: "Filtra por periodo, sede, servicio o tipo de activo. «Ver órdenes» muestra la lista que forma cada indicador.",
+			text: "Filtra por periodo, sede, servicio o tipo de área. «Ver órdenes» muestra la lista que forma cada indicador.",
 		},
 		{
 			title: "Dónde poner la atención",
-			text: "Más abajo están las superficies que más fallan, cada servicio por semana y el plano con el estado de cada habitación.",
+			text: "Más abajo están las superficies que más fallan, cada servicio por semana y el plano con el estado de cada área.",
 		},
 	],
 	schedule: [
 		{
-			title: "Yo propongo las fechas",
-			text: "Elige la sede, el mes y si van habitaciones, equipos o ambos. «Generar programación» solo incluye lo filtrado y avisa lo que falta.",
+			title: "Abre el ciclo",
+			text: "Todas las áreas de la sede entran juntas y tienen mes y medio. Yo propongo las fechas y tú las puedes cambiar.",
 		},
 		{
-			title: "Tú ajustas",
-			text: "Toca una fila para cambiar su fecha. También puedes agregar o quitar habitaciones y equipos.",
+			title: "Cualquier área, cualquier día",
+			text: "No hay que asignar fechas. El equipo avanza en el orden que quiera y aquí ves si el ritmo alcanza.",
 		},
 		{
-			title: "Nada se guarda hasta confirmar",
-			text: "Revisa la propuesta y toca «Confirmar programación». Desde ahí las visitas aparecen en Seguimiento.",
+			title: "Ajusta lo que haga falta",
+			text: "Agrega o quita áreas, cambia la fecha de cierre y crea una orden puntual para lo que no puede esperar.",
 		},
 	],
 	inventory: [
 		{
 			title: "De aquí sale la programación",
-			text: "Están las habitaciones y los equipos de la clínica. Lo que falte en esta lista no se programa solo.",
+			text: "Están todas las áreas de la clínica. Lo que falte en esta lista no entra al ciclo.",
 		},
 		{
 			title: "Mantén la lista al día",
 			text: "Agrega, edita o quita lo que cambie. Quitar no borra la historia: el Administrador puede restaurarlo.",
 		},
 		{
-			title: "Cada uno con sus parámetros",
-			text: "Define la frecuencia, la semana, el día y el grupo que debe ir el mismo día. Rigen desde la próxima programación.",
+			title: "Decide qué entra solo",
+			text: "«Solo a mano» deja un área por fuera de los ciclos hasta que la agregues. También puedes cambiar su duración.",
 		},
 	],
 	orders: [
 		{
 			title: "Todo lo programado, en una lista",
-			text: "Busca por habitación o equipo y filtra por estado, sede, servicio o fechas.",
+			text: "Busca por área y filtra por estado, sede, servicio o fechas.",
 		},
 		{
 			title: "Varias a la vez",
-			text: "Marca las visitas pendientes que necesites y reprográmalas o cancélalas juntas.",
+			text: "Marca las órdenes pendientes que necesites y cancélalas juntas. Las puntuales también se pueden mover.",
 		},
 		{
 			title: "El código abre el detalle",
@@ -63,8 +63,8 @@ export const GUIDES = {
 	],
 	followUp: [
 		{
-			title: "Lo que toca hacer",
-			text: "En rojo lo vencido, en naranja lo pendiente y en verde lo realizado. Empieza por lo vencido.",
+			title: "Lo que falta del ciclo",
+			text: "Primero lo puntual y lo vencido; después, las áreas que llevan más tiempo sin visita. Puedes hacer cualquiera.",
 		},
 		{
 			title: "Un toque y queda marcada",
@@ -91,7 +91,7 @@ export const GUIDES = {
 	],
 	roundReport: [
 		{
-			title: "Una hoja por habitación y día",
+			title: "Una hoja por área y día",
 			text: "Cada visita realizada se agrega automáticamente aquí, en el día en que se hizo.",
 		},
 		{
@@ -100,7 +100,7 @@ export const GUIDES = {
 		},
 		{
 			title: "Firma una vez e imprime",
-			text: "La firma de la hoja vale para la habitación y sus equipos de ese día. Después puedes imprimirla o guardarla en PDF.",
+			text: "La firma de la hoja vale para el área y los equipos que están en ella. Después puedes imprimirla o guardarla en PDF.",
 		},
 	],
 	reports: [
@@ -120,7 +120,7 @@ export const GUIDES = {
 	catalog: [
 		{
 			title: "La base de todo",
-			text: "Sedes, pisos, servicios, habitaciones, equipos, protocolos y productos se definen aquí.",
+			text: "Sedes, pisos, servicios, áreas, protocolos y productos se definen aquí.",
 		},
 		{
 			title: "Nada se borra",
@@ -148,7 +148,7 @@ export const GUIDES = {
 	settings: [
 		{
 			title: "Las reglas de la clínica",
-			text: "Aquí están el límite de luminometría, los avisos y las reglas de ingreso.",
+			text: "Aquí están la meta diaria, la duración del ciclo, el límite de luminometría, los avisos y las reglas de ingreso.",
 		},
 		{
 			title: "Las metas del Dashboard",
@@ -156,7 +156,7 @@ export const GUIDES = {
 		},
 		{
 			title: "Cada cambio deja huella",
-			text: "Los parámetros guardan su historial. En «Festivos» marca los días en que no se programan visitas.",
+			text: "Los parámetros guardan su historial. En «Festivos» marca los días que no cuentan como hábiles.",
 		},
 	],
 } as const satisfies Record<string, readonly GuideStep[]>;

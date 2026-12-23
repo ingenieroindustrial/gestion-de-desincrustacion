@@ -13,6 +13,8 @@ interface DetailRow {
 	kind: WorkOrderKind;
 	priority: 1 | 2 | 3;
 	scheduledDate: string;
+	/** Orden de un ciclo: `scheduledDate` es su cierre. */
+	cycleId: string | null;
 	doneAt: string | null;
 	doneByName: string | null;
 	closedAt: string | null;
@@ -21,7 +23,6 @@ interface DetailRow {
 	assetId: string;
 	assetCode: string;
 	assetName: string;
-	assetClass: "room" | "equipment";
 	unitName: string;
 	floorName: string;
 	siteId: string;
@@ -39,9 +40,9 @@ export const orderDetailRoutes = new Hono<AppEnv>().use(requireAuth).get("/:id",
 	const db = c.env.DB;
 	const order = await db
 		.prepare(
-			`SELECT w.id, w.code, w.status, w.kind, w.priority, w.scheduled_date AS scheduledDate, w.done_at AS doneAt,
+			`SELECT w.id, w.code, w.status, w.kind, w.priority, w.scheduled_date AS scheduledDate, w.cycle_id AS cycleId, w.done_at AS doneAt,
 			us.full_name AS doneByName, w.closed_at AS closedAt, w.cancel_reason AS cancelReason, w.notes,
-			a.id AS assetId, a.code AS assetCode, a.name AS assetName, a.class AS assetClass, u.name AS unitName,
+			a.id AS assetId, a.code AS assetCode, a.name AS assetName, u.name AS unitName,
 			f.name AS floorName, f.site_id AS siteId, s.name AS siteName, r.id IS NOT NULL AS hasRound,
 			(SELECT COUNT(*) FROM round_readings x WHERE x.round_id = r.id) AS readings,
 			(SELECT COUNT(*) FROM round_readings x WHERE x.round_id = r.id AND x.meets = 0 AND COALESCE(x.retest_meets, 0) = 0) AS failing,

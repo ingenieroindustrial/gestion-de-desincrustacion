@@ -1,11 +1,5 @@
 import { describe, expect, it } from "vite-plus/test";
-import {
-	DUE_GROUPS,
-	dueGroup,
-	dueLabel,
-	isOverdue,
-	todayInBogota,
-} from "../../../src/shared/work-order/overdue.ts";
+import { dueLabel, isOverdue, todayInBogota } from "../../../src/shared/work-order/overdue.ts";
 
 const today = "2027-01-15";
 
@@ -22,15 +16,6 @@ describe("marca VENCIDA", () => {
 });
 
 describe("vencimientos de Seguimiento Biomédica", () => {
-	it("agrupa por cercanía de la fecha", () => {
-		expect(
-			["2027-01-14", today, "2027-01-16", "2027-01-22", "2027-01-23"].map((d) =>
-				dueGroup(d, today),
-			),
-		).toEqual(["overdue", "today", "week", "week", "later"]);
-		expect(DUE_GROUPS.map((g) => g.key)).toEqual(["overdue", "today", "week", "later"]);
-	});
-
 	it("dice cuánto falta o cuánto lleva vencida, también al cambiar de mes", () => {
 		expect(dueLabel(today, today)).toBe("Hoy");
 		expect(dueLabel("2027-01-16", today)).toBe("Mañana");

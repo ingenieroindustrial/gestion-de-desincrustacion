@@ -104,7 +104,7 @@ describe("importación de activos", () => {
 			"error",
 		]);
 		expect(rows[2]?.errors).toContain(
-			"La habitación HAB-999 no existe en el catálogo ni en el archivo.",
+			"El espacio HAB-999 no existe en el catálogo ni en el archivo.",
 		);
 		expect(rows[3]?.errors).toContain("El servicio «Cirugía» no existe en la sede Kennedy.");
 		expect(rows[4]?.errors[0]).toMatch(/es de equipos; revisa la clase/);
@@ -168,7 +168,7 @@ describe("importación de activos", () => {
 		expect(r.status).toBe(422);
 		expect(r.headers.get("content-type")).toContain("application/problem+json");
 		const body = await json(r);
-		expect(body.rows[1]?.errors[0]).toMatch(/ya existe como habitación/);
+		expect(body.rows[1]?.errors[0]).toMatch(/ya existe como espacio/);
 		const n = await env.DB.prepare(
 			"SELECT COUNT(*) AS n FROM assets WHERE code = 'IMP-301'",
 		).first<{ n: number }>();
@@ -181,6 +181,6 @@ describe("importación de activos", () => {
 				rows: [row(2, { code: "IMP-401", name: "Habitación 401" })],
 			}),
 		);
-		expect(rows[0]?.errors).toContain("No tienes permiso para editar activos de Sede Kennedy.");
+		expect(rows[0]?.errors).toContain("No tienes permiso para editar áreas de Sede Kennedy.");
 	});
 });

@@ -1,14 +1,8 @@
-import { ArrowRightIcon, FileTextIcon } from "@phosphor-icons/react";
+import { ArrowRightIcon, FileTextIcon, WarningIcon } from "@phosphor-icons/react";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import type { ReactNode } from "react";
-import {
-	formatDate,
-	formatInteger,
-	formatMonth,
-	formatPercent,
-	formatTime,
-} from "../../../shared/format.ts";
+import { formatDate, formatInteger, formatPercent, formatTime } from "../../../shared/format.ts";
 import { ApiProblem } from "../../lib/api.ts";
 import { Button, buttonClasses } from "../../ui/Button.tsx";
 import { ControlChart } from "../../ui/ControlChart.tsx";
@@ -20,6 +14,9 @@ import { Segmented } from "../../ui/Segmented.tsx";
 import { rolesOf, useSession } from "../../auth/session.ts";
 import { Select } from "../../ui/Select.tsx";
 import { PageHeader } from "../common/PageHeader.tsx";
+import type { CycleProgress } from "../schedule/api.ts";
+import { cycleRange, paceOf, paceText } from "../schedule/cycle-text.ts";
+import { TodayGoal } from "../schedule/CycleSummary.tsx";
 import {
 	type DashboardData,
 	type DashboardSearch,
@@ -27,7 +24,7 @@ import {
 	floorPlanQuery,
 	type PendingCount,
 } from "./api.ts";
-import { FloorPlan, Heatmap, MonthProgress, RankedBars } from "./charts.tsx";
+import { CycleDays, FloorPlan, Heatmap, RankedBars } from "./charts.tsx";
 
 type Weeks = "4" | "8" | "13" | "26";
 const PERIODS: ReadonlyArray<{ value: Weeks; label: string }> = [
@@ -123,32 +120,63 @@ function Unsigned({ data, search }: { data: PendingCount; search: DashboardSearc
 	);
 }
 
-/** Avance del mes en curso: la primera respuesta del tablero. */
-function MonthPanel({ data }: { data: DashboardData["month"] }) {
-	const scheduled = data.days.reduce((n, d) => n + d.scheduled, 0);
-	const done = data.days.reduce((n, d) => n + d.done, 0);
+/** Avance del ciclo en curso: la primera respuesta del tablero. */
+function CyclePanel({ progress }: { progress: CycleProgress | null }) {
+	const pace = progress && paceOf(progress);
+	if (!progress?.cycle || !pace)
+		return (
+			<Panel title="Ciclo de desincrustación">
+				<EmptyState
+					title="Aún no hay un ciclo abierto"
+					action={
+						<Link to="/programacion" className={buttonClasses("secondary")}>
+							Ir a Programación
+						</Link>
+					}
+				>
+					Al abrirlo se ve aquí cuántas áreas se realizan cada día y cuántas faltan.
+				</EmptyState>
+			</Panel>
+		);
+	const { cycle } = progress;
+	const { text, late } = paceText(pace, progress);
 	return (
 		<Panel
-			title={`Avance de ${formatMonth(data.month)}`}
+			title={`Ciclo del ${cycleRange(cycle)}`}
 			actions={
 				<Link to="/seguimiento" className="text-sm font-semibold">
 					Abrir seguimiento
 				</Link>
 			}
 		>
-			<div className="my-auto grid items-center gap-6 max-md:justify-items-center md:grid-cols-[auto_minmax(0,1fr)]">
-				<ProgressRing
-					value={scheduled ? done / scheduled : 0}
-					size={148}
-					stroke={13}
-					label={`${formatInteger(done)} realizadas de ${formatInteger(scheduled)} programadas`}
-				>
-					<span className="flex flex-col">
-						<CountUp value={done} className="font-mono text-3xl font-semibold" />
-						<span className="text-xs text-graphite">de {formatInteger(scheduled)}</span>
-					</span>
-				</ProgressRing>
-				<MonthProgress data={data} />
+			<p
+				className={cx("flex max-w-prose gap-1.5 text-sm", late && "font-semibold text-fail-strong")}
+			>
+				{late && (
+					<WarningIcon aria-hidden="true" size={18} weight="fill" className="mt-0.5 shrink-0" />
+				)}
+				{text}
+			</p>
+			<div className="my-auto grid items-center gap-6 md:grid-cols-[13rem_minmax(0,1fr)]">
+				<div className="flex flex-col items-center gap-5 max-md:flex-row">
+					<ProgressRing
+						value={cycle.total ? cycle.done / cycle.total : 0}
+						size={132}
+						stroke={12}
+						label={`${formatInteger(cycle.done)} de ${formatInteger(cycle.total)} áreas realizadas en el ciclo`}
+					>
+						<span className="flex flex-col">
+							<CountUp value={cycle.done} className="font-mono text-3xl font-semibold" />
+							<span className="text-xs text-graphite">de {formatInteger(cycle.total)}</span>
+						</span>
+					</ProgressRing>
+					{pace.state === "open" && (
+						<div className="w-full min-w-0">
+							<TodayGoal done={progress.doneToday} goal={progress.goal} />
+						</div>
+					)}
+				</div>
+				<CycleDays progress={progress} />
 			</div>
 		</Panel>
 	);
@@ -210,13 +238,13 @@ function Coverage({
 }) {
 	return (
 		<Indicator
-			label="Cobertura del mes"
+			label="Cobertura del ciclo"
 			value={data.value}
 			previous={null}
 			target={data.target}
 			trend={[]}
 			targetIsExample={data.targetIsExample}
-			detail={`${formatInteger(data.covered)} de ${formatInteger(data.total)} habitaciones y equipos visitados`}
+			detail={`${formatInteger(data.covered)} de ${formatInteger(data.total)} áreas visitadas`}
 			action={
 				data.total > data.covered ? (
 					<DrillLink search={search} metric="coverage" label="Ver los que faltan" />
@@ -320,7 +348,7 @@ export function DashboardPage({ search }: { search: DashboardSearch }) {
 					/>
 					<Select
 						className="lg:w-56"
-						label="Tipo de activo"
+						label="Tipo de área"
 						value={search.tipo ?? ""}
 						placeholder="Todos"
 						options={named(data?.filters.assetTypes ?? [])}
@@ -360,7 +388,7 @@ export function DashboardPage({ search }: { search: DashboardSearch }) {
 					)}
 
 					<div className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1fr)_22rem]">
-						<MonthPanel data={data.month} />
+						<CyclePanel progress={data.cycle} />
 						<section
 							aria-label="Situación actual"
 							className="grid gap-4 sm:grid-cols-2 xl:grid-cols-1"

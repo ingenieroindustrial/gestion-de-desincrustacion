@@ -2,14 +2,13 @@ import { describe, expect, it } from "vite-plus/test";
 import {
 	EXPORT_COLUMNS,
 	type ExportOrder,
-	buildIcs,
+	exportDates,
 	exportFileName,
 	exportRow,
-	foldIcsLine,
 	groupSheets,
-	roundSheets,
 	sheetName,
 	toCsv,
+	unitGroups,
 } from "../../../src/shared/export/schedule.ts";
 
 const base: ExportOrder = {
@@ -19,13 +18,14 @@ const base: ExportOrder = {
 	kind: "scheduled",
 	priority: 3,
 	scheduledDate: "2027-01-04",
-	windowStart: "2027-01-04T12:00:00.000Z",
-	windowEnd: "2027-01-04T13:30:00.000Z",
 	notes: null,
 	assetCode: "HAB-301",
 	assetName: "Habitación 301",
-	assetClass: "room",
 	unitName: "Hospitalización 3",
+	floorName: "Piso 3",
+	lastVisit: "2026-11-20",
+	doneAt: null,
+	doneByName: null,
 	siteId: "s1",
 };
 const order = (patch: Partial<ExportOrder>): ExportOrder => ({ ...base, ...patch });
@@ -33,44 +33,50 @@ const sites = new Map([["s1", "Sede Kennedy"]]);
 
 describe("filas de exportación", () => {
 	it("usa los formatos de la interfaz y la hora de Bogotá", () => {
-		const row = exportRow(order({ notes: "Ingreso por derrame" }), sites);
-		expect(row).toMatchObject({
-			date: "04/01/2027",
-			weekday: "lunes",
-			windowStart: "07:00",
-			windowEnd: "08:30",
+		expect(exportRow(order({ notes: "Ingreso por derrame" }), sites)).toMatchObject({
+			due: "04/01/2027",
+			lastVisit: "20/11/2026",
+			doneOn: "",
+			doneBy: "",
 			site: "Sede Kennedy",
-			assetClass: "Habitación",
+			floor: "Piso 3",
+			areaCode: "HAB-301",
 			kind: "Programada",
 			priority: "Normal",
 			status: "Pendiente",
 			team: "GRUPO ELITE",
 			notes: "Ingreso por derrame",
 		});
-		const eq = exportRow(order({ assetClass: "equipment", siteId: "x" }), sites);
-		expect(eq).toMatchObject({ assetClass: "Equipo", site: "", notes: "" });
 	});
 
-	it("comparte encabezados con la plantilla de importación", () => {
-		const headers = EXPORT_COLUMNS.map((c) => c.header);
-		for (const h of [
-			"Código del activo",
-			"Fecha",
-			"Tipo",
-			"Hora de inicio",
-			"Hora de fin",
-			"Prioridad",
-			"Notas",
-		]) {
-			expect(headers).toContain(h);
-		}
+	it("una realizada lleva su día en Bogotá y quién la marcó", () => {
+		const done = order({
+			status: "done",
+			doneAt: "2027-01-03T02:00:00.000Z",
+			doneByName: "Ana Ruiz",
+			siteId: "x",
+			lastVisit: null,
+		});
+		expect(exportRow(done, sites)).toMatchObject({
+			doneOn: "02/01/2027",
+			doneBy: "Ana Ruiz",
+			site: "",
+			lastVisit: "",
+			notes: "",
+		});
+		expect(exportDates(done)).toEqual({ doneOn: "2027-01-02", lastVisit: null, due: "2027-01-04" });
+	});
+
+	it("cada columna sale de la fila", () => {
+		const row = exportRow(order({}), sites);
+		expect(EXPORT_COLUMNS.map((c) => c.key).sort()).toEqual(Object.keys(row).sort());
 	});
 });
 
 describe("CSV", () => {
 	it("usa punto y coma, CRLF y BOM, y escapa comillas y saltos", () => {
 		const csv = toCsv([exportRow(order({ notes: 'Dijo "urgente";\nrevisar' }), sites)]);
-		expect(csv.startsWith("\uFEFFOrden;Fecha;")).toBe(true);
+		expect(csv.startsWith("\uFEFFSede;Piso;Servicio;")).toBe(true);
 		expect(csv.endsWith("\r\n")).toBe(true);
 		expect(csv).toContain('"Dijo ""urgente"";\nrevisar"');
 	});
@@ -83,21 +89,14 @@ describe("CSV", () => {
 
 describe("hojas", () => {
 	const orders = [
-		order({ id: "a", scheduledDate: "2027-01-11", windowStart: "2027-01-11T12:00:00.000Z" }),
-		order({ id: "b", unitName: "UCI Adultos" }),
-		order({ id: "c", windowStart: "2027-01-04T11:00:00.000Z" }),
+		order({ id: "a", unitName: "UCI Adultos" }),
+		order({ id: "b", assetCode: "HAB-1001" }),
+		order({ id: "c" }),
 	];
 
-	it("una sola hoja en orden de fecha y hora", () => {
+	it("una sola hoja por servicio y área", () => {
 		const [sheet] = groupSheets(orders, "single");
 		expect(sheet?.orders.map((o) => o.id)).toEqual(["c", "b", "a"]);
-	});
-
-	it("una hoja por semana", () => {
-		expect(groupSheets(orders, "week").map((g) => [g.name, g.orders.length])).toEqual([
-			["Semana del 04 01", 2],
-			["Semana del 11 01", 1],
-		]);
 	});
 
 	it("una hoja por servicio", () => {
@@ -119,69 +118,25 @@ describe("hojas", () => {
 	});
 });
 
-describe("ronda", () => {
-	it("agrupa por día y servicio y omite las canceladas", () => {
-		const days = roundSheets([
+describe("recorrido", () => {
+	it("no junta dos sedes con el mismo servicio", () => {
+		const groups = unitGroups([
 			order({ id: "a", unitName: "UCI Adultos" }),
 			order({ id: "b" }),
-			order({ id: "c", status: "cancelled" }),
-			order({ id: "d", scheduledDate: "2027-01-05", windowStart: "2027-01-05T12:00:00.000Z" }),
+			order({ id: "c", siteId: "s2", assetCode: "SA-1" }),
 		]);
-		expect(
-			days.map((d) => [d.date, d.units.map((u) => [u.unitName, u.orders.map((o) => o.id)])]),
-		).toEqual([
-			[
-				"2027-01-04",
-				[
-					["Hospitalización 3", ["b"]],
-					["UCI Adultos", ["a"]],
-				],
-			],
-			["2027-01-05", [["Hospitalización 3", ["d"]]]],
+		expect(groups.map((u) => [u.siteId, u.unitName, u.orders.map((o) => o.id)])).toEqual([
+			["s1", "Hospitalización 3", ["b"]],
+			["s2", "Hospitalización 3", ["c"]],
+			["s1", "UCI Adultos", ["a"]],
 		]);
-	});
-});
-
-describe("calendario .ics", () => {
-	const ics = buildIcs(
-		[
-			order({ notes: "Aislamiento, contacto; revisar\nbaño" }),
-			order({ id: "0190-b", status: "cancelled" }),
-		],
-		{ calendarName: "Sede Kennedy", now: "2027-01-01T05:00:00.000Z" },
-	);
-	const unfolded = ics.replace(/\r\n /g, "");
-
-	it("produce eventos válidos en UTC con UID estable", () => {
-		expect(ics.startsWith("BEGIN:VCALENDAR\r\nVERSION:2.0\r\n")).toBe(true);
-		expect(ics.endsWith("END:VCALENDAR\r\n")).toBe(true);
-		expect(unfolded).toContain("UID:0190-a@gestion-desincrustacion");
-		expect(unfolded).toContain("DTSTART:20270104T120000Z");
-		expect(unfolded).toContain("DTEND:20270104T133000Z");
-		expect(unfolded).toContain("DTSTAMP:20270101T050000Z");
-		expect(unfolded).toContain("SUMMARY:HAB-301 · Habitación 301");
-	});
-
-	it("escapa texto y marca las canceladas", () => {
-		expect(unfolded).toContain("Notas: Aislamiento\\, contacto\\; revisar\\nbaño");
-		expect(unfolded).toContain("STATUS:CANCELLED");
-		expect(unfolded).toContain("Equipo: GRUPO ELITE");
-	});
-
-	it("pliega líneas largas sin partir caracteres", () => {
-		const line = `DESCRIPTION:${"ñ".repeat(80)}`;
-		const folded = foldIcsLine(line);
-		const encoder = new TextEncoder();
-		for (const part of folded.split("\r\n"))
-			expect(encoder.encode(part).length).toBeLessThanOrEqual(75);
-		expect(folded.replace(/\r\n /g, "")).toBe(line);
 	});
 });
 
 describe("nombres de archivo", () => {
 	it("quita tildes y símbolos", () => {
-		expect(exportFileName(["Programación", "Cuadrilla Santa Ana", "2027-01-01"], "ics")).toBe(
-			"programacion-cuadrilla-santa-ana-2027-01-01.ics",
+		expect(exportFileName(["Programación", "Cuadrilla Santa Ana", "2027-01-01"], "xlsx")).toBe(
+			"programacion-cuadrilla-santa-ana-2027-01-01.xlsx",
 		);
 		expect(exportFileName(["—"], "csv")).toBe("programacion.csv");
 	});

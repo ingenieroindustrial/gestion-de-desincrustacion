@@ -21,14 +21,14 @@ export const TERMINAL_STATUSES: ReadonlySet<WorkOrderStatus> = new Set(["closed"
 /** La OD se puede mover, editar o cancelar: todavía no se ha realizado. */
 export const isPending = (status: WorkOrderStatus) => status === "scheduled";
 
-/** Motivo de cancelación de una vencida que pasó a la programación del mes siguiente (ADR 0027). */
+/** Motivo de cancelación de una orden que no se realizó antes de cerrar su ciclo (ADR 0046). */
 export const CARRIED_OVER = "carried_over";
 /** Motivo de cancelación de las OD de un lote deshecho (ADR 0020). */
 export const BATCH_UNDONE = "batch_undone";
 
 /** Texto de un motivo de cancelación; los automáticos llevan un texto propio. */
 export function cancelReasonLabel(reason: string | null): string {
-	if (reason === CARRIED_OVER) return "No se realizó y pasó a la programación del mes siguiente";
+	if (reason === CARRIED_OVER) return "No se realizó y pasó al ciclo siguiente";
 	if (reason === BATCH_UNDONE) return "Se deshizo la programación";
 	return reason ?? "";
 }

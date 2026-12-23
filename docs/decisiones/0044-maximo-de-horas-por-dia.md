@@ -1,6 +1,6 @@
 # 0044 · Máximo de 10 horas de actividades por día
 
-- **Estado:** aceptada (22/12/2026). Ajusta los ADR 0027 y 0033
+- **Estado:** aceptada (22/12/2026). **Reemplazada por el ADR 0046**. Ajusta los ADR 0027 y 0033
 - **Origen:** pedido de Andrés: la suma de todas las actividades del día no pasa de 10 horas
 
 ## Decisión

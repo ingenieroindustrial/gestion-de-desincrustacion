@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { WORK_ORDER_STATUSES } from "../work-order/states.ts";
 import { hhmmSchema, isoDateSchema, minutesOfDay } from "./common.ts";
-import { WORK_ORDER_KINDS } from "./scheduling.ts";
+import { URGENT_KINDS, WORK_ORDER_KINDS } from "./scheduling.ts";
 
 /**
  * Programación manual y acciones masivas (§4.2). Las fechas de calendario van en
@@ -59,13 +59,11 @@ const priority = z.union([z.literal(1), z.literal(2), z.literal(3)], {
 	error: "Elige la prioridad.",
 });
 
-/** OD manual. Sin horas, se usa la jornada de 7:00 a 17:00. */
+/** OD puntual, fuera del ciclo. Sin horas, se usa la jornada de 7:00 a 17:00. */
 export const workOrderCreateSchema = z
 	.object({
-		assetId: z
-			.string({ error: "Elige la habitación o el equipo." })
-			.min(1, "Elige la habitación o el equipo."),
-		kind: z.enum(WORK_ORDER_KINDS, { error: "Elige el tipo de orden." }),
+		assetId: z.string({ error: "Elige el área." }).min(1, "Elige el área."),
+		kind: z.enum(URGENT_KINDS, { error: "Elige el tipo de orden." }),
 		scheduledDate: isoDateSchema,
 		windowStart: hhmmSchema.optional(),
 		windowEnd: hhmmSchema.optional(),
@@ -127,7 +125,7 @@ export const BULK_ACTION_LABELS = {
 export const workOrderQuerySchema = z.object({
 	siteId: z.string().min(1).optional(),
 	unitId: z.string().min(1).optional(),
-	assetClass: z.enum(["room", "equipment"]).optional(),
+	cycleId: z.string().min(1).optional(),
 	floorId: z.string().min(1).optional(),
 	/** Solo vencidas: pendientes con la fecha programada en el pasado. */
 	overdue: z.boolean().optional(),
@@ -138,7 +136,7 @@ export const workOrderQuerySchema = z.object({
 	from: isoDateSchema.optional(),
 	to: isoDateSchema.optional(),
 	q: z.string().trim().max(60).optional(),
-	sort: z.enum(["date", "code", "asset", "status"]).default("date"),
+	sort: z.enum(["date", "code", "asset", "status", "visit", "done"]).default("date"),
 	dir: z.enum(["asc", "desc"]).default("asc"),
 });
 export type WorkOrderQuery = z.infer<typeof workOrderQuerySchema>;

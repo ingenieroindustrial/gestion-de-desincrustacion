@@ -9,16 +9,12 @@ import { ApiError, onError, problemResponse } from "./http/problem.ts";
 import { adminUserRoutes } from "./routes/admin-users.ts";
 import { authRoutes } from "./routes/auth.ts";
 import { catalogRoutes } from "./routes/catalog.ts";
-import {
-	holidayRoutes,
-	scheduleBatchRoutes,
-	scheduleImportRoutes,
-} from "./routes/schedule-batches.ts";
+import { holidayRoutes, scheduleBatchRoutes } from "./routes/schedule-batches.ts";
 import { workOrderRoutes } from "./routes/work-orders.ts";
 import { dashboardRoutes } from "./routes/dashboard.ts";
 import { configRoutes } from "./routes/config.ts";
 import { notificationRoutes } from "./routes/notifications.ts";
-import { monthlyRoutes } from "./routes/monthly.ts";
+import { cycleRoutes } from "./routes/cycles.ts";
 import { orderDetailRoutes } from "./routes/order-detail.ts";
 import { reportRoutes } from "./routes/reports.ts";
 import { roundRoutes } from "./routes/rounds.ts";
@@ -83,11 +79,10 @@ export function createApp() {
 	app.route(`/api/${API_VERSION}/dashboard`, dashboardRoutes);
 	app.route(`/api/${API_VERSION}/catalog`, catalogRoutes);
 	app.route(`/api/${API_VERSION}/work-orders`, workOrderRoutes);
-	app.route(`/api/${API_VERSION}/monthly`, monthlyRoutes);
+	app.route(`/api/${API_VERSION}/cycles`, cycleRoutes);
 	app.route(`/api/${API_VERSION}/rounds`, roundRoutes);
 	app.route(`/api/${API_VERSION}/schedule-batches`, scheduleBatchRoutes);
 	app.route(`/api/${API_VERSION}/holidays`, holidayRoutes);
-	app.route(`/api/${API_VERSION}/schedule-imports`, scheduleImportRoutes);
 	app.route(`/api/${API_VERSION}/legal`, legalRoutes);
 	app.route(`/api/${API_VERSION}/admin/signature-policies`, signaturePolicyRoutes);
 	app.route(`/api/${API_VERSION}/admin/config`, configRoutes);

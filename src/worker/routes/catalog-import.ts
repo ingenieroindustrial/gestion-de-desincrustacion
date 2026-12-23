@@ -131,10 +131,10 @@ async function planChunk(
 
 		const type = typeByName.get(normalizeText(r.assetType));
 		if (r.assetType && !type)
-			errors.push(`El tipo de activo «${r.assetType}» no existe en el catálogo.`);
+			errors.push(`El tipo de área «${r.assetType}» no existe en el catálogo.`);
 		else if (type && r.class && type.class !== r.class) {
 			errors.push(
-				`El tipo «${type.name}» es de ${type.class === "room" ? "habitaciones" : "equipos"}; revisa la clase.`,
+				`El tipo «${type.name}» es de ${type.class === "room" ? "espacios" : "equipos"}; revisa la clase.`,
 			);
 		}
 
@@ -144,13 +144,13 @@ async function planChunk(
 		else if (r.unit && !unit)
 			errors.push(`El servicio «${r.unit}» no existe en la sede ${r.site}.`);
 		if (unit && scope !== null && !scope.has(unit.siteId)) {
-			errors.push(`No tienes permiso para editar activos de ${unit.siteName}.`);
+			errors.push(`No tienes permiso para editar áreas de ${unit.siteName}.`);
 		}
 
 		const existing = r.code ? (assetByCode.get(r.code) ?? null) : null;
 		if (existing && r.class && existing.class !== r.class) {
 			errors.push(
-				`El código ${r.code} ya existe como ${existing.class === "room" ? "habitación" : "equipo"}; la clase no se puede cambiar.`,
+				`El código ${r.code} ya existe como ${existing.class === "room" ? "espacio" : "equipo"}; la clase no se puede cambiar.`,
 			);
 		}
 		if (existing && scope !== null && !scope.has(existing.siteId)) {
@@ -160,23 +160,23 @@ async function planChunk(
 		let roomId: string | null = null;
 		if (r.class === "room") {
 			if (r.room)
-				errors.push("Una habitación no se ubica en otra: deja vacía la columna Habitación.");
+				errors.push("Un espacio no se ubica dentro de otro: deja vacía la columna «Dentro de».");
 		} else if (r.class === "equipment") {
 			if (r.roomKind || r.bedCount !== null)
-				errors.push("Un equipo no lleva tipo de habitación ni camas.");
+				errors.push("Un equipo no lleva uso del espacio ni camas.");
 			if (r.room) {
 				const room = assetByCode.get(r.room);
 				const inFile = fileRooms.get(r.room);
 				if (room) {
 					if (room.class !== "room")
-						errors.push(`El código ${r.room} es un equipo, no una habitación.`);
+						errors.push(`El código ${r.room} es un equipo, no un espacio.`);
 					else if (unit && room.siteId !== unit.siteId)
-						errors.push(`La habitación ${r.room} está en otra sede.`);
+						errors.push(`El espacio ${r.room} está en otra sede.`);
 					else roomId = room.id;
 				} else if (inFile === undefined) {
-					errors.push(`La habitación ${r.room} no existe en el catálogo ni en el archivo.`);
+					errors.push(`El espacio ${r.room} no existe en el catálogo ni en el archivo.`);
 				} else if (inFile !== siteKey) {
-					errors.push(`La habitación ${r.room} está en otra sede.`);
+					errors.push(`El espacio ${r.room} está en otra sede.`);
 				}
 			}
 		}
@@ -249,7 +249,7 @@ function requireAdmin(user: CurrentUser) {
 			403,
 			"forbidden",
 			"No tienes permiso",
-			"Solo el Administrador importa activos.",
+			"Solo el Administrador importa áreas.",
 		);
 	}
 }

@@ -88,7 +88,7 @@ export function BulkBar({
 						label="Días"
 						type="number"
 						inputMode="numeric"
-						hint="Negativo para adelantar."
+						hint="Negativo para adelantar. Solo mueve las puntuales."
 						value={days}
 						onChange={(e) => setDays(e.target.value)}
 						error={fieldError("days")}
@@ -114,8 +114,7 @@ export function BulkBar({
 			</form>
 			{action === "cancel" && (
 				<p className="text-sm text-graphite">
-					Cancelar no se puede deshacer. Mover, reasignar y cambiar la ventana sí, mientras la orden
-					no empiece.
+					Cancelar no se puede deshacer. Mover sí, mientras la orden no se realice.
 				</p>
 			)}
 			{error && !error.problem.errors && (

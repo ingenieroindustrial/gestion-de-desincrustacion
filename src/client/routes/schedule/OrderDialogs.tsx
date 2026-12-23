@@ -3,11 +3,7 @@ import { useMutation } from "@tanstack/react-query";
 import { type FormEvent, useState } from "react";
 import { WORK_END, WORK_START } from "../../../shared/round/hours.ts";
 import { formatDate, formatTime } from "../../../shared/format.ts";
-import {
-	WORK_ORDER_KIND_LABELS,
-	WORK_ORDER_KINDS,
-	type WorkOrderKind,
-} from "../../../shared/schemas/scheduling.ts";
+import { URGENT_KINDS, WORK_ORDER_KIND_LABELS } from "../../../shared/schemas/scheduling.ts";
 import { bogotaHhmm, PRIORITIES, PRIORITY_LABELS } from "../../../shared/schemas/work-orders.ts";
 import { cancelReasonLabel, isPending } from "../../../shared/work-order/states.ts";
 import { queryClient } from "../../auth/session.ts";
@@ -70,6 +66,8 @@ function OrderDetail({
 	onClose: () => void;
 }) {
 	const editable = canWrite && isPending(order.status);
+	/** La orden de un ciclo no tiene día propio: solo cambian su prioridad y sus notas (ADR 0046). */
+	const inCycle = order.cycleId !== null;
 	const [date, setDate] = useState(order.scheduledDate);
 	const [start, setStart] = useState(bogotaHhmm(order.windowStart));
 	const [end, setEnd] = useState(bogotaHhmm(order.windowEnd));
@@ -83,9 +81,7 @@ function OrderDetail({
 			api<{ changed: boolean }>(`/work-orders/${order.id}`, {
 				method: "PATCH",
 				body: {
-					scheduledDate: date,
-					windowStart: start,
-					windowEnd: end,
+					...(inCycle ? {} : { scheduledDate: date, windowStart: start, windowEnd: end }),
 					priority: Number(priority),
 					notes: notes.trim() || null,
 				},
@@ -118,10 +114,10 @@ function OrderDetail({
 					</dd>
 				</div>
 				<div>
-					<dt className="text-graphite">Fecha</dt>
+					<dt className="text-graphite">{inCycle ? "Cierre del ciclo" : "Fecha"}</dt>
 					<dd className="tabular-nums">
-						{formatDate(`${order.scheduledDate}T12:00:00Z`)}, {formatTime(order.windowStart)}–
-						{formatTime(order.windowEnd)}
+						{formatDate(`${order.scheduledDate}T12:00:00Z`)}
+						{!inCycle && `, ${formatTime(order.windowStart)}–${formatTime(order.windowEnd)}`}
 					</dd>
 				</div>
 				<div>
@@ -183,31 +179,33 @@ function OrderDetail({
 						aria-labelledby="od-fecha"
 					>
 						<h3 id="od-fecha" className="font-semibold">
-							Fecha, ventana y prioridad
+							{inCycle ? "Prioridad y notas" : "Fecha, horas y prioridad"}
 						</h3>
-						<div className="grid gap-4 sm:grid-cols-3">
-							<Field
-								label="Fecha"
-								type="date"
-								value={date}
-								onChange={(e) => setDate(e.target.value)}
-								error={problem(save.error)?.fieldError("scheduledDate")}
-							/>
-							<Field
-								label="Desde"
-								placeholder="HH:MM"
-								value={start}
-								onChange={(e) => setStart(e.target.value)}
-								error={problem(save.error)?.fieldError("windowStart")}
-							/>
-							<Field
-								label="Hasta"
-								placeholder="HH:MM"
-								value={end}
-								onChange={(e) => setEnd(e.target.value)}
-								error={problem(save.error)?.fieldError("windowEnd")}
-							/>
-						</div>
+						{!inCycle && (
+							<div className="grid gap-4 sm:grid-cols-3">
+								<Field
+									label="Fecha"
+									type="date"
+									value={date}
+									onChange={(e) => setDate(e.target.value)}
+									error={problem(save.error)?.fieldError("scheduledDate")}
+								/>
+								<Field
+									label="Desde"
+									placeholder="HH:MM"
+									value={start}
+									onChange={(e) => setStart(e.target.value)}
+									error={problem(save.error)?.fieldError("windowStart")}
+								/>
+								<Field
+									label="Hasta"
+									placeholder="HH:MM"
+									value={end}
+									onChange={(e) => setEnd(e.target.value)}
+									error={problem(save.error)?.fieldError("windowEnd")}
+								/>
+							</div>
+						)}
 						<Select
 							label="Prioridad"
 							options={PRIORITIES.map((p) => ({ value: String(p), label: PRIORITY_LABELS[p] }))}
@@ -263,8 +261,8 @@ export function NewOrderDialog({ open, onClose }: { open: boolean; onClose: () =
 		<Dialog
 			open={open}
 			onClose={onClose}
-			title="Nueva orden"
-			description="Para una visita puntual, fuera del plan del mes."
+			title="Orden puntual"
+			description="Para un área que no puede esperar su turno en el ciclo: un alta, un aislamiento o un brote."
 		>
 			{open && <NewOrderForm onClose={onClose} />}
 		</Dialog>
@@ -278,13 +276,13 @@ function NewOrderForm({ onClose }: { onClose: () => void }) {
 	const [unitId, setUnitId] = useState("");
 	const [assetId, setAssetId] = useState("");
 	const [date, setDate] = useState("");
-	const [kind, setKind] = useState<WorkOrderKind>("scheduled");
+	const [kind, setKind] = useState<(typeof URGENT_KINDS)[number]>("terminal");
 	const [priority, setPriority] = useState("3");
 	const [start, setStart] = useState("");
 	const [end, setEnd] = useState("");
 	const [notes, setNotes] = useState("");
 	const assets = useCatalogList<Asset>(`assets:${unitId}`, `/catalog/assets?unitId=${unitId}`);
-	// Los equipos ubicados en una habitación se revisan en la OD de la habitación (ADR 0018).
+	// Lo que está dentro de otra área se revisa con la orden de esa área (ADR 0018).
 	const options = unitId
 		? (assets.data ?? [])
 				.filter((a) => a.status === "active" && !(a.class === "equipment" && a.roomId))
@@ -347,13 +345,12 @@ function NewOrderForm({ onClose }: { onClose: () => void }) {
 				/>
 			</div>
 			<Select
-				label="Habitación o equipo"
-				placeholder={unitId ? "Elige la habitación o el equipo" : "Primero elige el servicio"}
+				label="Área"
+				placeholder={unitId ? "Elige el área" : "Primero elige el servicio"}
 				options={options}
 				value={assetId}
 				onChange={(e) => setAssetId(e.target.value)}
 				disabled={!unitId}
-				hint="Los equipos que están en una habitación se revisan en la orden de la habitación."
 				error={err?.fieldError("assetId")}
 			/>
 			<div className="grid gap-4 sm:grid-cols-2">
@@ -366,9 +363,9 @@ function NewOrderForm({ onClose }: { onClose: () => void }) {
 				/>
 				<Select
 					label="Tipo"
-					options={WORK_ORDER_KINDS.map((k) => ({ value: k, label: WORK_ORDER_KIND_LABELS[k] }))}
+					options={URGENT_KINDS.map((k) => ({ value: k, label: WORK_ORDER_KIND_LABELS[k] }))}
 					value={kind}
-					onChange={(e) => setKind(e.target.value as WorkOrderKind)}
+					onChange={(e) => setKind(e.target.value as typeof kind)}
 				/>
 			</div>
 			<div className="grid gap-4 sm:grid-cols-3">

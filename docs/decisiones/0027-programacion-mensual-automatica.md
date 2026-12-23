@@ -1,6 +1,6 @@
 # 0027 · Programación mensual automática
 
-- **Estado:** aceptada (22/12/2026). Reemplaza el asistente de plan masivo de §4.2. Ajusta los ADR 0009, 0010, 0019, 0020 y 0021
+- **Estado:** aceptada (22/12/2026). **Reemplazada por el ADR 0046**. Reemplaza el asistente de plan masivo de §4.2. Ajusta los ADR 0009, 0010, 0019, 0020 y 0021
 - **Origen:** pedido de Andrés: «basémonos en programaciones mensuales teniendo en cuenta el histórico que te compartí, permite generar programaciones automáticas»
 
 ## Contexto

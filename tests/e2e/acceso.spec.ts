@@ -124,7 +124,7 @@ test("permisos: cada rol solo llega a lo suyo, en el menú y en la API", async (
 	// Gerencia consulta el tablero, no las órdenes ni la programación.
 	await page.context().clearCookies();
 	await login(page, USERS.management);
-	for (const path of ["/work-orders", "/monthly/context", "/reports/monthly", "/admin/users"]) {
+	for (const path of ["/work-orders", "/cycles/context", "/reports/monthly", "/admin/users"]) {
 		const response = await page.request.get(`/api/v1${path}`);
 		expect(response.status(), `gerencia en ${path}`).toBe(403);
 	}

@@ -20,7 +20,7 @@ describe("programación: fechas de Bogotá", () => {
 });
 
 describe("programación: esquemas", () => {
-	it("OD manual", () => {
+	it("OD puntual", () => {
 		const ok = workOrderCreateSchema.parse({
 			assetId: "a",
 			scheduledDate: "2027-01-12",
@@ -30,11 +30,19 @@ describe("programación: esquemas", () => {
 		const bad = workOrderCreateSchema.safeParse({
 			assetId: "a",
 			scheduledDate: "2027-01-12",
-			kind: "scheduled",
+			kind: "isolation",
 			windowStart: "10:00",
 			windowEnd: "09:00",
 		});
 		expect(bad.error?.issues[0]?.path).toEqual(["windowEnd"]);
+		// Lo programado sale solo de un ciclo.
+		expect(
+			workOrderCreateSchema.safeParse({
+				assetId: "a",
+				scheduledDate: "2027-01-12",
+				kind: "scheduled",
+			}).success,
+		).toBe(false);
 	});
 
 	it("edición y fecha de realización", () => {

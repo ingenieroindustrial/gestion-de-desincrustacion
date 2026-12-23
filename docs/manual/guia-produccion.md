@@ -20,7 +20,7 @@ La copia ocurre una sola vez. Después cada ambiente es independiente: lo que ca
 
 Al abrir:
 1. Entra con tu usuario y revisa **Usuarios**.
-2. En **Programación**, genera y confirma el primer mes.
+2. En **Programación**, abre el primer ciclo.
 3. Imprime y pega las etiquetas QR desde producción.
 
 ## Respaldo

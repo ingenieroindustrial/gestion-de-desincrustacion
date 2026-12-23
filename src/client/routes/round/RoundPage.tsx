@@ -28,7 +28,7 @@ import { RoundSummary } from "./RoundSummary.tsx";
 import { ClearSignatures, Signatures } from "./Signatures.tsx";
 import { type LocalRound, useLocalRound, useRoundEditor, visitDay } from "./useRoundEditor.ts";
 
-/** La hoja de la habitación en el día de la visita. */
+/** La hoja del área en el día de la visita. */
 const sheetOf = (order: RoundOrder) => {
 	const day = visitDay(order);
 	return day
@@ -292,7 +292,7 @@ function RoundBody({ id, detail, local }: { id: string; detail: RoundDetail; loc
 			)}
 			{canWrite && order.status === "done" && signatures.length < 3 && (
 				<p className="text-sm">
-					La habitación y sus equipos realizados ese día salen en la misma hoja y se firman juntos.{" "}
+					El área y los equipos que están en ella salen en la misma hoja y se firman juntos.{" "}
 					<Link to="/ronda/informe" search={sheetOf(order)}>
 						Ver la hoja del día
 					</Link>

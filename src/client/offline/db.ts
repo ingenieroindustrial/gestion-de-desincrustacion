@@ -9,7 +9,7 @@ export interface OutboxEntry {
 	/** Quien registró: solo esa sesión envía la acción (ALCOA+, atribuible). */
 	userId: string;
 	orderId: string;
-	/** Código de la habitación o del equipo, para la lista de pendientes. */
+	/** Código del área, para la lista de pendientes. */
 	assetCode: string;
 	action: "done" | "pending" | "round" | "signature";
 	/** Texto corto para la lista de pendientes. */

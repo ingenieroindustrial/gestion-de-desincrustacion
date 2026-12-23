@@ -6,9 +6,9 @@
  *
  * Uso: node db/seed/generate.ts [--today 2026-12-16] [--months 6] [--seed 20261216]
  *
- * La historia es inventada a propósito para que el tablero se vea vivo: una visita al mes
- * por habitación y equipo, luminometría log-normal con superficies críticas persistentes,
- * mejora tras una "capacitación" y algunas visitas vencidas. No representa datos reales.
+ * La historia es inventada a propósito para que el tablero se vea vivo: un ciclo de
+ * mes y medio tras otro con todas las áreas, luminometría log-normal con superficies críticas persistentes,
+ * mejora tras una "capacitación" y algunas áreas sin realizar. No representa datos reales.
  */
 import { mkdirSync, writeFileSync } from "node:fs";
 import { parseArgs } from "node:util";
@@ -23,8 +23,12 @@ import {
 	SIGNATURE_ROLES,
 	type SignatureRole,
 } from "../../src/shared/round/schemas.ts";
-import { holidaysForYear } from "../../src/shared/scheduling/holidays.ts";
-import { proposeMonth, workingDays } from "../../src/shared/scheduling/monthly.ts";
+import {
+	cycleEnd,
+	DEFAULT_CYCLE_DAYS,
+	workingDaysBetween,
+} from "../../src/shared/scheduling/cycle.ts";
+import { holidayDates } from "../../src/shared/scheduling/holidays.ts";
 import { SETTINGS } from "../../src/shared/settings/registry.ts";
 import { canonicalJson, sha256Hex } from "../../src/shared/signature/canonical.ts";
 import { CARRIED_OVER } from "../../src/shared/work-order/states.ts";
@@ -535,7 +539,7 @@ function rluMedian(unitKey: string, cp: CheckpointRef, date: string, attempt: nu
 	return m;
 }
 
-// ---------- historia de OD (ADR 0027, 0028 y 0029) ----------
+// ---------- historia de OD (ADR 0028, 0029 y 0046) ----------
 /** Trazo inventado para las firmas de demostración. */
 const demoSignature = () => {
 	let d = "M20 90";
@@ -552,7 +556,6 @@ for (const a of assetsList)
 	if (a.roomId) inRoom.set(a.roomId, [...(inRoom.get(a.roomId) ?? []), a]);
 /** Las OD son de habitaciones y de equipos sin habitación fija (ADR 0018). */
 const scheduledAssets = assetsList.filter((a) => a.roomId === null);
-const byAsset = new Map(assetsList.map((a) => [a.id, a]));
 const lastVisit = new Map<string, string>();
 
 function readingsFor(asset: AssetRef, date: string): RoundReading[] {
@@ -663,82 +666,143 @@ async function round(asset: AssetRef, orderId: string, code: string, doneAt: str
 }
 
 const yearSeq: Record<string, number> = {};
-const months = Array.from({ length: MONTHS }, (_, i) => {
-	const [y, m] = TODAY.split("-").map(Number) as [number, number];
-	return new Date(Date.UTC(y, m - MONTHS + i, 1)).toISOString().slice(0, 7);
-});
-for (const month of months) {
-	const from = `${month}-01`;
-	const holidays = new Set(holidaysForYear(Number(month.slice(0, 4))).map((h) => h.date));
-	const plan = proposeMonth({
-		assets: scheduledAssets.map((a) => ({
-			id: a.id,
-			code: a.code,
-			floorLevel: a.floorLevel,
-			minutes: assetTypeMinutes[a.typeKey] as number,
-			lastVisit: lastVisit.get(a.id) ?? null,
-			overdue: false,
-		})),
-		days: workingDays(month, from, holidays),
+const nextCode = (date: string) => {
+	const year = date.slice(0, 4);
+	yearSeq[year] = (yearSeq[year] ?? 0) + 1;
+	return workOrderCode(Number(year), yearSeq[year] as number);
+};
+interface OrderSeed {
+	asset: AssetRef;
+	/** Fecha límite: el cierre del ciclo, o la fecha de una orden puntual. */
+	date: string;
+	createdAt: string;
+	kind?: string;
+	cycle?: { id: string; batchId: string };
+	/** Día en que se realizó. */
+	doneOn?: string;
+	/** Sin realizar: cancelada con motivo o no realizada en su ciclo. */
+	cancelReason?: string;
+}
+async function order(o: OrderSeed) {
+	const orderId = id();
+	const code = nextCode(o.createdAt.slice(0, 10));
+	const doneAt = o.doneOn
+		? bogota(o.doneOn, 8 + Math.floor(rand() * 9), Math.floor(rand() * 60))
+		: null;
+	const signed = doneAt !== null && ((o.doneOn as string) < addDays(TODAY, -3) || chance(0.5));
+	const status = doneAt ? (signed ? "closed" : "done") : o.cancelReason ? "cancelled" : "scheduled";
+	insert("work_orders", {
+		id: orderId,
+		code,
+		asset_id: o.asset.id,
+		kind: o.kind ?? "scheduled",
+		priority: o.kind ? 1 : 3,
+		scheduled_date: o.date,
+		window_start: bogota(o.date, 7),
+		window_end: bogota(o.date, 17),
+		status,
+		batch_id: o.cycle?.batchId ?? null,
+		cycle_id: o.cycle?.id ?? null,
+		attempt: 1,
+		rework_count: 0,
+		extra_attempts: 0,
+		versions_snapshot_json: "{}",
+		cancel_reason: o.cancelReason ?? null,
+		done_at: doneAt,
+		done_by: doneAt ? biomedId : null,
+		closed_at: signed ? plusMinutes(doneAt as string, 16) : null,
+		created_at: o.createdAt,
+		updated_at: doneAt ?? o.createdAt,
 	});
-	for (const { assetId, date } of plan) {
-		const asset = byAsset.get(assetId) as AssetRef;
-		const year = date.slice(0, 4);
-		yearSeq[year] = (yearSeq[year] ?? 0) + 1;
-		const code = workOrderCode(Number(year), yearSeq[year] as number);
-		const orderId = id();
-		let status = "scheduled";
-		let doneAt: string | null = null;
-		let cancelReason: string | null = null;
-		const current = month === TODAY.slice(0, 7);
-		if (date < TODAY) {
-			if (chance(0.01)) {
-				status = "cancelled";
-				cancelReason = "EJEMPLO: habitación en obra";
-			} else if (chance(current ? 0.07 : 0.03)) {
-				// No se hizo: en el mes en curso sigue vencida; en los anteriores pasó al siguiente.
-				if (!current) {
-					status = "cancelled";
-					cancelReason = CARRIED_OVER;
-				}
-			} else {
-				const late = chance(0.08) ? addDays(date, 1) : date;
-				doneAt = bogota(
-					late < TODAY ? late : date,
-					8 + Math.floor(rand() * 9),
-					Math.floor(rand() * 60),
-				);
-				status = date < addDays(TODAY, -3) || chance(0.5) ? "closed" : "done";
-			}
-		}
-		insert("work_orders", {
-			id: orderId,
-			code,
-			asset_id: asset.id,
-			kind: "scheduled",
-			priority: 3,
-			scheduled_date: date,
-			window_start: bogota(date, 7),
-			window_end: bogota(date, 17),
-			status,
-			attempt: 1,
-			rework_count: 0,
-			extra_attempts: 0,
-			versions_snapshot_json: "{}",
-			cancel_reason: cancelReason,
-			done_at: doneAt,
-			done_by: doneAt ? biomedId : null,
-			closed_at: status === "closed" ? plusMinutes(doneAt as string, 16) : null,
-			created_at: bogota(from, 7),
-			updated_at: doneAt ?? bogota(from, 7),
+	if (!doneAt) return;
+	lastVisit.set(o.asset.id, o.doneOn as string);
+	// Una realizada reciente puede seguir sin ronda o con una sola firma.
+	if (signed || chance(0.6)) await round(o.asset, orderId, code, doneAt, signed);
+}
+
+/** Días transcurridos del ciclo en curso: va a la mitad, para que el tablero muestre avance. */
+const CURRENT_CYCLE_AGE = 21;
+const cycleCount = Math.max(2, Math.ceil((MONTHS * 30) / DEFAULT_CYCLE_DAYS));
+const siteOfUnit = new Map(UNITS.map((u) => [u.key, u.site]));
+for (let n = cycleCount - 1; n >= 0; n--) {
+	const startsOn = addDays(TODAY, -CURRENT_CYCLE_AGE - n * DEFAULT_CYCLE_DAYS);
+	const endsOn = cycleEnd(startsOn);
+	const workdays = workingDaysBetween(startsOn, endsOn, holidayDates(startsOn, endsOn));
+	for (const site of Object.keys(SITES)) {
+		const areas = scheduledAssets
+			.filter((a) => siteOfUnit.get(a.unitKey) === site)
+			.sort(
+				(a, b) =>
+					(lastVisit.get(a.id) ?? "").localeCompare(lastVisit.get(b.id) ?? "") ||
+					a.floorLevel - b.floorLevel ||
+					a.code.localeCompare(b.code),
+			);
+		const cycle = { id: id(), batchId: id() };
+		const createdAt = bogota(startsOn, 7);
+		insert("schedule_batches", {
+			id: cycle.batchId,
+			source: "cycle",
+			site_id: siteIds[site],
+			status: "active",
+			expected_chunks: 1,
+			received_chunks: 1,
+			work_order_count: areas.length,
+			summary_json: JSON.stringify({ cycle: { startsOn, endsOn }, carried: [] }),
+			activated_at: createdAt,
+			created_at: createdAt,
+			updated_at: createdAt,
 		});
-		if (doneAt) {
-			lastVisit.set(asset.id, date);
-			// Una realizada reciente puede seguir sin ronda o con una sola firma.
-			if (status === "closed" || chance(0.6))
-				await round(asset, orderId, code, doneAt, status === "closed");
+		insert("cycles", {
+			id: cycle.id,
+			site_id: siteIds[site],
+			starts_on: startsOn,
+			ends_on: endsOn,
+			batch_id: cycle.batchId,
+			created_at: createdAt,
+			updated_at: createdAt,
+		});
+		// Las áreas se reparten entre los días hábiles, dejando libres los últimos del ciclo.
+		const usable = workdays.slice(0, Math.max(1, workdays.length - 3));
+		for (const [i, asset] of areas.entries()) {
+			const day = usable[Math.floor((i * usable.length) / areas.length)] as string;
+			const reason = chance(0.01)
+				? "EJEMPLO: área en obra"
+				: n > 0 && chance(0.04)
+					? CARRIED_OVER
+					: undefined;
+			await order({
+				asset,
+				date: endsOn,
+				createdAt,
+				cycle,
+				...(reason
+					? { cancelReason: reason }
+					: day < TODAY || (day === TODAY && chance(0.5))
+						? { doneOn: day }
+						: {}),
+			});
 		}
 	}
+}
+// Órdenes puntuales, fuera del ciclo: una vencida, una para hoy y algunas realizadas.
+const urgent = scheduledAssets.filter((a) => a.typeKey.startsWith("room:"));
+for (const [i, [kind, daysAgo, done]] of (
+	[
+		["terminal", 30, true],
+		["isolation", 12, true],
+		["terminal", 5, true],
+		["terminal", 2, false],
+		["isolation", 0, false],
+	] as const
+).entries()) {
+	const date = addDays(TODAY, -daysAgo);
+	await order({
+		asset: urgent[(i * 7) % urgent.length] as AssetRef,
+		date,
+		createdAt: bogota(date, 6),
+		kind,
+		...(done ? { doneOn: date } : {}),
+	});
 }
 
 // ---------- agregados diarios ----------

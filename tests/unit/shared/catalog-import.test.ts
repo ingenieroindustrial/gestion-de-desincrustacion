@@ -41,7 +41,7 @@ describe("importación de activos: lectura", () => {
 		expect(missing).toEqual([]);
 		expect(mapHeaders(["Código", "Nombre"]).missing).toEqual([
 			"Clase",
-			"Tipo de activo",
+			"Tipo de área",
 			"Sede",
 			"Servicio",
 		]);
@@ -88,12 +88,12 @@ describe("importación de activos: lectura", () => {
 		expect(data.class).toBeNull();
 		expect(data.room).toBe("HAB-1");
 		expect(errors).toEqual([
-			"La clase «Mueble» no es válida: usa Habitación o Equipo.",
-			"El tipo de habitación «Suite» no existe.",
+			"La clase «Mueble» no es válida: usa Espacio o Equipo.",
+			"El uso del espacio «Suite» no existe.",
 			"Camas debe ser un número entero; llegó «1,5».",
 			"Falta nombre.",
 		]);
-		expect(parseAssetRow([], map, 3).errors[0]).toBe("Falta la clase (Habitación o Equipo).");
+		expect(parseAssetRow([], map, 3).errors[0]).toBe("Falta la clase (Espacio o Equipo).");
 		expect(parseAssetRow([], {}, 3).data.code).toBe("");
 	});
 

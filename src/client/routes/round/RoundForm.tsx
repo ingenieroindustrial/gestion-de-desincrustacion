@@ -110,7 +110,7 @@ function TimeField({
 
 /**
  * Agregar un equipo a la ronda: solo los realizados ese mismo día o los que el catálogo ubica en
- * la habitación. No se escribe a mano (ADR 0035).
+ * el área. No se escribe a mano (ADR 0035).
  */
 function AddEquipment({
 	orderId,
@@ -197,7 +197,7 @@ export function RoundForm({
 	onChange,
 }: {
 	orderId: string;
-	/** Equipos que el catálogo ubica en la habitación, o el propio equipo visitado. */
+	/** Equipos que el catálogo ubica en el área, o el propio equipo visitado. */
 	ownEquipment: RoundDetail["suggestions"]["equipment"];
 	draft: RoundDraft;
 	errors: DraftErrors;

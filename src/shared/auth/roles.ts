@@ -39,7 +39,7 @@ export const ACTIVE_ROLES = [
 	"management",
 ] as const satisfies ReadonlyArray<Role>;
 
-/** Quienes programan mantienen el inventario de habitaciones y equipos (ADR 0036). */
+/** Quienes programan mantienen el inventario de áreas (ADR 0036 y 0046). */
 export const INVENTORY_ROLES = [
 	"admin",
 	"coordinator",

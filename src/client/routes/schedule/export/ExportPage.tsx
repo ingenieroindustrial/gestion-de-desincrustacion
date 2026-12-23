@@ -1,10 +1,4 @@
-import {
-	ArrowLeftIcon,
-	CalendarBlankIcon,
-	FileCsvIcon,
-	FileXlsIcon,
-	PrinterIcon,
-} from "@phosphor-icons/react";
+import { ArrowLeftIcon, FileCsvIcon, FileXlsIcon, PrinterIcon } from "@phosphor-icons/react";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { useMemo, useState } from "react";
@@ -13,15 +7,13 @@ import {
 	EXPORT_MAX_DAYS,
 	EXPORT_MAX_ORDERS,
 	type SheetGrouping,
-	buildIcs,
 	exportFileName,
 	exportRow,
 	sortForExport,
 	toCsv,
 } from "../../../../shared/export/schedule.ts";
-import { formatInteger, formatIsoDay } from "../../../../shared/format.ts";
-import { addDays } from "../../../../shared/schemas/work-orders.ts";
-import { TEAM_NAME } from "../../../../shared/team.ts";
+import { formatInteger } from "../../../../shared/format.ts";
+import { monthRange } from "../../../../shared/scheduling/days.ts";
 import { todayInBogota } from "../../../../shared/work-order/overdue.ts";
 import { WORK_ORDER_STATUSES, type WorkOrderStatus } from "../../../../shared/work-order/states.ts";
 import { api, ApiProblem } from "../../../lib/api.ts";
@@ -33,7 +25,8 @@ import { Select } from "../../../ui/Select.tsx";
 import { download } from "../../catalog/import/excel.ts";
 import { type Site, type Unit, useCatalogList } from "../../catalog/api.ts";
 import { PageHeader } from "../../common/PageHeader.tsx";
-import { type OrderItem, type OrderPage, toSearch } from "../api.ts";
+import { type OrderItem, type OrderPage, toSearch, useCycleProgress } from "../api.ts";
+import { cycleRange } from "../cycle-text.ts";
 import { type PrintView, PrintViewOf } from "./PrintViews.tsx";
 import { buildScheduleWorkbook } from "./xlsx.ts";
 
@@ -44,19 +37,16 @@ export interface ExportSearch {
 	to?: string | undefined;
 }
 
-type StatusScope = "active" | "pending" | "all";
+type StatusScope = "active" | "pending" | "done" | "all";
+/** En vez de un ciclo: todo lo que tiene fecha límite en un rango, con las puntuales. */
+const BY_DATE = "fechas";
 
 const SCOPES: Record<StatusScope, WorkOrderStatus[] | undefined> = {
 	active: WORK_ORDER_STATUSES.filter((s) => s !== "cancelled"),
 	pending: ["scheduled"],
+	done: ["done", "closed"],
 	all: undefined,
 };
-
-function monthBounds(today: string) {
-	const from = `${today.slice(0, 7)}-01`;
-	const next = addDays(`${today.slice(0, 7)}-28`, 4);
-	return { from, to: addDays(`${next.slice(0, 7)}-01`, -1) };
-}
 
 const daysBetween = (from: string, to: string) =>
 	Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000) + 1;
@@ -75,12 +65,12 @@ async function fetchAll(search: string) {
 	return { items: items.slice(0, EXPORT_MAX_ORDERS), truncated: Boolean(cursor) };
 }
 
-/** Exportaciones de la programación (§4.8): Excel, CSV, calendario del equipo y PDF imprimible. */
+/** Exportaciones de la programación (§4.8, ADR 0046): un ciclo o un rango de fechas en Excel, CSV o PDF. */
 export function ExportPage({ search }: { search: ExportSearch }) {
 	const today = todayInBogota();
-	const month = monthBounds(today);
-	const [siteId, setSiteId] = useState(search.siteId ?? "");
+	const month = monthRange(today.slice(0, 7));
 	const [unitId, setUnitId] = useState(search.unitId ?? "");
+	const [picked, setPicked] = useState(search.from || search.to ? BY_DATE : "");
 	const [from, setFrom] = useState(search.from ?? month.from);
 	const [to, setTo] = useState(search.to ?? month.to);
 	const [scope, setScope] = useState<StatusScope>("active");
@@ -90,6 +80,13 @@ export function ExportPage({ search }: { search: ExportSearch }) {
 	const [buildError, setBuildError] = useState<string | null>(null);
 
 	const sites = useCatalogList<Site>("sites", "/catalog/sites");
+	const [chosenSite, setSiteId] = useState(search.siteId ?? "");
+	const siteId = chosenSite || (sites.data?.[0]?.id ?? "");
+	const progress = useCycleProgress(siteId || undefined);
+	const cycles = progress.data?.cycles ?? [];
+	const choice = picked || progress.data?.cycle?.id || BY_DATE;
+	const cycle = cycles.find((c) => c.id === choice);
+	const byDate = choice === BY_DATE;
 	const units = useCatalogList<Unit>("units", "/catalog/units");
 	const siteNames = useMemo(
 		() => new Map((sites.data ?? []).map((s) => [s.id, s.name])),
@@ -97,8 +94,9 @@ export function ExportPage({ search }: { search: ExportSearch }) {
 	);
 
 	const ORDER_ERROR = "La fecha final debe ser igual o posterior a la inicial.";
-	const rangeError =
-		!from || !to
+	const rangeError = !byDate
+		? undefined
+		: !from || !to
 			? "Elige las dos fechas."
 			: from > to
 				? ORDER_ERROR
@@ -111,8 +109,7 @@ export function ExportPage({ search }: { search: ExportSearch }) {
 	const query = toSearch({
 		siteId: siteId || undefined,
 		unitId: unitId || undefined,
-		from,
-		to,
+		...(cycle ? { cycleId: cycle.id } : { from, to }),
 		statuses: SCOPES[scope],
 		sort: "date",
 		dir: "asc",
@@ -120,7 +117,7 @@ export function ExportPage({ search }: { search: ExportSearch }) {
 	const data = useQuery({
 		queryKey: ["work-orders", "export", query],
 		queryFn: () => fetchAll(query),
-		enabled: !rangeError,
+		enabled: !rangeError && siteId !== "" && !progress.isPending,
 		staleTime: 30_000,
 	});
 	const orders = useMemo(() => sortForExport(data.data?.items ?? []), [data.data]);
@@ -129,13 +126,14 @@ export function ExportPage({ search }: { search: ExportSearch }) {
 		.filter((u) => !siteId || u.siteId === siteId)
 		.map((u) => ({ value: u.id, label: u.name }));
 	const scopeName = [
-		siteId ? siteNames.get(siteId) : "Todas las sedes",
+		siteNames.get(siteId),
 		unitId ? unitOptions.find((u) => u.value === unitId)?.label : "",
 	]
 		.filter(Boolean)
 		.join(" · ");
-	const period = `${formatIsoDay(from)} al ${formatIsoDay(to)}`;
-	const fileParts = ["programacion", scopeName, from, to];
+	const range = cycle ?? { startsOn: from, endsOn: to };
+	const period = cycle ? `Ciclo del ${cycleRange(cycle)}` : `Del ${cycleRange(range)}`;
+	const fileParts = ["programacion", scopeName, range.startsOn, range.endsOn];
 
 	const run = async (job: () => Promise<void>) => {
 		setBusy(true);
@@ -166,19 +164,6 @@ export function ExportPage({ search }: { search: ExportSearch }) {
 				exportFileName(fileParts, "csv"),
 			);
 		});
-	const downloadIcs = () =>
-		run(async () => {
-			const ics = buildIcs(orders, {
-				calendarName: `Desincrustación · ${TEAM_NAME}`,
-				now: new Date().toISOString(),
-				host: window.location.hostname,
-			});
-			download(
-				new Blob([ics], { type: "text/calendar;charset=utf-8" }),
-				exportFileName(["desincrustacion", from, to], "ics"),
-			);
-		});
-
 	const ready = !rangeError && data.isSuccess && orders.length > 0;
 	const printTitle = view === "round" ? "Recorrido" : `Programación · ${scopeName}`;
 	const viewProps = {
@@ -186,8 +171,6 @@ export function ExportPage({ search }: { search: ExportSearch }) {
 		title: printTitle,
 		subtitle: period,
 		siteNames,
-		from,
-		to,
 	};
 
 	return (
@@ -202,8 +185,8 @@ export function ExportPage({ search }: { search: ExportSearch }) {
 					</Link>
 				}
 			>
-				Elige el periodo y descarga la programación en Excel o CSV, el calendario del equipo, o
-				imprímela en lista, calendario u hojas de recorrido por servicio.
+				Elige el ciclo y descárgalo en Excel o CSV, o imprímelo en lista o en hojas de recorrido por
+				servicio.
 			</PageHeader>
 
 			<div className="flex flex-col gap-6 px-4 py-6 md:px-8 print:hidden">
@@ -211,16 +194,25 @@ export function ExportPage({ search }: { search: ExportSearch }) {
 					<h2 id="exp-filtros" className="text-base font-semibold">
 						Qué exportar
 					</h2>
-					<div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
+					<div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
 						<Select
 							label="Sede"
-							placeholder="Todas"
 							options={(sites.data ?? []).map((s) => ({ value: s.id, label: s.name }))}
 							value={siteId}
 							onChange={(e) => {
 								setSiteId(e.target.value);
 								setUnitId("");
+								setPicked("");
 							}}
+						/>
+						<Select
+							label="Ciclo"
+							options={[
+								...cycles.map((c) => ({ value: c.id, label: cycleRange(c) })),
+								{ value: BY_DATE, label: "Por fecha límite" },
+							]}
+							value={choice}
+							onChange={(e) => setPicked(e.target.value)}
 						/>
 						<Select
 							label="Servicio"
@@ -229,26 +221,31 @@ export function ExportPage({ search }: { search: ExportSearch }) {
 							value={unitId}
 							onChange={(e) => setUnitId(e.target.value)}
 						/>
-						<Field
-							label="Desde"
-							type="date"
-							value={from}
-							onChange={(e) => setFrom(e.target.value)}
-							error={fromError}
-						/>
-						<Field
-							label="Hasta"
-							type="date"
-							value={to}
-							min={from}
-							onChange={(e) => setTo(e.target.value)}
-							error={toError}
-						/>
+						{byDate && (
+							<>
+								<Field
+									label="Desde"
+									type="date"
+									value={from}
+									onChange={(e) => setFrom(e.target.value)}
+									error={fromError}
+								/>
+								<Field
+									label="Hasta"
+									type="date"
+									value={to}
+									min={from}
+									onChange={(e) => setTo(e.target.value)}
+									error={toError}
+								/>
+							</>
+						)}
 						<Select
 							label="Estados"
 							options={[
 								{ value: "active", label: "Sin canceladas" },
 								{ value: "pending", label: "Solo pendientes" },
+								{ value: "done", label: "Solo realizadas" },
 								{ value: "all", label: "Todos" },
 							]}
 							value={scope}
@@ -262,14 +259,14 @@ export function ExportPage({ search }: { search: ExportSearch }) {
 								? "Contando órdenes…"
 								: data.isError
 									? ""
-									: `${formatInteger(orders.length)} ${orders.length === 1 ? "orden" : "órdenes"} del ${period}.`}
+									: `${formatInteger(orders.length)} ${orders.length === 1 ? "orden" : "órdenes"}. ${period}.`}
 					</p>
 					{data.data?.truncated && (
 						<Message
 							tone="caution"
 							title={`Se exportan solo las primeras ${formatInteger(EXPORT_MAX_ORDERS)} órdenes`}
 						>
-							Acorta el periodo o elige una sede o un servicio para exportar todo.
+							Acorta las fechas o elige un servicio para exportar todo.
 						</Message>
 					)}
 					{data.isError && (
@@ -280,11 +277,11 @@ export function ExportPage({ search }: { search: ExportSearch }) {
 				</section>
 
 				{!rangeError && data.isSuccess && orders.length === 0 ? (
-					<EmptyState title="No hay órdenes en este periodo">
-						Cambia las fechas, la sede o el estado.
+					<EmptyState title="No hay órdenes para exportar">
+						Cambia el ciclo, la sede o el estado.
 					</EmptyState>
 				) : (
-					<div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
+					<div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
 						<section aria-labelledby="exp-hoja" className="surface flex flex-col gap-4 p-4">
 							<h2 id="exp-hoja" className="text-base font-semibold">
 								Hoja de cálculo
@@ -294,14 +291,12 @@ export function ExportPage({ search }: { search: ExportSearch }) {
 								value={grouping}
 								onChange={setGrouping}
 								options={[
-									{ value: "single", label: "Una" },
-									{ value: "week", label: "Por semana" },
+									{ value: "single", label: "Una con todo" },
 									{ value: "unit", label: "Por servicio" },
 								]}
 							/>
 							<p className="text-sm text-graphite">
-								Los encabezados son los de la plantilla de importación: puedes editar el archivo y
-								volver a importarlo como programación nueva.
+								Una fila por área, con su estado, el día en que se realizó y su última visita.
 							</p>
 							<div className="controls mt-auto flex flex-wrap gap-2">
 								<Button onClick={downloadExcel} disabled={!ready || busy}>
@@ -311,22 +306,6 @@ export function ExportPage({ search }: { search: ExportSearch }) {
 								<Button variant="secondary" onClick={downloadCsv} disabled={!ready || busy}>
 									<FileCsvIcon aria-hidden="true" size={18} />
 									Descargar CSV
-								</Button>
-							</div>
-						</section>
-
-						<section aria-labelledby="exp-ics" className="surface flex flex-col gap-4 p-4">
-							<h2 id="exp-ics" className="text-base font-semibold">
-								Calendario del equipo
-							</h2>
-							<p className="text-sm text-graphite">
-								Archivo .ics para Google Calendar, Outlook o el calendario del celular. Si lo
-								importas otra vez, actualiza los eventos en lugar de duplicarlos.
-							</p>
-							<div className="controls mt-auto">
-								<Button variant="secondary" onClick={downloadIcs} disabled={!ready || busy}>
-									<CalendarBlankIcon aria-hidden="true" size={18} />
-									Descargar calendario
 								</Button>
 							</div>
 						</section>
@@ -341,13 +320,12 @@ export function ExportPage({ search }: { search: ExportSearch }) {
 								onChange={setView}
 								options={[
 									{ value: "list", label: "Lista" },
-									{ value: "calendar", label: "Calendario" },
 									{ value: "round", label: "Recorrido" },
 								]}
 							/>
 							<p className="text-sm text-graphite">
 								A4 horizontal. Para un PDF, elige «Guardar como PDF» en el cuadro de impresión. El
-								recorrido trae una hoja por servicio y día, con columnas para anotar a mano.
+								recorrido trae una hoja por servicio, con columnas para anotar a mano.
 							</p>
 							<div className="controls mt-auto">
 								<Button variant="secondary" onClick={() => window.print()} disabled={!ready}>

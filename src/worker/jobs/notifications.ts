@@ -81,8 +81,10 @@ WHERE ${wants("supplies_expiring")}`,
 		// Resumen diario, una vez por día después de la hora configurada (Bogotá, UTC−5).
 		`INSERT OR IGNORE INTO notifications (id, user_id, kind, entity_id, title, body, link, created_at, updated_at)
 SELECT ${NEW_ID}, us.id, 'daily_summary', ${TODAY}, 'Resumen del día',
-	(SELECT COUNT(*) ${ORDER_FROM} WHERE w.staged = 0 AND w.scheduled_date = ${TODAY}
-		AND w.status <> 'cancelled' AND (ur.scope_site_id IS NULL OR f.site_id = ur.scope_site_id)) || ' para hoy · ' ||
+	(SELECT COUNT(*) ${ORDER_FROM} WHERE w.staged = 0 AND date(w.done_at, '-5 hours') = date(${TODAY}, '-1 day')
+		AND (ur.scope_site_id IS NULL OR f.site_id = ur.scope_site_id)) || ' realizadas ayer · ' ||
+	(SELECT COUNT(*) ${ORDER_FROM} WHERE w.staged = 0 AND w.status = 'scheduled' AND w.scheduled_date >= ${TODAY}
+		AND (ur.scope_site_id IS NULL OR f.site_id = ur.scope_site_id)) || ' pendientes · ' ||
 	(SELECT COUNT(*) ${ORDER_FROM} WHERE w.staged = 0 AND w.status = 'scheduled' AND w.scheduled_date < ${TODAY}
 		AND (ur.scope_site_id IS NULL OR f.site_id = ur.scope_site_id)) || ' vencidas · ' ||
 	(SELECT COUNT(*) ${ORDER_FROM} WHERE w.staged = 0 AND w.status = 'done'

@@ -3,6 +3,7 @@ import { z } from "zod";
 import type { PChartResult } from "../../../shared/kpi/p-chart.ts";
 import type { WorkOrderStatus } from "../../../shared/work-order/states.ts";
 import { api } from "../../lib/api.ts";
+import type { CycleProgress } from "../schedule/api.ts";
 
 /** Filtros del tablero en la URL: se comparten con la profundización. */
 export const dashboardSearchSchema = z.object({
@@ -94,12 +95,8 @@ export interface DashboardData {
 			targetIsExample: boolean;
 		};
 	};
-	/** Mes en curso, día por día. */
-	month: {
-		month: string;
-		today: string;
-		days: { date: string; scheduled: number; done: number }[];
-	};
+	/** Ciclo en curso de la sede, con lo realizado cada día; nulo si no hay sedes. */
+	cycle: CycleProgress | null;
 	pChart: PChartResult;
 	heatmap: Array<{
 		unitId: string;

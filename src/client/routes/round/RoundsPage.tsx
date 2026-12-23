@@ -15,7 +15,7 @@ import { OutboxBar } from "../../ui/OutboxBar.tsx";
 import { Segmented } from "../../ui/Segmented.tsx";
 import { PageHeader } from "../common/PageHeader.tsx";
 import { useOrders } from "../schedule/api.ts";
-import { ClassPicker, type PlaceFilter, SiteSelect } from "../schedule/filters.tsx";
+import { SiteSelect } from "../schedule/filters.tsx";
 import type { QuickSaved } from "./QuickRound.tsx";
 import { RoundRow } from "./RoundRow.tsx";
 import { useCanFillRounds } from "./useRoundEditor.ts";
@@ -42,15 +42,11 @@ const VIEWS: Record<View, { label: string; query: Partial<WorkOrderQuery>; empty
 /** Ronda actividades desincrustación (ADR 0029): elegir la visita para llenarla o firmarla. */
 export function RoundsPage({ initialView = "fill" }: { initialView?: View }) {
 	const [view, setView] = useState<View>(initialView);
-	const [assetClass, setAssetClass] = useState<PlaceFilter["assetClass"]>();
 	const [siteId, setSiteId] = useState<string>();
 	const [text, setText] = useState("");
 	const q = useDeferredValue(text.trim());
 	const today = todayInBogota();
-	const orders = useOrders(
-		{ ...VIEWS[view].query, siteId, assetClass, q: q || undefined },
-		{ offline: true },
-	);
+	const orders = useOrders({ ...VIEWS[view].query, siteId, q: q || undefined }, { offline: true });
 	const items = useMemo(() => orders.data?.pages.flatMap((p) => p.items) ?? [], [orders.data]);
 	const [openId, setOpenId] = useState<string | null>(null);
 	const [saved, setSaved] = useState<QuickSaved | null>(null);
@@ -118,20 +114,19 @@ export function RoundsPage({ initialView = "fill" }: { initialView?: View }) {
 							{saved.queued && "Se enviará automáticamente al volver la señal. "}
 							{saved.gaps.length > 0
 								? `Para firmarla falta ${saved.gaps.join(", ")}.`
-								: "Sigue con la próxima; al final firmas una vez por habitación."}
+								: "Sigue con la próxima; al final firmas una vez por área."}
 						</Message>
 					</div>
 				)}
 				{view === "sign" && canFill && items.length > 0 && (
 					<section
-						aria-label="Firmar por habitación"
+						aria-label="Firmar por área"
 						className="surface flex flex-wrap items-center gap-4 p-4"
 					>
 						<div className="min-w-60 flex-1">
-							<h2 className="font-semibold">Una sola firma por habitación</h2>
+							<h2 className="font-semibold">Una sola firma por área</h2>
 							<p className="text-sm text-graphite">
-								Cada persona firma una vez y vale para la habitación y sus equipos realizados ese
-								día.
+								Cada persona firma una vez y vale para el área y los equipos que están en ella.
 							</p>
 						</div>
 						<Link
@@ -139,13 +134,13 @@ export function RoundsPage({ initialView = "fill" }: { initialView?: View }) {
 							search={signSearch}
 							className={cx(buttonClasses("primary"), "min-h-12 max-sm:w-full")}
 						>
-							Firmar por habitación
+							Firmar por área
 						</Link>
 					</section>
 				)}
 				<div className="controls flex flex-wrap items-end gap-3">
 					<Field
-						label="Buscar habitación o equipo"
+						label="Buscar área"
 						type="search"
 						size="field"
 						inputMode="search"
@@ -155,7 +150,6 @@ export function RoundsPage({ initialView = "fill" }: { initialView?: View }) {
 						onChange={(e) => setText(e.target.value)}
 					/>
 					<SiteSelect size="field" value={siteId} onChange={setSiteId} />
-					<ClassPicker size="field" value={assetClass} onChange={setAssetClass} />
 				</div>
 				{orders.isError ? (
 					<Message tone="fail" title="No se pudieron cargar las rondas">

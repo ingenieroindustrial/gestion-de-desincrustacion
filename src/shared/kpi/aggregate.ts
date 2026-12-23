@@ -3,9 +3,18 @@
  * Worker no gasta CPU en el cálculo. La misma consulta reconstruye todo (semilla y
  * migración) o solo un día y servicio marcados en `kpi_dirty`.
  *
- * Cada OD cuenta en el día en que estaba programada y en el servicio de su activo.
+ * Cada OD cuenta en el servicio de su área y en el día en que se realizó; la que no se hizo,
+ * en su fecha límite, que en un ciclo es el día de cierre (ADR 0046).
  * Las OD de un lote deshecho no cuentan en ningún indicador (ADR 0020).
  */
+
+/** Día en que cuenta una OD `w`. Los triggers de `kpi_dirty` usan la misma expresión. */
+export const EFFECTIVE_DATE_SQL = "COALESCE(date(w.done_at, '-5 hours'), w.scheduled_date)";
+
+/** Lo mismo como condición por rango, para que D1 use los índices de `scheduled_date` y `done_at`. */
+export const effectiveBetweenSql = (from: string, to: string) =>
+	`((w.done_at IS NULL AND w.scheduled_date BETWEEN ${from} AND ${to})
+	OR (w.done_at >= ${from} || 'T05:00:00.000Z' AND w.done_at < date(${to}, '+1 day') || 'T05:00:00.000Z'))`;
 
 export type AggregateScope = "all" | "claimed";
 
@@ -15,7 +24,7 @@ export type AggregateScope = "all" | "claimed";
  */
 export const RANGE_FILTER_SQL = `FROM work_orders w JOIN assets a ON a.id = w.asset_id
 	JOIN units u ON u.id = a.unit_id JOIN floors f ON f.id = u.floor_id
-	WHERE w.scheduled_date BETWEEN ?1 AND ?2
+	WHERE ${effectiveBetweenSql("?1", "?2")}
 	AND (?3 IS NULL OR f.site_id IN (SELECT value FROM json_each(?3)))
 	AND (?4 IS NULL OR f.site_id = ?4) AND (?5 IS NULL OR a.unit_id = ?5)
 	AND (?6 IS NULL OR a.asset_type_id = ?6) AND`;
@@ -26,12 +35,12 @@ export function orderFactsSql(filter: AggregateScope | "range"): string {
 		filter === "range"
 			? RANGE_FILTER_SQL
 			: filter === "claimed"
-				? `FROM kpi_dirty k JOIN work_orders w ON w.scheduled_date = k.date
+				? `FROM kpi_dirty k JOIN work_orders w ON ${effectiveBetweenSql("k.date", "k.date")}
 	JOIN assets a ON a.id = w.asset_id AND a.unit_id = k.unit_id
 	WHERE k.claim = ?1 AND`
 				: "FROM work_orders w JOIN assets a ON a.id = w.asset_id\n\tWHERE";
 	return `od AS MATERIALIZED (
-	SELECT w.id, w.scheduled_date AS d, a.unit_id AS u, a.asset_type_id AS t, w.status,
+	SELECT w.id, ${EFFECTIVE_DATE_SQL} AS d, a.unit_id AS u, a.asset_type_id AS t, w.status,
 		CASE WHEN w.status IN ('done', 'closed') THEN 1 ELSE 0 END AS done,
 		CASE WHEN w.status = 'closed' THEN 1 ELSE 0 END AS closed,
 		CASE WHEN w.status = 'cancelled' AND COALESCE(w.cancel_reason, '') <> 'carried_over' THEN 1 ELSE 0 END AS justified_cancel,

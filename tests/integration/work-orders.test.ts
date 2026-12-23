@@ -41,9 +41,9 @@ const create = (client: Client, body: Json) => client.request("POST", "/api/v1/w
 const post = (client: Client, id: string, action: string, body: Json = {}) =>
 	client.request("POST", `/api/v1/work-orders/${id}/${action}`, body);
 
-describe("orden manual", () => {
+describe("orden puntual", () => {
 	let id: string;
-	const base = { assetId: "a1", scheduledDate: "2027-01-12", kind: "scheduled" };
+	const base = { assetId: "a1", scheduledDate: "2027-01-12", kind: "terminal" };
 
 	it("crea con la jornada de 7:00 a 17:00 y el consecutivo del año", async () => {
 		const r = await create(coord, base);
@@ -61,15 +61,14 @@ describe("orden manual", () => {
 		expect(JSON.parse(row?.v ?? "{}")).toMatchObject({ checkpointTemplateVersionId: "tv1" });
 	});
 
-	it("rechaza duplicados, equipos de una habitación, activos fuera de servicio y otra sede", async () => {
-		expect((await json(await create(coord, base))).errors).toMatchObject({
-			scheduledDate: ["El activo ya tiene la orden DES-2027-000042 ese día."],
-		});
-		expect((await create(coord, { ...base, kind: "terminal", priority: 1 })).status).toBe(201);
+	it("rechaza lo que está dentro de otra área, fuera de servicio o en otra sede", async () => {
+		// Lo programado sale solo de un ciclo (ADR 0046).
+		expect((await create(coord, { ...base, kind: "scheduled" })).status).toBe(422);
+		expect((await create(coord, { ...base, kind: "isolation", priority: 1 })).status).toBe(201);
 		const eq = await json(await create(coord, { ...base, assetId: "e1" }));
-		expect((eq.errors as Record<string, string[]>).assetId?.[0]).toMatch(/habitación HAB-412/);
+		expect((eq.errors as Record<string, string[]>).assetId?.[0]).toMatch(/dentro de HAB-412/);
 		const oos = await json(await create(coord, { ...base, assetId: "a3" }));
-		expect(oos.errors).toMatchObject({ assetId: ["El activo está fuera de servicio o de baja."] });
+		expect(oos.errors).toMatchObject({ assetId: ["El área está fuera de servicio o de baja."] });
 		expect((await create(coordSantaAna, { ...base, assetId: "a2" })).status).toBe(403);
 		expect((await create(quality, { ...base, assetId: "a2" })).status).toBe(403);
 	});
@@ -107,11 +106,11 @@ describe("Seguimiento Biomédica: realizada y pendiente (ADR 0028)", () => {
 		await createOrder("soon", { asset: "e2", date: addDays(today, 7) });
 	});
 
-	it("cuenta los vencimientos por grupo", async () => {
+	it("cuenta lo pendiente y lo vencido", async () => {
 		const { counts } = (await json(
 			await bio.request("GET", "/api/v1/work-orders/summary"),
 		)) as unknown as { counts: Record<string, number> };
-		expect(counts).toMatchObject({ overdue: 1, today: 1, week: 1, doneToday: 0, unsigned: 0 });
+		expect(counts).toMatchObject({ overdue: 1, doneToday: 0, unsigned: 0 });
 	});
 
 	it("Biomédica la marca realizada, y lo vencido del mismo activo queda atendido", async () => {
@@ -169,7 +168,7 @@ describe("tabla y acciones masivas", () => {
 	beforeAll(async () => {
 		for (const d of ["2027-02-01", "2027-02-02", "2027-02-03"]) {
 			const r = await json(
-				await create(coord, { assetId: "a1", scheduledDate: d, kind: "scheduled" }),
+				await create(coord, { assetId: "a1", scheduledDate: d, kind: "request" }),
 			);
 			ids.push(r.id as string);
 		}
@@ -181,7 +180,7 @@ describe("tabla y acciones masivas", () => {
 	const list = async (client: Client, query: string) =>
 		(await json(await client.request("GET", `/api/v1/work-orders?${query}`))) as unknown as Page;
 
-	it("filtra por clase, vencidas, ronda y búsqueda, y oculta las OD en preparación", async () => {
+	it("filtra por vencidas, ronda y búsqueda, y oculta las OD en preparación", async () => {
 		const page = await list(quality, "from=2027-02-01&to=2027-02-28&sort=date&dir=desc");
 		expect(page.total).toBe(3);
 		expect(page.items.map((i) => i.scheduledDate)).toEqual([
@@ -197,8 +196,6 @@ describe("tabla y acciones masivas", () => {
 			signatures: 0,
 		});
 		expect((await list(coordSantaAna, "")).total).toBe(0);
-		const equipment = await list(coord, "assetClass=equipment");
-		expect(equipment.items.map((i) => i.assetCode)).toEqual(["EQ-0002"]);
 		expect((await list(coord, "round=signed")).total).toBe(0);
 		expect((await list(coord, "overdue=1")).total).toBe(0);
 		expect((await list(coord, "q=HAB-413")).items.every((i) => i.assetCode === "HAB-413")).toBe(

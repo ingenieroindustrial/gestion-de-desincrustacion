@@ -10,7 +10,6 @@ import {
 } from "../../../shared/schemas/catalog-input.ts";
 import { buttonClasses } from "../../ui/Button.tsx";
 import { cx } from "../../ui/cx.ts";
-import { Segmented } from "../../ui/Segmented.tsx";
 import { Select } from "../../ui/Select.tsx";
 import {
 	type Asset,
@@ -134,52 +133,37 @@ export function StructureSection({ roles }: { roles: Role[] }) {
 	);
 }
 
+const CLASS_LABELS: Record<AssetType["class"], string> = {
+	room: "Espacio",
+	equipment: "Equipo biomédico",
+};
+
 export function AssetsSection({ roles }: { roles: Role[] }) {
 	const canWrite = can(roles, [...INVENTORY_ROLES]);
-	const [assetClass, setAssetClass] = useState<"room" | "equipment">("room");
 	const [siteId, setSiteId] = useState<string>();
 	const [unitId, setUnitId] = useState("");
 	const units = useCatalogList<Unit>("units", "/catalog/units");
 	const types = useCatalogList<AssetType>("asset-types", "/catalog/asset-types");
 	const unitById = byId(units.data);
 	const typeById = byId(types.data);
-	const fields = useAssetFields(assetClass);
-	const isRoom = assetClass === "room";
+	const { fields, fixed } = useAssetFields();
 
 	return (
 		<ResourceSection<Asset>
-			key={assetClass}
-			title={isRoom ? "Habitaciones" : "Equipos biomédicos"}
-			noun={isRoom ? "habitación" : "equipo"}
-			description={
-				isRoom
-					? "Cada habitación tiene su código QR. Los equipos ubicados en ella se revisan en la misma orden (ADR 0018)."
-					: "Ubica en una habitación los equipos que viven en ella; los demás conservan su propia orden."
-			}
+			title="Áreas"
+			noun="área"
+			description="Cada área tiene su código QR y entra al ciclo de desincrustación. Las que están dentro de otra se revisan con ella."
 			path="/catalog/assets"
 			queryKey="assets"
-			search={[
-				`class=${assetClass}`,
-				siteId ? `siteId=${siteId}` : "",
-				unitId ? `unitId=${unitId}` : "",
-			]
+			search={[siteId ? `siteId=${siteId}` : "", unitId ? `unitId=${unitId}` : ""]
 				.filter(Boolean)
 				.join("&")}
 			canWrite={canWrite}
 			rowName={(r) => r.code}
 			defaults={{ unitId, status: "active" }}
-			fixedOnCreate={{ class: assetClass }}
+			fixedOnCreate={fixed}
 			toolbar={
 				<div className="controls flex flex-wrap items-end gap-3">
-					<Segmented
-						legend="Clase"
-						value={assetClass}
-						onChange={setAssetClass}
-						options={[
-							{ value: "room", label: "Habitaciones" },
-							{ value: "equipment", label: "Equipos" },
-						]}
-					/>
 					<SiteSelect
 						value={siteId}
 						onChange={(v) => {
@@ -217,21 +201,10 @@ export function AssetsSection({ roles }: { roles: Role[] }) {
 				{ header: "Nombre", cell: (r) => r.name },
 				{ header: "Servicio", cell: (r) => unitById.get(r.unitId)?.name ?? "—" },
 				{ header: "Tipo", cell: (r) => typeById.get(r.assetTypeId)?.name ?? "—" },
-				isRoom
-					? {
-							header: "Equipos",
-							cell: (r) => formatInteger(r.equipmentCount),
-							className: "font-mono tabular-nums",
-						}
-					: {
-							header: "Habitación",
-							cell: (r) =>
-								r.roomCode ? (
-									<span className="font-mono">{r.roomCode}</span>
-								) : (
-									"Sin habitación fija"
-								),
-						},
+				{
+					header: "Dentro de",
+					cell: (r) => (r.roomCode ? <span className="font-mono">{r.roomCode}</span> : "—"),
+				},
 				{
 					header: "Estado",
 					cell: (r) => (
@@ -257,7 +230,7 @@ export function TypesSection({ roles }: { roles: Role[] }) {
 	const protocolById = byId(protocols.data);
 	return (
 		<ResourceSection<AssetType>
-			title="Tipos de activo"
+			title="Tipos de área"
 			noun="tipo"
 			description="Cada tipo define su plantilla de puntos de control, su protocolo y la duración estándar."
 			path="/catalog/asset-types"
@@ -267,7 +240,7 @@ export function TypesSection({ roles }: { roles: Role[] }) {
 			defaults={{ class: "room", requiresBiomedCheck: true, standardMinutes: 45 }}
 			columns={[
 				{ header: "Tipo", cell: (r) => <span className="font-semibold">{r.name}</span> },
-				{ header: "Clase", cell: (r) => (r.class === "room" ? "Habitación" : "Equipo") },
+				{ header: "Clase", cell: (r) => CLASS_LABELS[r.class] },
 				{
 					header: "Plantilla",
 					cell: (r) => templateById.get(r.checkpointTemplateId ?? "")?.name ?? "Sin plantilla",
@@ -282,7 +255,7 @@ export function TypesSection({ roles }: { roles: Role[] }) {
 					className: "font-mono tabular-nums",
 				},
 				{
-					header: "Activos",
+					header: "Áreas",
 					cell: (r) => formatInteger(r.assetCount),
 					className: "font-mono tabular-nums",
 				},
@@ -292,10 +265,10 @@ export function TypesSection({ roles }: { roles: Role[] }) {
 					name: "class",
 					label: "Clase",
 					kind: "select",
-					options: [
-						{ value: "room", label: "Habitación" },
-						{ value: "equipment", label: "Equipo biomédico" },
-					],
+					options: (["room", "equipment"] as const).map((v) => ({
+						value: v,
+						label: CLASS_LABELS[v],
+					})),
 				},
 				{ name: "name", label: "Nombre", kind: "text" },
 				{

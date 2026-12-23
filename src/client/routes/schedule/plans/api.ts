@@ -5,7 +5,7 @@ import { api } from "../../../lib/api.ts";
 export type BatchStatus = "staging" | "active" | "undone" | "discarded";
 export interface Batch {
 	id: string;
-	source: "plan" | "monthly" | "import" | "bulk_edit";
+	source: "plan" | "monthly" | "import" | "bulk_edit" | "cycle";
 	planId: string | null;
 	planName: string | null;
 	siteId: string;
@@ -17,6 +17,8 @@ export interface Batch {
 	summary: {
 		/** Mes AAAA-MM de una programación mensual. */
 		month?: string;
+		/** Fechas de un ciclo (ADR 0046). */
+		cycle?: { startsOn: string; endsOn: string };
 		fileName?: string;
 		expectedOrders?: number;
 		chunks?: Record<string, { orders: number; conflicts: number; moved: number }>;

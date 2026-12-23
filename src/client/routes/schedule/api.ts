@@ -1,6 +1,6 @@
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import type { WorkOrderKind } from "../../../shared/schemas/scheduling.ts";
-import type { ScheduleRule } from "../../../shared/scheduling/rules.ts";
+import type { AreaRule, CycleDates } from "../../../shared/scheduling/cycle.ts";
 import type { WorkOrderQuery } from "../../../shared/schemas/work-orders.ts";
 import type { WorkOrderStatus } from "../../../shared/work-order/states.ts";
 import { api } from "../../lib/api.ts";
@@ -18,10 +18,12 @@ export interface OrderItem {
 	notes: string | null;
 	cancelReason: string | null;
 	batchId: string | null;
+	/** Orden de un ciclo: `scheduledDate` es su cierre. Nulo en las puntuales. */
+	cycleId: string | null;
+	lastVisit: string | null;
 	assetId: string;
 	assetCode: string;
 	assetName: string;
-	assetClass: "room" | "equipment";
 	unitId: string;
 	unitName: string;
 	floorName: string;
@@ -71,18 +73,7 @@ export function useOrders(q: Partial<WorkOrderQuery>, { offline = false } = {}) 
 
 export interface OrderSummary {
 	today: string;
-	counts: Record<
-		| "overdue"
-		| "today"
-		| "week"
-		| "later"
-		| "doneToday"
-		| "doneMonth"
-		| "month"
-		| "unsigned"
-		| "unfilled",
-		number
-	>;
+	counts: Record<"overdue" | "pending" | "urgent" | "doneToday" | "unsigned" | "unfilled", number>;
 }
 
 export function useOrderSummary(q: Partial<WorkOrderQuery>) {
@@ -94,47 +85,79 @@ export function useOrderSummary(q: Partial<WorkOrderQuery>) {
 	});
 }
 
-// ── Programación mensual (ADR 0027) ────────────────────────────────────
+// ── Ciclos (ADR 0046) ──────────────────────────────────────────────────
 
-export interface MonthAsset extends ScheduleRule {
+export interface CycleItem extends CycleDates {
+	id: string;
+	/** Áreas del ciclo, con las que no se hicieron antes del cierre. */
+	total: number;
+	done: number;
+	pending: number;
+}
+export interface CycleProgress {
+	siteId: string;
+	today: string;
+	/** Meta diaria y duración que se propone para un ciclo. */
+	goal: number;
+	days: number;
+	/** Del más reciente al más antiguo. */
+	cycles: CycleItem[];
+	cycle: Omit<CycleItem, "pending"> | null;
+	/** Todo lo realizado hoy, con las puntuales; `cycleDoneToday` solo cuenta las áreas del ciclo. */
+	doneToday: number;
+	cycleDoneToday: number;
+	doneByDay: { date: string; n: number }[];
+	holidays: string[];
+}
+export interface Area extends AreaRule {
 	id: string;
 	code: string;
 	name: string;
-	class: "room" | "equipment";
+	typeName: string;
+	typeMinutes: number;
 	unitId: string;
 	unitName: string;
 	floorId: string;
 	floorName: string;
 	floorLevel: number;
-	minutes: number;
-	/** Duración del tipo de activo; `minutes` ya trae la propia si la tiene. */
-	typeMinutes: number;
 	lastVisit: string | null;
-	overdueSince: string | null;
-	plannedBefore: string | null;
 }
-export interface MonthOrder {
+export interface CycleOrder {
 	id: string;
 	code: string;
 	status: WorkOrderStatus;
-	date: string;
 	assetId: string;
-	/** Duración de la visita: la propia del activo o la de su tipo. */
-	minutes: number;
+	scheduledDate: string;
+	doneAt: string | null;
+	doneByName: string | null;
+	notes: string | null;
+	areaCode: string;
+	areaName: string;
+	unitId: string;
+	unitName: string;
+	floorId: string;
+	floorName: string;
 }
-export interface MonthContext {
-	month: string;
-	today: string;
-	assets: MonthAsset[];
-	orders: MonthOrder[];
-	holidays: { date: string; name: string }[];
-	maxBatchWriteShare: number;
+export interface CycleContext extends CycleProgress {
+	areas: Area[];
+	orders: CycleOrder[];
 }
 
-export function useMonth(siteId: string, month: string) {
+/** Ciclos, áreas y la orden de cada área en el ciclo elegido. */
+export function useCycleContext(siteId: string, cycleId?: string) {
 	return useQuery({
-		queryKey: [...ORDERS_KEY, "month", siteId, month],
-		queryFn: () => api<MonthContext>(`/monthly/context?siteId=${siteId}&month=${month}`),
+		queryKey: [...ORDERS_KEY, "cycle", siteId, cycleId ?? ""],
+		queryFn: () =>
+			api<CycleContext>(`/cycles/context?siteId=${siteId}${cycleId ? `&cycleId=${cycleId}` : ""}`),
 		enabled: siteId !== "",
+	});
+}
+
+/** Avance del ciclo en curso; la última copia sigue disponible sin señal. */
+export function useCycleProgress(siteId: string | undefined) {
+	return useQuery({
+		queryKey: [...ORDERS_KEY, "progress", siteId ?? ""],
+		queryFn: () => cachedApi<CycleProgress>(`/cycles/progress${siteId ? `?siteId=${siteId}` : ""}`),
+		networkMode: "always",
 	});
 }

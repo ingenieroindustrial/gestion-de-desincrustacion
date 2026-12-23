@@ -17,6 +17,7 @@ import {
 	type DashboardPeriod,
 	type WeeklyCount,
 } from "../../shared/kpi/period.ts";
+import { DEFAULT_CYCLE_DAYS } from "../../shared/scheduling/cycle.ts";
 import { todayInBogota } from "../../shared/work-order/overdue.ts";
 import { requireAuth, requireRole } from "../auth/middleware.ts";
 import type { AppEnv } from "../env.ts";
@@ -24,6 +25,7 @@ import { ApiError } from "../http/problem.ts";
 import { recomputeDirtyKpis, REQUEST_RECOMPUTE_LIMIT } from "../jobs/kpi.ts";
 import { READ_REPORTS } from "../http/access.ts";
 import { sitesInScope } from "./catalog.ts";
+import { cycleProgress, defaultSite } from "./cycles.ts";
 
 /** Si no está en `settings`: n mínimo de lecturas para entrar en puntos calientes (ejemplo configurable). */
 const HOTSPOT_MIN_READINGS_DEFAULT = 20;
@@ -111,11 +113,15 @@ const setting = (key: string, fallback: number) =>
 	`COALESCE((SELECT json_extract(value_json, '$.value') FROM settings WHERE key = '${key}' ORDER BY version DESC LIMIT 1), ${fallback})`;
 /** Días de calendario que lleva vencida una orden; `?5` es la fecha de hoy. */
 const DAYS_LATE = "CAST(julianday(?5) - julianday(w.scheduled_date) AS INTEGER)";
-/** Cobertura del mes en curso (`?5` = AAAA-MM): última visita de cada activo, propia o del histórico. */
-/** Al día si la última visita cae dentro de su frecuencia (ADR 0033); lo que va a mano no cuenta. */
-const COVERED = "last >= date(?5 || '-01', '-' || (every - 1) || ' months')";
+/**
+ * Área cubierta: tuvo una visita desde que empezó el ciclo en curso de su sede (ADR 0046). Sin
+ * ciclo se miran los últimos 45 días. `?5` es la fecha de hoy; lo que va a mano no cuenta.
+ */
+const COVERED = "last >= since";
 const COVERAGE_CTE = `cov AS (
-	SELECT a.id, a.code, a.name, u.name AS unit, COALESCE(r.every_months, 1) AS every,
+	SELECT a.id, a.code, a.name, u.name AS unit,
+		COALESCE((SELECT MAX(c.starts_on) FROM cycles c WHERE c.site_id = f.site_id AND c.cancelled_at IS NULL
+			AND c.starts_on <= ?5), date(?5, '-${DEFAULT_CYCLE_DAYS - 1} days')) AS since,
 		MAX(
 			COALESCE((SELECT MAX(date(w.done_at, '-5 hours')) FROM work_orders w WHERE w.asset_id = a.id AND w.status IN ('done', 'closed')), ''),
 			COALESCE((SELECT MAX(v.date) FROM visit_history v WHERE v.asset_id = a.id), '')
@@ -146,6 +152,8 @@ export const dashboardRoutes = new Hono<AppEnv>()
 		const today = period.to;
 
 		const q = (sql: string, ...extra: unknown[]) => db.prepare(sql).bind(...binds, ...extra);
+		const cycleSite = filters.siteId ?? (await defaultSite(db, scope.allowedSet));
+		const cycle = cycleSite ? await cycleProgress(db, cycleSite) : null;
 		const results = await db.batch([
 			q(
 				`SELECT k.metric_key AS metric, date(k.date, 'weekday 0', '-6 days') AS week,
@@ -191,16 +199,9 @@ export const dashboardRoutes = new Hono<AppEnv>()
 				${ORDER_FROM} WHERE ${ORDER_SCOPE} AND w.staged = 0 AND w.status = 'done'`,
 				nowIso,
 			),
-			// Avance del mes en curso, día por día.
-			q(
-				`SELECT w.scheduled_date AS date, COUNT(*) AS scheduled, SUM(w.status IN ('done', 'closed')) AS done
-				${ORDER_FROM} WHERE ${ORDER_SCOPE} AND w.staged = 0 AND w.status <> 'cancelled'
-				AND substr(w.scheduled_date, 1, 7) = ?5 GROUP BY w.scheduled_date ORDER BY w.scheduled_date`,
-				today.slice(0, 7),
-			),
 			q(
 				`WITH ${COVERAGE_CTE} SELECT COUNT(*) AS total, SUM(${COVERED}) AS covered FROM cov`,
-				today.slice(0, 7),
+				today,
 			),
 			db.prepare(`SELECT id, name FROM sites ORDER BY name`),
 			db.prepare(
@@ -222,7 +223,6 @@ export const dashboardRoutes = new Hono<AppEnv>()
 			hotspots,
 			overdue,
 			unsigned,
-			progress,
 			coverage,
 			siteRows,
 			unitRows,
@@ -355,11 +355,7 @@ export const dashboardRoutes = new Hono<AppEnv>()
 					targetIsExample: targetFor("coverage")?.isExample === 1,
 				},
 			},
-			month: {
-				month: today.slice(0, 7),
-				today,
-				days: rows<{ date: string; scheduled: number; done: number }>(progress),
-			},
+			cycle,
 			pChart: control,
 			heatmap,
 			hotspots: rows<{ surface: string; fails: number; n: number }>(hotspots).map((h) => ({
@@ -444,12 +440,12 @@ export const dashboardRoutes = new Hono<AppEnv>()
 				nowIso,
 			);
 		} else {
-			label = "Sin visita en el mes";
+			label = "Sin visita en este ciclo";
 			result = await q(
 				`WITH ${COVERAGE_CTE}
 				SELECT id AS assetId, code AS assetCode, name AS assetName, unit AS unitName, NULLIF(last, '') AS lastVisit
 				FROM cov WHERE NOT (${COVERED}) ORDER BY last LIMIT ${LIMIT}`,
-				period.to.slice(0, 7),
+				period.to,
 			);
 		}
 		return c.json({
@@ -461,7 +457,7 @@ export const dashboardRoutes = new Hono<AppEnv>()
 			items: result.results.map((r) => ({ ...r, meets: false })),
 		});
 	})
-	/** Plano esquemático en vivo de una sede: habitaciones por piso con su último estado y ATP. */
+	/** Plano esquemático en vivo de una sede: áreas por piso con su última orden y su luminometría. */
 	.get("/floor-plan", async (c) => {
 		const parsed = Filters.safeParse(c.req.query());
 		if (!parsed.success) invalid(parsed.error.issues[0]?.message);
@@ -480,8 +476,7 @@ export const dashboardRoutes = new Hono<AppEnv>()
 						ROW_NUMBER() OVER (PARTITION BY w.asset_id ORDER BY w.scheduled_date DESC, w.created_at DESC) AS rn
 					FROM work_orders w JOIN assets a ON a.id = w.asset_id JOIN units u ON u.id = a.unit_id
 					JOIN floors f ON f.id = u.floor_id
-					WHERE f.site_id = ?1 AND a.class = 'room' AND w.staged = 0 AND w.status <> 'cancelled'
-						AND w.scheduled_date <= ?2
+					WHERE f.site_id = ?1 AND w.staged = 0 AND w.status <> 'cancelled'
 				)
 				SELECT f.level, f.name AS floor, u.id AS unitId, u.name AS unit, a.id AS assetId, a.code, a.name,
 					a.isolation_flag AS isolation, l.id AS orderId, l.code AS orderCode, l.status, l.scheduled_date AS scheduledDate,
@@ -491,7 +486,7 @@ export const dashboardRoutes = new Hono<AppEnv>()
 						FROM rounds o JOIN round_readings r ON r.round_id = o.id WHERE o.work_order_id = l.id) AS atp
 				FROM assets a JOIN units u ON u.id = a.unit_id JOIN floors f ON f.id = u.floor_id
 				LEFT JOIN last l ON l.asset_id = a.id AND l.rn = 1
-				WHERE f.site_id = ?1 AND a.class = 'room' AND a.active = 1
+				WHERE f.site_id = ?1 AND a.active = 1 AND NOT (a.class = 'equipment' AND a.room_id IS NOT NULL)
 				ORDER BY f.level, u.name, a.code`,
 			)
 			.bind(site.id, today)

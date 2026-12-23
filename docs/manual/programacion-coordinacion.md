@@ -1,48 +1,50 @@
 # Programación y órdenes · Líder de desincrustación
 
-## Programar el mes
-![Programación mensual](img/prog-1440.webp)
+Habitaciones y equipos se manejan igual: todo es un **área**. Las áreas de la sede entran juntas a un **ciclo** de mes y medio, y GRUPO ELITE las hace en cualquier día y orden (ADR 0046).
 
-1. Abre **Programación** y elige la sede y el mes. El filtro **Sede** está en todas las pestañas con visitas, habitaciones o equipos.
-2. Elige **Ambos**, **Habitaciones** o **Equipos**. La lista y el calendario muestran el servicio, la última visita y la fecha programada.
-3. **Generar programación** propone una visita para cada habitación y cada equipo que toque ese mes, **solo de lo que está filtrado** (habitaciones o equipos, servicio y búsqueda). Si algo queda por fuera, un aviso dice cuántas habitaciones o equipos faltan. Primero van las vencidas y después lo que lleva más tiempo sin visita. Usa solo días hábiles, sin festivos. Si el mes ya tiene órdenes, el botón dice **Programar lo que falta**.
-   Cada día suma **máximo 10 horas** de actividades. Si algo no cabe en el mes, un aviso dice qué quedó por fuera.
-   La carga queda **pareja entre los días**. Si programas por partes (por ejemplo, primero habitaciones y después equipos), lo que aún no has guardado se vuelve a acomodar. No se mueve lo que tú ubicaste a mano ni lo ya confirmado.
-4. Ajusta lo que quieras. **Agregar** suma una habitación o un equipo con una fecha automática, aunque no le tocara ese mes. **Quitar** lo saca de la propuesta. Toca la fila para cambiar la fecha.
-5. **Confirmar programación.** Hasta ese momento no se guarda nada.
+## Abrir el ciclo
+![Programación por ciclos](img/prog-1440.webp)
 
-Lo que quedó vencido del mes anterior pasa al mes nuevo con prioridad (ADR 0027).
+1. Abre **Programación** y elige la sede.
+2. Toca **Abrir ciclo**. La aplicación propone 45 días seguidos; puedes cambiar el inicio y el cierre. Antes de confirmar dice cuántas áreas al día hacen falta para terminar.
+3. Confirma con **Abrir ciclo**. Entran todas las áreas del inventario, menos las marcadas «Solo a mano», y aparecen en Seguimiento.
 
-**Quitar** también sirve después de confirmar: pide el motivo, cancela la orden y lo deja en la bitácora. Para que algo no entre nunca solo, cámbialo en su inventario.
+**Abrir ciclo siguiente** aparece cuando el ciclo cierra o ya no le falta nada. Lo que quedó sin realizar pasa al nuevo, va primero en la lista y cuenta como no cumplido en el anterior.
 
-Para cambiar una fecha ya confirmada, toca la fila o arrastra la visita en el calendario.
+## Ver qué se ha hecho y qué falta
+Arriba están el avance del ciclo, lo realizado hoy frente a la meta de **11 al día** y si el ritmo alcanza para terminar a tiempo. Debajo, las áreas en tres vistas:
+- **Pendientes:** de la que lleva más tiempo sin visita a la más reciente. **Quitar** la saca del ciclo con un motivo, que queda en la bitácora.
+- **Realizadas:** con la fecha y quién la marcó. **Ronda** abre su registro.
+- **Fuera del ciclo:** áreas nuevas, quitadas o «Solo a mano». **Agregar** las suma al ciclo abierto.
 
-## Inventario de habitaciones e inventario de equipos
-![Inventario](img/inventario-1440.webp)
+Filtra por piso, servicio o búsqueda. Con **Ciclo** consultas los anteriores. **Cambiar fecha de cierre** alarga o acorta el ciclo abierto.
 
-La programación sale de estos dos inventarios, que se abren desde **Programación** (ADR 0036). Allí puedes **agregar**, **editar** o **quitar** una habitación o un equipo. Quitar no borra: conserva la historia, y el Administrador lo puede restaurar en Catálogo. Las órdenes pendientes siguen vigentes.
+La meta diaria orienta y no bloquea nada. El Administrador la cambia en **Configuración → Parámetros**.
 
-En **Parámetros** de cada uno defines cómo entra al generar el mes:
-- **Incluir** o **Solo a mano**.
-- **Frecuencia:** cada mes o cada 2, 3, 4, 6 o 12 meses desde la última visita.
-- **Semana y día preferidos.**
-- **Grupo:** escribe el mismo nombre en las habitaciones y los equipos que deben ir el mismo día.
-- **Duración**, si es distinta a la de su tipo.
+## Inventario de áreas
+![Inventario de áreas](img/inventario-1440.webp)
 
-Para cambiar varios a la vez, márcalos y elige **Cambiar parámetros**. Rigen desde la siguiente vez que generes la programación.
+El ciclo sale de este inventario, que se abre desde **Programación**. Allí puedes **agregar**, **editar** o **quitar** un área. Quitar no borra: conserva la historia, y el Administrador la puede restaurar en Catálogo.
 
-## Historial de programaciones
-Cada programación, importación o cambio en bloque queda como un lote. **Deshacer** cancela las órdenes que siguen pendientes y no borra nada. Un lote se deshace una sola vez (ADR 0020).
+En **Parámetros** defines cómo entra cada área:
+- **Incluir** en cada ciclo o **Solo a mano**.
+- **Duración**, si es distinta a la de su tipo. Con ella se sugieren las horas de la ronda.
 
-## Excel y calendario
-- **Importar programación:** descarga la plantilla, llénala y cárgala.
-- **Exportar programación:** Excel, CSV, calendario `.ics` o impresión en lista, calendario u hojas de recorrido.
+Para cambiar varias a la vez, márcalas y elige **Cambiar parámetros**. Rigen desde el siguiente ciclo.
+
+## Órdenes puntuales
+**Orden puntual**, en Programación, crea una visita con su propia fecha: alta, aislamiento, brote o solicitud. Va arriba en Seguimiento y no hace parte del ciclo.
+
+## Historial
+Cada apertura de ciclo o cambio en bloque queda como un lote. **Deshacer** cancela lo que sigue pendiente, no borra nada y devuelve al ciclo anterior lo que había pasado. Un lote se deshace una sola vez (ADR 0020).
+
+## Exportar
+**Exportar** saca el ciclo, o un rango de fechas límite, en Excel, CSV o impreso como lista o recorrido por servicio.
 
 ## Órdenes
 ![Órdenes](img/ordenes-1440.webp)
 
-Solo la ve el Administrador (ADR 0038). **Órdenes** lista todo lo programado, con filtros por texto, estado, sede, servicio, fechas y habitaciones o equipos.
-- **Nueva orden**, en Programación, crea una visita puntual fuera de la programación mensual.
+Solo la ve el Administrador (ADR 0038). **Órdenes** lista todo, con filtros por texto, estado, sede, servicio y fechas.
 - Selecciona varias pendientes para **reprogramarlas** o **cancelarlas** en bloque.
 - El código abre el detalle: avance, luminometría, visitas anteriores y bitácora.
 

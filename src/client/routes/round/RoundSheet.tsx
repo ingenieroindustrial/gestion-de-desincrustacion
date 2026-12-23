@@ -47,7 +47,7 @@ function Blank({ rows, columns }: { rows: number; columns: number }) {
 	);
 }
 
-/** Con varias visitas en la hoja, cada bloque empieza por la habitación o el equipo. */
+/** Con varias visitas en la hoja, cada bloque empieza por el área. */
 function VisitHead({
 	visit,
 	columns,
