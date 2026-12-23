@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { DEFAULT_CYCLE_DAYS, DEFAULT_DAILY_GOAL } from "../scheduling/cycle.ts";
 
 /**
  * Parámetros que el Administrador edita en Configuración (§4.11). Cada cambio crea una
@@ -74,6 +75,22 @@ export const SETTINGS: ReadonlyArray<SettingDef> = [
 		help: "Hora de Colombia en que el Líder y Biomédica reciben el resumen diario en la app.",
 		kind: { type: "time" },
 		defaultValue: "06:30",
+	},
+	{
+		key: "scheduling.daily_goal",
+		group: "scheduling",
+		label: "Meta diaria",
+		help: "Desincrustaciones que el equipo quiere realizar cada día hábil. Se muestra en Programación, Seguimiento y Dashboard; no bloquea nada.",
+		kind: { type: "integer", min: 1, max: 100, unit: "áreas" },
+		defaultValue: DEFAULT_DAILY_GOAL,
+	},
+	{
+		key: "scheduling.cycle_days",
+		group: "scheduling",
+		label: "Duración del ciclo",
+		help: "Días de calendario que se proponen al abrir un ciclo. La fecha de cierre se puede cambiar.",
+		kind: { type: "integer", min: 7, max: 180, unit: "días" },
+		defaultValue: DEFAULT_CYCLE_DAYS,
 	},
 	{
 		key: "scheduling.max_batch_write_share",

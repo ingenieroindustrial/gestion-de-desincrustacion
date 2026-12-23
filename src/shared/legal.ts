@@ -12,7 +12,7 @@ export const LEGAL_SECTIONS: readonly LegalSection[] = [
 	{
 		title: "Uso de la aplicación",
 		paragraphs: [
-			"Gestión de Desincrustación es una herramienta interna para programar, registrar y verificar la desincrustación de habitaciones y equipos biomédicos. Solo la usa el personal que autoriza la clínica.",
+			"Gestión de Desincrustación es una herramienta interna para programar, registrar y verificar la desincrustación de las áreas y los equipos biomédicos de la clínica. Solo la usa el personal que autoriza la clínica.",
 			"El usuario y la contraseña son personales. Cada quien responde por lo que registra con su cuenta.",
 		],
 	},

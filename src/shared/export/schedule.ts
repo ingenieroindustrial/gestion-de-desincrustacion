@@ -1,13 +1,13 @@
-import { formatIsoDay, formatTime } from "../format.ts";
-import { isoWeekday, weekStart } from "../scheduling/days.ts";
+import { formatIsoDay } from "../format.ts";
 import { TEAM_NAME } from "../team.ts";
 import { WORK_ORDER_KIND_LABELS, type WorkOrderKind } from "../schemas/scheduling.ts";
 import { PRIORITY_LABELS } from "../schemas/work-orders.ts";
+import { todayInBogota } from "../work-order/overdue.ts";
 import { WORK_ORDER_STATUS_LABELS, type WorkOrderStatus } from "../work-order/states.ts";
 
 /**
- * Exportaciones de la programación (§4.8): filas con columnas estándar, CSV,
- * calendario `.ics` y agrupaciones para hojas y la vista de ronda.
+ * Exportaciones de la programación (§4.8, ADR 0046): filas con columnas estándar, CSV y grupos
+ * por servicio para las hojas y el recorrido.
  * Módulo puro: el navegador arma los archivos (ADR 0014), sin endpoints propios.
  */
 
@@ -22,31 +22,33 @@ export interface ExportOrder {
 	status: WorkOrderStatus;
 	kind: WorkOrderKind;
 	priority: 1 | 2 | 3;
+	/** Fecha límite: el cierre, si la orden es de un ciclo. */
 	scheduledDate: string;
-	windowStart: string;
-	windowEnd: string;
 	notes: string | null;
 	assetCode: string;
 	assetName: string;
-	assetClass: "room" | "equipment";
 	unitName: string;
+	floorName: string;
 	siteId: string;
+	lastVisit: string | null;
+	doneAt: string | null;
+	doneByName: string | null;
 }
 
 export type ExportKey =
 	| "code"
-	| "date"
-	| "weekday"
-	| "windowStart"
-	| "windowEnd"
 	| "site"
+	| "floor"
 	| "unit"
-	| "assetCode"
-	| "assetName"
-	| "assetClass"
+	| "areaCode"
+	| "areaName"
+	| "status"
+	| "doneOn"
+	| "doneBy"
+	| "lastVisit"
+	| "due"
 	| "kind"
 	| "priority"
-	| "status"
 	| "team"
 	| "notes";
 
@@ -56,62 +58,63 @@ export interface ExportColumn {
 	width: number;
 }
 
-/**
- * Columnas estándar. Los encabezados de activo, fecha, tipo, horas, prioridad,
- * y notas coinciden con la plantilla de importación: un archivo
- * exportado se puede editar y volver a importar como programación nueva.
- */
 export const EXPORT_COLUMNS: ExportColumn[] = [
-	{ key: "code", header: "Orden", width: 18 },
-	{ key: "date", header: "Fecha", width: 12 },
-	{ key: "weekday", header: "Día", width: 11 },
-	{ key: "windowStart", header: "Hora de inicio", width: 9 },
-	{ key: "windowEnd", header: "Hora de fin", width: 9 },
 	{ key: "site", header: "Sede", width: 16 },
+	{ key: "floor", header: "Piso", width: 12 },
 	{ key: "unit", header: "Servicio", width: 24 },
-	{ key: "assetCode", header: "Código del activo", width: 16 },
-	{ key: "assetName", header: "Activo", width: 30 },
-	{ key: "assetClass", header: "Clase", width: 12 },
+	{ key: "areaCode", header: "Código del área", width: 16 },
+	{ key: "areaName", header: "Área", width: 30 },
+	{ key: "status", header: "Estado", width: 14 },
+	{ key: "doneOn", header: "Realizada el", width: 13 },
+	{ key: "doneBy", header: "Marcada por", width: 24 },
+	{ key: "lastVisit", header: "Última visita", width: 13 },
+	{ key: "due", header: "Fecha límite", width: 13 },
 	{ key: "kind", header: "Tipo", width: 18 },
 	{ key: "priority", header: "Prioridad", width: 10 },
-	{ key: "status", header: "Estado", width: 26 },
+	{ key: "code", header: "Orden", width: 18 },
 	{ key: "team", header: "Equipo", width: 16 },
 	{ key: "notes", header: "Notas", width: 40 },
 ];
 
-const WEEKDAYS = ["lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo"];
-
 export type ExportRow = Record<ExportKey, string>;
 
-/** Una fila por orden, con los formatos de la interfaz (dd/mm/aaaa, 24 h en Bogotá). */
+const doneDay = (o: ExportOrder) => (o.doneAt ? todayInBogota(new Date(o.doneAt)) : null);
+const isoOrEmpty = (day: string | null) => (day ? formatIsoDay(day) : "");
+
+/** Una fila por orden, con los formatos de la interfaz (dd/mm/aaaa). */
 export function exportRow(order: ExportOrder, siteNames: ReadonlyMap<string, string>): ExportRow {
 	return {
 		code: order.code,
-		date: formatIsoDay(order.scheduledDate),
-		weekday: WEEKDAYS[isoWeekday(order.scheduledDate) - 1] ?? "",
-		windowStart: formatTime(order.windowStart),
-		windowEnd: formatTime(order.windowEnd),
 		site: siteNames.get(order.siteId) ?? "",
+		floor: order.floorName,
 		unit: order.unitName,
-		assetCode: order.assetCode,
-		assetName: order.assetName,
-		assetClass: order.assetClass === "room" ? "Habitación" : "Equipo",
+		areaCode: order.assetCode,
+		areaName: order.assetName,
+		status: WORK_ORDER_STATUS_LABELS[order.status],
+		doneOn: isoOrEmpty(doneDay(order)),
+		doneBy: order.doneByName ?? "",
+		lastVisit: isoOrEmpty(order.lastVisit),
+		due: formatIsoDay(order.scheduledDate),
 		kind: WORK_ORDER_KIND_LABELS[order.kind],
 		priority: PRIORITY_LABELS[order.priority],
-		status: WORK_ORDER_STATUS_LABELS[order.status],
 		team: TEAM_NAME,
 		notes: order.notes ?? "",
 	};
 }
 
-/** Orden estable para todo archivo: fecha, hora, servicio y activo. */
+/** Las fechas de la fila como días AAAA-MM-DD, para escribirlas como fechas reales en Excel. */
+export const exportDates = (order: ExportOrder): Partial<Record<ExportKey, string | null>> => ({
+	doneOn: doneDay(order),
+	lastVisit: order.lastVisit,
+	due: order.scheduledDate,
+});
+
+/** Orden estable para todo archivo: servicio y área. */
 export function sortForExport<T extends ExportOrder>(orders: readonly T[]): T[] {
 	return [...orders].sort(
 		(a, b) =>
-			a.scheduledDate.localeCompare(b.scheduledDate) ||
-			a.windowStart.localeCompare(b.windowStart) ||
 			a.unitName.localeCompare(b.unitName, "es") ||
-			a.assetCode.localeCompare(b.assetCode, "es") ||
+			a.assetCode.localeCompare(b.assetCode, "es", { numeric: true }) ||
 			a.code.localeCompare(b.code),
 	);
 }
@@ -139,7 +142,7 @@ export function toCsv(
 
 // ── Agrupaciones ────────────────────────────────────────────────────────
 
-export type SheetGrouping = "single" | "week" | "unit";
+export type SheetGrouping = "single" | "unit";
 
 export interface SheetGroup<T> {
 	name: string;
@@ -163,141 +166,33 @@ export function sheetName(raw: string, taken: Set<string>): string {
 	return name;
 }
 
-/** Una hoja, una por semana (lunes a domingo) o una por servicio. */
+/** Una hoja con todo o una por servicio. */
 export function groupSheets<T extends ExportOrder>(
 	orders: readonly T[],
 	grouping: SheetGrouping,
 ): SheetGroup<T>[] {
 	const sorted = sortForExport(orders);
 	if (grouping === "single") return [{ name: "Programación", orders: sorted }];
-	const groups = new Map<string, T[]>();
-	for (const o of sorted) {
-		const key = grouping === "week" ? weekStart(o.scheduledDate) : o.unitName;
-		const list = groups.get(key) ?? [];
-		list.push(o);
-		groups.set(key, list);
-	}
-	const keys = [...groups.keys()].sort((a, b) => a.localeCompare(b, "es"));
 	const taken = new Set<string>();
-	return keys.map((key) => ({
-		name: sheetName(
-			grouping === "week" ? `Semana del ${formatIsoDay(key).slice(0, 5)}` : key,
-			taken,
-		),
-		orders: groups.get(key) ?? [],
-	}));
+	return unitGroups(sorted).map((u) => ({ name: sheetName(u.unitName, taken), orders: u.orders }));
 }
 
-export interface RoundUnit<T> {
+export interface UnitGroup<T> {
 	unitName: string;
 	siteId: string;
 	orders: T[];
 }
 
-export interface RoundDay<T> {
-	date: string;
-	units: RoundUnit<T>[];
-}
-
-/**
- * Vista de ronda: por día y por servicio, en el orden en que el equipo recorre
- * (hora de inicio y luego código del activo). Las anuladas no salen en la hoja.
- */
-export function roundSheets<T extends ExportOrder>(orders: readonly T[]): RoundDay<T>[] {
-	const days = new Map<string, Map<string, RoundUnit<T>>>();
+/** Órdenes por servicio y sede, para la lista y las hojas de recorrido. */
+export function unitGroups<T extends ExportOrder>(orders: readonly T[]): UnitGroup<T>[] {
+	const units = new Map<string, UnitGroup<T>>();
 	for (const o of sortForExport(orders)) {
-		if (o.status === "cancelled") continue;
-		const units = days.get(o.scheduledDate) ?? new Map<string, RoundUnit<T>>();
 		const key = `${o.siteId}|${o.unitName}`;
 		const unit = units.get(key) ?? { unitName: o.unitName, siteId: o.siteId, orders: [] };
 		unit.orders.push(o);
 		units.set(key, unit);
-		days.set(o.scheduledDate, units);
 	}
-	return [...days.entries()]
-		.sort(([a], [b]) => a.localeCompare(b))
-		.map(([date, units]) => ({
-			date,
-			units: [...units.values()].sort((a, b) => a.unitName.localeCompare(b.unitName, "es")),
-		}));
-}
-
-// ── Calendario .ics ─────────────────────────────────────────────────────
-
-function icsText(value: string): string {
-	return value
-		.replaceAll("\\", "\\\\")
-		.replaceAll(";", "\\;")
-		.replaceAll(",", "\\,")
-		.replace(/\r?\n/g, "\\n");
-}
-
-/** Pliega líneas a 75 octetos (RFC 5545 §3.1) sin partir caracteres UTF-8. */
-export function foldIcsLine(line: string): string {
-	const encoder = new TextEncoder();
-	const out: string[] = [];
-	let current = "";
-	let bytes = 0;
-	for (const ch of line) {
-		const size = encoder.encode(ch).length;
-		const limit = out.length === 0 ? 75 : 74; // las continuaciones empiezan con un espacio
-		if (bytes + size > limit) {
-			out.push(current);
-			current = "";
-			bytes = 0;
-		}
-		current += ch;
-		bytes += size;
-	}
-	out.push(current);
-	return out.join("\r\n ");
-}
-
-const icsStamp = (iso: string) => iso.replace(/[-:]/g, "").replace(/\.\d{3}/, "");
-
-/**
- * Calendario de la programación. Cada orden es un evento con su ventana en UTC y
- * un UID estable: al volver a importar el archivo, el calendario actualiza los
- * eventos en lugar de duplicarlos. Las anuladas salen como canceladas.
- */
-export function buildIcs(
-	orders: readonly ExportOrder[],
-	options: { calendarName: string; now: string; host?: string },
-): string {
-	const host = options.host ?? "gestion-desincrustacion";
-	const lines = [
-		"BEGIN:VCALENDAR",
-		"VERSION:2.0",
-		"PRODID:-//Medical//Gestion de Desincrustacion//ES",
-		"CALSCALE:GREGORIAN",
-		"METHOD:PUBLISH",
-		`X-WR-CALNAME:${icsText(options.calendarName)}`,
-		"X-WR-TIMEZONE:America/Bogota",
-	];
-	for (const o of sortForExport(orders)) {
-		const description = [
-			`Orden ${o.code}`,
-			`${WORK_ORDER_KIND_LABELS[o.kind]} · prioridad ${PRIORITY_LABELS[o.priority].toLowerCase()}`,
-			`Estado: ${WORK_ORDER_STATUS_LABELS[o.status]}`,
-			`Equipo: ${TEAM_NAME}`,
-			o.notes ? `Notas: ${o.notes}` : "",
-		].filter(Boolean);
-		lines.push(
-			"BEGIN:VEVENT",
-			`UID:${o.id}@${host}`,
-			`DTSTAMP:${icsStamp(options.now)}`,
-			`DTSTART:${icsStamp(o.windowStart)}`,
-			`DTEND:${icsStamp(o.windowEnd)}`,
-			`SUMMARY:${icsText(`${o.assetCode} · ${o.assetName}`)}`,
-			`LOCATION:${icsText(o.unitName)}`,
-			`DESCRIPTION:${icsText(description.join("\n"))}`,
-			`STATUS:${o.status === "cancelled" ? "CANCELLED" : "CONFIRMED"}`,
-			"TRANSP:OPAQUE",
-			"END:VEVENT",
-		);
-	}
-	lines.push("END:VCALENDAR");
-	return `${lines.map(foldIcsLine).join("\r\n")}\r\n`;
+	return [...units.values()];
 }
 
 /** Nombre de archivo seguro: `programacion-2027-01-01-a-2027-01-31.xlsx`. */

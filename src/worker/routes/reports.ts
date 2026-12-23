@@ -91,7 +91,7 @@ export const reportRoutes = new Hono<AppEnv>()
 				r.from,
 				r.to,
 			),
-			// Lo que no se hizo en el mes: sigue vencido o pasó al mes siguiente.
+			// Lo que no se hizo antes de su fecha límite en el mes: sigue vencido o pasó al ciclo siguiente.
 			q(
 				`SELECT w.id, w.code, a.code AS assetCode, a.name AS asset, u.name AS unit, w.scheduled_date AS scheduledDate, w.status
 					FROM work_orders w ${ORDER_JOIN}

@@ -1,6 +1,6 @@
 /**
  * Indicadores del tablero (§4.7, ADR 0024). Los de origen `daily` salen de `kpi_daily`
- * (numerador y denominador por día de programación, servicio y tipo de activo);
+ * (numerador y denominador por día, servicio y tipo de área);
  * los `live` se consultan al momento porque dependen de la hora actual.
  */
 export type KpiUnit = "ratio" | "average" | "count" | "hours";
@@ -25,8 +25,8 @@ export const KPI_DEFINITIONS: ReadonlyArray<KpiDefinition> = [
 		higherIsBetter: true,
 		source: "daily",
 		formula:
-			"Órdenes realizadas ÷ órdenes programadas. Las vencidas que pasaron al mes siguiente cuentan como no realizadas; las canceladas con motivo no cuentan.",
-		drill: "Órdenes programadas del periodo",
+			"Órdenes realizadas ÷ realizadas más las que no se hicieron antes del cierre del ciclo. Mientras el ciclo está abierto, lo pendiente no cuenta; las canceladas con motivo tampoco.",
+		drill: "Órdenes realizadas y no realizadas del periodo",
 	},
 	{
 		key: "timeliness",
@@ -34,7 +34,8 @@ export const KPI_DEFINITIONS: ReadonlyArray<KpiDefinition> = [
 		unit: "ratio",
 		higherIsBetter: true,
 		source: "daily",
-		formula: "Órdenes realizadas a más tardar en su fecha programada ÷ órdenes realizadas.",
+		formula:
+			"Órdenes realizadas antes del cierre de su ciclo, o de su fecha si es puntual ÷ órdenes realizadas.",
 		drill: "Órdenes realizadas",
 	},
 	{
@@ -67,12 +68,11 @@ export const KPI_DEFINITIONS: ReadonlyArray<KpiDefinition> = [
 	},
 	{
 		key: "coverage",
-		label: "Cobertura del mes",
+		label: "Cobertura del ciclo",
 		unit: "ratio",
 		higherIsBetter: true,
 		source: "live",
-		formula:
-			"Habitaciones y equipos con su visita al día, según su frecuencia ÷ habitaciones y equipos en la programación automática.",
+		formula: "Áreas con una visita desde que empezó el ciclo ÷ áreas que entran al ciclo.",
 	},
 ];
 

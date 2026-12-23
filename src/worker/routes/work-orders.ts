@@ -15,18 +15,17 @@ import {
 	workOrderQuerySchema,
 	workOrderUpdateSchema,
 } from "../../shared/schemas/work-orders.ts";
-import { dayOverflow } from "../../shared/scheduling/day-limit.ts";
 import { todayInBogota } from "../../shared/work-order/overdue.ts";
 import { isPending, type WorkOrderStatus } from "../../shared/work-order/states.ts";
 import { transition } from "../../shared/work-order/state-machine.ts";
 import { audit } from "../audit.ts";
 import { requireAuth } from "../auth/middleware.ts";
-import { dayLoads } from "../day-load.ts";
 import type { AppEnv, CurrentUser } from "../env.ts";
 import { ensureScope, invalid, OPERATE, READ_ORDERS, requireAny } from "../http/access.ts";
 import { idempotent } from "../http/idempotency.ts";
 import { ApiError, readJson } from "../http/problem.ts";
 import { sitesInScope } from "./catalog.ts";
+import { LAST_VISIT_SQL } from "./last-visit.ts";
 
 const PAGE = 100;
 const NOW = "strftime('%Y-%m-%dT%H:%M:%fZ','now')";
@@ -45,16 +44,14 @@ interface OrderRow {
 	assetId: string;
 	siteId: string;
 	kind: string;
-	minutes: number;
+	cycleId: string | null;
 }
 
 const ORDER_SELECT = `SELECT wo.id, wo.code, wo.status, wo.scheduled_date AS scheduledDate,
 	wo.window_start AS windowStart, wo.window_end AS windowEnd, wo.priority, wo.notes,
-	wo.asset_id AS assetId, f.site_id AS siteId, wo.kind,
-	COALESCE(sr.own_minutes, t.standard_minutes) AS minutes
+	wo.asset_id AS assetId, f.site_id AS siteId, wo.kind, wo.cycle_id AS cycleId
 	FROM work_orders wo JOIN assets a ON a.id = wo.asset_id JOIN units u ON u.id = a.unit_id
-	JOIN floors f ON f.id = u.floor_id JOIN asset_types t ON t.id = a.asset_type_id
-	LEFT JOIN schedule_rules sr ON sr.asset_id = a.id`;
+	JOIN floors f ON f.id = u.floor_id`;
 
 async function loadOrder(db: D1, id: string): Promise<OrderRow> {
 	const row = await db
@@ -66,8 +63,8 @@ async function loadOrder(db: D1, id: string): Promise<OrderRow> {
 }
 
 /**
- * Marca una OD como realizada. Si el activo tenía órdenes pendientes más antiguas, quedan
- * canceladas como «pasó al mes siguiente»: la visita ya se hizo (ADR 0027).
+ * Marca una OD como realizada. Si el área tenía órdenes programadas más antiguas pendientes,
+ * quedan canceladas como no realizadas en su ciclo: la visita ya se hizo.
  */
 export function markDoneStatements(
 	db: D1,
@@ -118,6 +115,10 @@ const SORT_COLUMN: Record<WorkOrderQuery["sort"], string> = {
 	code: "wo.code",
 	asset: "a.code",
 	status: "wo.status",
+	done: "COALESCE(wo.done_at, '')",
+	/** Orden de Seguimiento: puntuales, vencidas y luego lo que lleva más tiempo sin visita. */
+	visit: `(CASE WHEN wo.kind <> 'scheduled' THEN '0' WHEN wo.scheduled_date < date('now', '-5 hours') THEN '1'
+		ELSE '2' END || ${LAST_VISIT_SQL})`,
 };
 
 function parseQuery(params: URLSearchParams): WorkOrderQuery {
@@ -126,7 +127,7 @@ function parseQuery(params: URLSearchParams): WorkOrderQuery {
 		"siteId",
 		"floorId",
 		"unitId",
-		"assetClass",
+		"cycleId",
 		"kind",
 		"round",
 		"from",
@@ -180,17 +181,6 @@ async function runBulk(db: D1, user: CurrentUser, body: BulkRequest) {
 	const statements: D1PreparedStatement[] = [];
 	const previous: Record<string, unknown>[] = [];
 
-	// Se recorren desde el destino más lejano: así cada día libera antes lo que se le va.
-	const moving = body.action === "move" ? body.days : 0;
-	const dateOf = (id: string) => found.get(id)?.scheduledDate ?? "";
-	if (moving !== 0) ids.sort((a, b) => Math.sign(moving) * dateOf(b).localeCompare(dateOf(a)));
-	const loads = new Map<string, Map<string, number>>();
-	if (moving !== 0 && rows.length > 0) {
-		const dates = rows.flatMap((r) => [r.scheduledDate, addDays(r.scheduledDate, moving)]);
-		for (const siteId of new Set(rows.map((r) => r.siteId)))
-			loads.set(siteId, await dayLoads(db, siteId, dates));
-	}
-
 	for (const id of ids) {
 		const o = found.get(id);
 		if (!o) {
@@ -215,16 +205,11 @@ async function runBulk(db: D1, user: CurrentUser, body: BulkRequest) {
 		};
 		switch (body.action) {
 			case "move": {
-				const date = addDays(o.scheduledDate, body.days);
-				const load = loads.get(o.siteId) ?? new Map<string, number>();
-				const added = o.minutes;
-				const overflow = dayOverflow(load.get(date) ?? 0, added);
-				if (overflow) {
-					skip(overflow);
+				if (o.cycleId) {
+					skip("Es de un ciclo: se realiza cualquier día antes del cierre.");
 					continue;
 				}
-				load.set(date, (load.get(date) ?? 0) + added);
-				load.set(o.scheduledDate, (load.get(o.scheduledDate) ?? 0) - added);
+				const date = addDays(o.scheduledDate, body.days);
 				const shift = body.days * 86_400_000;
 				statements.push(
 					db
@@ -283,14 +268,7 @@ async function runBulk(db: D1, user: CurrentUser, body: BulkRequest) {
 
 // ── Rutas ──────────────────────────────────────────────────────────────────
 
-/** Rechaza la fecha si con esta visita el día pasa de 10 horas (ADR 0044). */
-async function ensureDayFits(db: D1, siteId: string, minutes: number, date: string) {
-	const loads = await dayLoads(db, siteId, [date]);
-	const overflow = dayOverflow(loads.get(date) ?? 0, minutes);
-	if (overflow) invalid("scheduledDate", overflow);
-}
-
-/** Crea una OD manual (§4.2) validando activo, alcance y duplicados. */
+/** Crea una OD puntual (alta, aislamiento, brote o solicitud) validando área y alcance. */
 async function createWorkOrder(
 	c: Context<AppEnv>,
 	body: WorkOrderCreate,
@@ -300,10 +278,10 @@ async function createWorkOrder(
 	const asset = await db
 		.prepare(
 			`SELECT a.id, a.code, a.class, a.status, a.active, a.room_id AS roomId, r.code AS roomCode,
-			f.site_id AS siteId, COALESCE(sr.own_minutes, t.standard_minutes) AS minutes,
+			f.site_id AS siteId,
 			t.checkpoint_template_id AS templateId, t.protocol_id AS protocolId
 			FROM assets a JOIN units u ON u.id = a.unit_id JOIN floors f ON f.id = u.floor_id
-			JOIN asset_types t ON t.id = a.asset_type_id LEFT JOIN schedule_rules sr ON sr.asset_id = a.id LEFT JOIN assets r ON r.id = a.room_id WHERE a.id = ?`,
+			JOIN asset_types t ON t.id = a.asset_type_id LEFT JOIN assets r ON r.id = a.room_id WHERE a.id = ?`,
 		)
 		.bind(body.assetId)
 		.first<{
@@ -315,31 +293,18 @@ async function createWorkOrder(
 			roomId: string | null;
 			roomCode: string | null;
 			siteId: string;
-			minutes: number;
 			templateId: string | null;
 			protocolId: string | null;
 		}>();
-	if (!asset) invalid("assetId", "El activo no existe.");
+	if (!asset) invalid("assetId", "El área no existe.");
 	await ensureScope(db, user, OPERATE, asset.siteId);
-	if (asset.active !== 1) invalid("assetId", "El activo está archivado.");
-	if (asset.status !== "active") invalid("assetId", "El activo está fuera de servicio o de baja.");
+	if (asset.active !== 1) invalid("assetId", "El área está archivada.");
+	if (asset.status !== "active") invalid("assetId", "El área está fuera de servicio o de baja.");
 	if (asset.class === "equipment" && asset.roomId) {
 		invalid(
 			"assetId",
-			`Este equipo está en la habitación ${asset.roomCode ?? ""}: se revisa en la orden de esa habitación (ADR 0018).`,
+			`Esta área está dentro de ${asset.roomCode ?? ""}: se atiende con esa orden.`,
 		);
-	}
-	if (body.kind === "scheduled") {
-		const dup = await db
-			.prepare(
-				`SELECT code FROM work_orders WHERE asset_id = ? AND scheduled_date = ? AND staged = 0
-				AND status <> 'cancelled' LIMIT 1`,
-			)
-			.bind(asset.id, body.scheduledDate)
-			.first<{ code: string }>();
-		if (dup) invalid("scheduledDate", `El activo ya tiene la orden ${dup.code} ese día.`);
-		// Lo urgente (alta, aislamiento, brote) no espera por el tope del día (ADR 0044).
-		await ensureDayFits(db, asset.siteId, asset.minutes, body.scheduledDate);
 	}
 
 	const [template, protocol] = await Promise.all([
@@ -418,7 +383,7 @@ export const workOrderRoutes = new Hono<AppEnv>()
 		if (q.siteId) add("f.site_id = ?", q.siteId);
 		if (q.unitId) add("a.unit_id = ?", q.unitId);
 		if (q.floorId) add("u.floor_id = ?", q.floorId);
-		if (q.assetClass) add("a.class = ?", q.assetClass);
+		if (q.cycleId) add("wo.cycle_id = ?", q.cycleId);
 		if (q.kind) add("wo.kind = ?", q.kind);
 		if (q.from) add("wo.scheduled_date >= ?", q.from);
 		if (q.to) add("wo.scheduled_date <= ?", q.to);
@@ -454,7 +419,7 @@ export const workOrderRoutes = new Hono<AppEnv>()
 				`SELECT wo.id, wo.code, wo.status, wo.kind, wo.priority, wo.scheduled_date AS scheduledDate,
 				wo.window_start AS windowStart, wo.window_end AS windowEnd, wo.notes, wo.cancel_reason AS cancelReason,
 				wo.batch_id AS batchId, wo.asset_id AS assetId, a.code AS assetCode, a.name AS assetName,
-				a.class AS assetClass, a.unit_id AS unitId, u.name AS unitName, f.name AS floorName, f.site_id AS siteId,
+				wo.cycle_id AS cycleId, NULLIF(${LAST_VISIT_SQL}, '') AS lastVisit, a.unit_id AS unitId, u.name AS unitName, f.name AS floorName, f.site_id AS siteId,
 				wo.done_at AS doneAt, us.full_name AS doneByName, wo.closed_at AS closedAt,
 				CASE WHEN rd.id IS NULL THEN 'none' WHEN wo.status = 'closed' THEN 'signed' ELSE 'draft' END AS round,
 				(SELECT COUNT(*) FROM round_signatures sg WHERE sg.round_id = rd.id AND sg.voided_at IS NULL) AS signatures,
@@ -505,8 +470,11 @@ export const workOrderRoutes = new Hono<AppEnv>()
 		const date = body.scheduledDate ?? order.scheduledDate;
 		const start = body.windowStart ?? bogotaHhmm(order.windowStart);
 		const end = body.windowEnd ?? bogotaHhmm(order.windowEnd);
-		if (date !== order.scheduledDate && order.kind === "scheduled")
-			await ensureDayFits(db, order.siteId, order.minutes, date);
+		if (order.cycleId && (body.scheduledDate || body.windowStart || body.windowEnd))
+			invalid(
+				"scheduledDate",
+				"Esta orden es de un ciclo: se realiza cualquier día antes del cierre.",
+			);
 		const next = {
 			scheduledDate: date,
 			windowStart: bogotaInstant(date, start),
@@ -634,7 +602,7 @@ export const workOrderRoutes = new Hono<AppEnv>()
 		}
 		return c.json(result);
 	})
-	/** Cuentas de Seguimiento Biomédica: vencimientos, realizadas del mes y rondas por firmar o por llenar. */
+	/** Cuentas de Seguimiento Biomédica: pendientes, vencidas, puntuales y rondas por firmar o por llenar. */
 	.get("/summary", async (c) => {
 		const user = c.get("user");
 		requireAny(user, READ_ORDERS);
@@ -646,28 +614,23 @@ export const workOrderRoutes = new Hono<AppEnv>()
 			.prepare(
 				`SELECT
 				SUM(wo.status = 'scheduled' AND wo.scheduled_date < ?1) AS overdue,
-				SUM(wo.status = 'scheduled' AND wo.scheduled_date = ?1) AS today,
-				SUM(wo.status = 'scheduled' AND wo.scheduled_date > ?1 AND wo.scheduled_date <= ?2) AS week,
-				SUM(wo.status = 'scheduled' AND wo.scheduled_date > ?2) AS later,
+				SUM(wo.status = 'scheduled') AS pending,
+				SUM(wo.status = 'scheduled' AND wo.kind <> 'scheduled') AS urgent,
 				SUM(wo.status IN ('done', 'closed') AND date(wo.done_at, '-5 hours') = ?1) AS doneToday,
-				SUM(wo.status IN ('done', 'closed') AND substr(wo.scheduled_date, 1, 7) = substr(?1, 1, 7)) AS doneMonth,
-				SUM(wo.status <> 'cancelled' AND substr(wo.scheduled_date, 1, 7) = substr(?1, 1, 7)) AS month,
 				SUM(wo.status <> 'cancelled' AND ${ROUND_FILTER.draft}) AS unsigned,
 				SUM(wo.status = 'done' AND ${ROUND_FILTER.none}) AS unfilled
 				FROM work_orders wo JOIN assets a ON a.id = wo.asset_id JOIN units u ON u.id = a.unit_id
 				JOIN floors f ON f.id = u.floor_id LEFT JOIN rounds rd ON rd.work_order_id = wo.id
-				WHERE wo.staged = 0 AND (?3 IS NULL OR f.site_id IN (SELECT value FROM json_each(?3)))
-				AND (?4 IS NULL OR f.site_id = ?4) AND (?5 IS NULL OR u.floor_id = ?5)
-				AND (?6 IS NULL OR a.unit_id = ?6) AND (?7 IS NULL OR a.class = ?7)`,
+				WHERE wo.staged = 0 AND (?2 IS NULL OR f.site_id IN (SELECT value FROM json_each(?2)))
+				AND (?3 IS NULL OR f.site_id = ?3) AND (?4 IS NULL OR u.floor_id = ?4)
+				AND (?5 IS NULL OR a.unit_id = ?5)`,
 			)
 			.bind(
 				today,
-				addDays(today, 7),
 				scope === null ? null : JSON.stringify([...scope]),
 				q.siteId ?? null,
 				q.floorId ?? null,
 				q.unitId ?? null,
-				q.assetClass ?? null,
 			)
 			.first<Record<string, number | null>>();
 		return c.json({

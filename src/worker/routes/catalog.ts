@@ -23,7 +23,7 @@ import { assetImportRoutes } from "./catalog-import.ts";
 import { checkpointPhotoRoutes, protocolRoutes, templateRoutes } from "./catalog-versions.ts";
 
 /** Quién lee y quién edita el catálogo (§2). La autorización se valida aquí, nunca en el cliente. */
-/** Todos leen para filtrar; quienes programan editan solo habitaciones y equipos (ADR 0036). */
+/** Todos leen para filtrar; quienes programan editan solo las áreas (ADR 0036). */
 export const CATALOG_READ: RoleKey[] = [
 	"admin",
 	"coordinator",
@@ -359,7 +359,7 @@ const assetTypes = resource({
 		);
 		await mustExist(db, "protocols", body.protocolId, "protocolId", "El protocolo no existe.");
 		if (current && body.class !== current.class && Number(current.assetCount) > 0) {
-			invalid("class", "No se puede cambiar la clase de un tipo que ya tiene activos.");
+			invalid("class", "No se puede cambiar la clase de un tipo que ya tiene áreas.");
 		}
 	},
 });
@@ -386,7 +386,7 @@ const assets = resource({
 			invalid("unitId", "El servicio no existe."),
 		),
 	defaults: () => ({ qrToken: crypto.randomUUID() }),
-	unique: { field: "code", message: "Ya existe un activo con ese código." },
+	unique: { field: "code", message: "Ya existe un área con ese código." },
 	filters: {
 		siteId: "f.site_id = ?",
 		unitId: "t.unit_id = ?",
@@ -400,27 +400,27 @@ const assets = resource({
 			"asset_types",
 			body.assetTypeId,
 			"assetTypeId",
-			"El tipo de activo no existe.",
+			"El tipo de área no existe.",
 		);
 		if (type && type.class !== body.class) {
-			invalid("assetTypeId", "El tipo elegido no corresponde a la clase del activo.");
+			invalid("assetTypeId", "El tipo elegido no corresponde a la clase del área.");
 		}
 		if (current && body.class !== current.class) {
-			invalid("class", "No se puede cambiar la clase de un activo; crea uno nuevo.");
+			invalid("class", "No se puede cambiar la clase de un área; crea una nueva.");
 		}
 		if (body.class === "room" && body.roomId)
-			invalid("roomId", "Una habitación no se ubica en otra.");
+			invalid("roomId", "Un espacio no se ubica dentro de otro.");
 		if (body.class === "equipment" && (body.roomKind != null || body.bedCount != null)) {
-			invalid("roomKind", "Un equipo no tiene tipo de habitación ni camas.");
+			invalid("roomKind", "Un equipo no tiene uso del espacio ni camas.");
 		}
 		if (body.roomId) {
-			const room = await mustExist(db, "assets", body.roomId, "roomId", "La habitación no existe.");
-			if (room?.class !== "room") invalid("roomId", "Elige una habitación, no un equipo.");
+			const room = await mustExist(db, "assets", body.roomId, "roomId", "El área no existe.");
+			if (room?.class !== "room") invalid("roomId", "Elige un espacio, no un equipo.");
 			const [a, b] = await Promise.all([
 				parentSite(db, SITE_OF_UNIT, room?.unit_id),
 				parentSite(db, SITE_OF_UNIT, body.unitId),
 			]);
-			if (a !== b) invalid("roomId", "La habitación debe estar en la misma sede que el equipo.");
+			if (a !== b) invalid("roomId", "Debe estar en la misma sede que el equipo.");
 		}
 	},
 });

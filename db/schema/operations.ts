@@ -27,6 +27,8 @@ export const workOrders = sqliteTable(
 		assigneeId: text("assignee_id").references(() => users.id),
 		planId: text("plan_id"),
 		batchId: text("batch_id"),
+		/** Ciclo al que pertenece (ADR 0046). Las órdenes puntuales y las anteriores no tienen. */
+		cycleId: text("cycle_id"),
 		attempt: integer("attempt").notNull().default(1),
 		reworkCount: integer("rework_count").notNull().default(0),
 		/** Intentos extra autorizados por Coordinación desde ESCALADA. */
@@ -39,7 +41,7 @@ export const workOrders = sqliteTable(
 		notes: text("notes"),
 		/**
 		 * Motivo de cancelación. `batch_undone` marca las OD de un lote deshecho (ADR 0020) y
-		 * `carried_over`, las vencidas que pasaron al mes siguiente (ADR 0027).
+		 * `carried_over`, las que no se realizaron antes de cerrar su ciclo (ADR 0046).
 		 */
 		cancelReason: text("cancel_reason"),
 		requestId: text("request_id"),
@@ -55,6 +57,10 @@ export const workOrders = sqliteTable(
 		index("work_orders_crew_date_idx").on(t.crewId, t.scheduledDate),
 		index("work_orders_batch_idx").on(t.batchId),
 		index("work_orders_date_idx").on(t.scheduledDate),
+		index("work_orders_cycle_idx").on(t.cycleId),
+		index("work_orders_done_at_idx")
+			.on(t.doneAt)
+			.where(sql`done_at IS NOT NULL`),
 	],
 );
 
@@ -86,7 +92,7 @@ export const schedulePlans = sqliteTable(
 	(t) => [index("schedule_plans_site_idx").on(t.siteId)],
 );
 
-export const BATCH_SOURCES = ["plan", "monthly", "import", "bulk_edit"] as const;
+export const BATCH_SOURCES = ["plan", "monthly", "import", "bulk_edit", "cycle"] as const;
 export const BATCH_STATUSES = ["staging", "active", "undone", "discarded"] as const;
 
 /** Lote de programación (ADR 0019 y 0020): agrupa las OD de un plan, una importación o una acción masiva. */
@@ -110,6 +116,32 @@ export const scheduleBatches = sqliteTable(
 		...timestamps,
 	},
 	(t) => [index("schedule_batches_site_created_idx").on(t.siteId, t.createdAt)],
+);
+
+/**
+ * Ciclo de programación (ADR 0046): todas las áreas de la sede abren y cierran juntas. Dentro
+ * del ciclo no hay día asignado. `cancelled_at` se llena al deshacer su lote.
+ */
+export const cycles = sqliteTable(
+	"cycles",
+	{
+		id: id(),
+		siteId: text("site_id")
+			.notNull()
+			.references(() => sites.id),
+		startsOn: text("starts_on").notNull(),
+		endsOn: text("ends_on").notNull(),
+		batchId: text("batch_id")
+			.notNull()
+			.references(() => scheduleBatches.id),
+		cancelledAt: text("cancelled_at"),
+		...timestamps,
+	},
+	(t) => [
+		uniqueIndex("cycles_site_start_uq")
+			.on(t.siteId, t.startsOn)
+			.where(sql`cancelled_at IS NULL`),
+	],
 );
 
 export const REQUEST_STATUSES = ["pending", "approved", "rejected"] as const;
@@ -673,7 +705,7 @@ export const roundSignatures = sqliteTable(
 	],
 );
 
-/** Visitas anteriores a la aplicación (cronograma histórico): ordenan la programación mensual. */
+/** Visitas anteriores a la aplicación (cronograma histórico): ordenan el primer ciclo. */
 export const visitHistory = sqliteTable(
 	"visit_history",
 	{
@@ -687,8 +719,8 @@ export const visitHistory = sqliteTable(
 );
 
 /**
- * Parámetros de la programación automática por habitación o equipo (ADR 0033).
- * Sin fila se usan los valores por defecto de `DEFAULT_RULE`.
+ * Parámetros de cada área: si entra sola al ciclo y su duración (ADR 0046). Frecuencia, semana,
+ * día y grupo (ADR 0033) ya no se usan; las columnas se conservan.
  */
 export const scheduleRules = sqliteTable("schedule_rules", {
 	assetId: text("asset_id")

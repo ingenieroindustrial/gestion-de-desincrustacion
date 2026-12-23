@@ -2,7 +2,7 @@ import { z } from "zod";
 import { ROOM_KIND_LABELS, ROOM_KIND_VALUES } from "./schemas/catalog-input.ts";
 
 /**
- * Importación de activos desde Excel o CSV (§4.1). El navegador lee el archivo
+ * Importación de áreas desde Excel o CSV (§4.1). El navegador lee el archivo
  * y lo envía por tramos; el servidor resuelve nombres y códigos contra el catálogo.
  */
 
@@ -40,16 +40,16 @@ export const ASSET_IMPORT_COLUMNS: ImportColumn[] = [
 		key: "code",
 		header: "Código",
 		required: true,
-		hint: "Único. Si ya existe, la fila actualiza ese activo.",
+		hint: "Único. Si ya existe, la fila actualiza esa área.",
 	},
 	{ key: "name", header: "Nombre", required: true, hint: "Nombre que verán los operarios." },
-	{ key: "class", header: "Clase", required: true, hint: "Habitación o Equipo." },
+	{ key: "class", header: "Clase", required: true, hint: "Espacio o Equipo." },
 	{
 		key: "assetType",
-		header: "Tipo de activo",
+		header: "Tipo de área",
 		required: true,
-		hint: "Tal como aparece en Catálogo › Tipos de activo.",
-		aliases: ["Tipo"],
+		hint: "Tal como aparece en Catálogo › Tipos de área.",
+		aliases: ["Tipo", "Tipo de activo"],
 	},
 	{ key: "site", header: "Sede", required: true, hint: "Kennedy o Santa Ana." },
 	{
@@ -61,18 +61,19 @@ export const ASSET_IMPORT_COLUMNS: ImportColumn[] = [
 	},
 	{
 		key: "room",
-		header: "Habitación (código)",
+		header: "Dentro de (código)",
 		required: false,
-		hint: "Solo equipos: código de la habitación donde está. Puede ser una habitación de este mismo archivo.",
-		aliases: ["Habitación", "Código de habitación"],
+		hint: "Solo equipos: código del espacio donde está. Puede venir en este mismo archivo.",
+		aliases: ["Dentro de", "Habitación (código)", "Habitación", "Código de habitación"],
 	},
 	{
 		key: "roomKind",
-		header: "Tipo de habitación",
+		header: "Uso del espacio",
+		aliases: ["Tipo de habitación"],
 		required: false,
-		hint: "Solo habitaciones: Individual, Compartida, Aislamiento, UCI, Quirófano…",
+		hint: "Solo espacios: Individual, Compartida, Aislamiento, UCI, Quirófano…",
 	},
-	{ key: "bedCount", header: "Camas", required: false, hint: "Solo habitaciones. Número entero." },
+	{ key: "bedCount", header: "Camas", required: false, hint: "Solo espacios. Número entero." },
 	{ key: "serial", header: "Serial", required: false, hint: "Solo equipos." },
 	{
 		key: "fixedAssetNumber",
@@ -119,6 +120,7 @@ export function mapHeaders(headers: string[]): { map: HeaderMap; missing: string
 }
 
 const CLASS_BY_LABEL: Record<string, "room" | "equipment"> = {
+	espacio: "room",
 	habitacion: "room",
 	room: "room",
 	equipo: "equipment",
@@ -197,12 +199,12 @@ export function parseAssetRow(cells: string[], map: HeaderMap, row: number): Par
 
 	const classRaw = get("class");
 	const cls = classRaw ? (CLASS_BY_LABEL[normalizeText(classRaw)] ?? null) : null;
-	if (!classRaw) errors.push("Falta la clase (Habitación o Equipo).");
-	else if (!cls) errors.push(`La clase «${classRaw}» no es válida: usa Habitación o Equipo.`);
+	if (!classRaw) errors.push("Falta la clase (Espacio o Equipo).");
+	else if (!cls) errors.push(`La clase «${classRaw}» no es válida: usa Espacio o Equipo.`);
 
 	const kindRaw = get("roomKind");
 	const roomKind = kindRaw ? (ROOM_KIND_BY_LABEL.get(normalizeText(kindRaw)) ?? null) : null;
-	if (kindRaw && !roomKind) errors.push(`El tipo de habitación «${kindRaw}» no existe.`);
+	if (kindRaw && !roomKind) errors.push(`El uso del espacio «${kindRaw}» no existe.`);
 
 	const bedsRaw = get("bedCount");
 	let bedCount: number | null = null;
@@ -253,7 +255,7 @@ export function duplicateCodeErrors(rows: AssetImportRow[]): Map<number, string>
 	return out;
 }
 
-/** Habitaciones primero: así un equipo puede apuntar a una habitación del mismo archivo. */
+/** Espacios primero: así un equipo puede apuntar a uno del mismo archivo. */
 export function importOrder(rows: AssetImportRow[]): AssetImportRow[] {
 	return [...rows].sort(
 		(a, b) => (a.class === "room" ? 0 : 1) - (b.class === "room" ? 0 : 1) || a.row - b.row,

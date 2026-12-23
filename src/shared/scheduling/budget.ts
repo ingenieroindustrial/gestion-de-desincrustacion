@@ -1,5 +1,5 @@
 /** Escrituras de D1 por OD: la fila, sus índices y el reparto del lote (ADR 0019). */
-export const WRITES_PER_ORDER = 9;
+export const WRITES_PER_ORDER = 10;
 /** Cupo diario de escrituras de D1 en el plan Workers Free (ADR 0014). */
 export const DAILY_WRITE_QUOTA = 100_000;
 /** Si la configuración no lo define (ADR 0019, configurable). */

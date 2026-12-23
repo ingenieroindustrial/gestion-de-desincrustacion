@@ -16,22 +16,6 @@ export function isOverdue(status: WorkOrderStatus, scheduledDate: string, today:
 	return status === "scheduled" && scheduledDate < today;
 }
 
-export type DueGroup = "overdue" | "today" | "week" | "later";
-export const DUE_GROUPS: ReadonlyArray<{ key: DueGroup; label: string }> = [
-	{ key: "overdue", label: "Vencidas" },
-	{ key: "today", label: "Para hoy" },
-	{ key: "week", label: "Próximos 7 días" },
-	{ key: "later", label: "Más adelante" },
-];
-
-/** Grupo de Seguimiento Biomédica según la fecha programada. */
-export function dueGroup(scheduledDate: string, today: string): DueGroup {
-	const d = days(today, scheduledDate);
-	if (d < 0) return "overdue";
-	if (d === 0) return "today";
-	return d <= 7 ? "week" : "later";
-}
-
 /** «Vencida hace 3 días», «Hoy», «Mañana», «En 5 días». */
 export function dueLabel(scheduledDate: string, today: string): string {
 	const d = days(today, scheduledDate);
