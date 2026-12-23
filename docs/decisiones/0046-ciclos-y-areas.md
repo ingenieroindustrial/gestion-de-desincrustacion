@@ -21,7 +21,7 @@
 ## Datos existentes
 - El histórico de visitas se conserva y ordena el primer ciclo.
 - Las órdenes creadas antes de este cambio no pertenecen a un ciclo. Se siguen viendo, marcando e informando como puntuales.
-- La migración 0011 solo agrega: no borra órdenes, visitas ni rondas.
+- La migración 0011 no borra órdenes, visitas ni rondas. Solo vacía y recalcula `kpi_daily`, la tabla de indicadores que sale de ellas.
 
 ## Consecuencias
 - Deshacer la apertura de un ciclo cancela lo pendiente sin borrar y devuelve al ciclo anterior lo que había pasado (ADR 0020).
