@@ -427,8 +427,14 @@ export const workOrderRoutes = new Hono<AppEnv>()
 		if (q.overdue) add("wo.status = 'scheduled' AND wo.scheduled_date < ?", todayInBogota());
 		if (q.round) where.push(ROUND_FILTER[q.round]);
 		if (q.q) {
-			const like = `%${q.q.replace(/[%_]/g, "")}%`;
-			add("(wo.code LIKE ? OR a.code LIKE ? OR a.name LIKE ?)", like, like, like);
+			// «%» y «_» se buscan tal cual: hay códigos con guion bajo.
+			const like = `%${q.q.replace(/[\\%_]/g, "\\$&")}%`;
+			add(
+				"(wo.code LIKE ? ESCAPE '\\' OR a.code LIKE ? ESCAPE '\\' OR a.name LIKE ? ESCAPE '\\')",
+				like,
+				like,
+				like,
+			);
 		}
 		const from = `FROM work_orders wo JOIN assets a ON a.id = wo.asset_id JOIN units u ON u.id = a.unit_id
 			JOIN floors f ON f.id = u.floor_id LEFT JOIN rounds rd ON rd.work_order_id = wo.id

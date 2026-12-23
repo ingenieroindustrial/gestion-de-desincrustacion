@@ -91,7 +91,7 @@ export function useAssetFields(assetClass: "room" | "equipment", siteId?: string
 				value: v,
 				label: ASSET_STATUS_LABELS[v],
 			})),
-			hint: "Un equipo «No apto» en la verificación biomédica pasa solo a Fuera de servicio.",
+			hint: "Un equipo «No apto» en la verificación biomédica pasa automáticamente a Fuera de servicio.",
 		},
 	];
 }

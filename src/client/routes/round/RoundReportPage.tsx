@@ -145,7 +145,8 @@ export function RoundReportPage({
 					</>
 				}
 			>
-				Una hoja por fecha de realización y habitación. Cada visita realizada entra sola en la suya.
+				Una hoja por fecha de realización y habitación. Cada visita realizada se agrega
+				automáticamente a la suya.
 			</PageHeader>
 			<div className="flex flex-col gap-6 px-4 py-6 md:px-8">
 				{!search.ids && !search.roomId && (
@@ -387,10 +388,9 @@ function Sheets({ reports, canWrite }: { reports: readonly Report[]; canWrite: b
 	return (
 		<>
 			{reports.map((r) => (
-				<div
-					key={r.key}
-					className="flex flex-col gap-3 [contain-intrinsic-size:auto_300mm] [content-visibility:auto]"
-				>
+				// Sin `content-visibility`: al tomar su alto real, una hoja aplazada corría el botón de firmar
+				// entre presionar y soltar, y en iPhone el toque se perdía.
+				<div key={r.key} className="flex flex-col gap-3">
 					{canWrite && r.visits[0] && (
 						<DailySignatures visits={r.visits} place={placeOf(r.visits[0])} />
 					)}
