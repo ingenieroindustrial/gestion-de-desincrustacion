@@ -4,11 +4,12 @@ import { MAX_BATCH_WRITE_SHARE_KEY } from "../../shared/schemas/catalog.ts";
 import { isoDateSchema } from "../../shared/schemas/common.ts";
 import { DEFAULT_MAX_BATCH_WRITE_SHARE } from "../../shared/scheduling/budget.ts";
 import { type HolidayOverride, holidaysForYear } from "../../shared/scheduling/holidays.ts";
+import { cancelCycleSchema } from "../../shared/scheduling/cycle.ts";
 import { isPending, type WorkOrderStatus } from "../../shared/work-order/states.ts";
 import { audit } from "../audit.ts";
 import { requireAuth } from "../auth/middleware.ts";
 import type { AppEnv } from "../env.ts";
-import { ensureScope, OPERATE, READ_ORDERS, requireAny } from "../http/access.ts";
+import { CANCEL_CYCLE, ensureScope, OPERATE, READ_ORDERS, requireAny } from "../http/access.ts";
 import { ApiError, readJson } from "../http/problem.ts";
 import { sitesInScope } from "./catalog.ts";
 
@@ -105,7 +106,12 @@ interface BatchSummary {
 		windowStart: string;
 		windowEnd: string;
 	}[];
-	undo?: { cancelled?: number; restored?: number; kept: { code: string; status: string }[] };
+	undo?: {
+		cancelled?: number;
+		restored?: number;
+		kept: { code: string; status: string }[];
+		reason?: string;
+	};
 }
 
 function batchOut(b: BatchRow) {
@@ -224,6 +230,13 @@ export const scheduleBatchRoutes = new Hono<AppEnv>()
 		const db = c.env.DB;
 		const batch = await loadBatch(db, c.req.param("id"));
 		await ensureScope(db, user, OPERATE, batch.siteId);
+		// Un ciclo se anula con motivo y solo por quien lo dirige (ADR 0047).
+		let reason: string | undefined;
+		if (batch.source === "cycle") {
+			requireAny(user, CANCEL_CYCLE);
+			await ensureScope(db, user, CANCEL_CYCLE, batch.siteId);
+			({ reason } = await readJson(c, cancelCycleSchema));
+		}
 		if (batch.status !== "active" || batch.undoneAt)
 			conflict(
 				"batch_not_undoable",
@@ -241,8 +254,8 @@ export const scheduleBatchRoutes = new Hono<AppEnv>()
 			if (later)
 				conflict(
 					"batch_not_undoable",
-					"Este ciclo no se puede deshacer",
-					"Ya hay un ciclo posterior. Deshaz primero el más reciente.",
+					"Este ciclo no se puede anular",
+					"Ya hay un ciclo posterior. Anula primero el más reciente.",
 				);
 		}
 		const summary = JSON.parse(batch.summaryJson ?? "{}") as BatchSummary;
@@ -299,7 +312,7 @@ export const scheduleBatchRoutes = new Hono<AppEnv>()
 						WHERE batch_id = ? AND staged = 0 AND status = 'scheduled' RETURNING id`,
 					)
 					.bind(batch.id),
-				markUndone(db, batch.id, user.id, { kept }),
+				markUndone(db, batch.id, user.id, { kept, ...(reason ? { reason } : {}) }),
 				// Lo que este lote había reemplazado vuelve a quedar pendiente, si no se realizó ya.
 				db
 					.prepare(
@@ -319,7 +332,11 @@ export const scheduleBatchRoutes = new Hono<AppEnv>()
 					.bind(summary.trimmed?.endsOn ?? "", summary.trimmed?.id ?? ""),
 			]);
 			// RETURNING y no meta.changes: D1 suma las filas que escriben los triggers (ADR 0024).
-			undo = { cancelled: cancelled?.results.length ?? 0, kept };
+			undo = {
+				cancelled: cancelled?.results.length ?? 0,
+				kept,
+				...(reason ? { reason } : {}),
+			};
 			await db
 				.prepare(
 					"UPDATE schedule_batches SET summary_json = json_set(summary_json, '$.undo', json(?)) WHERE id = ?",
@@ -328,11 +345,12 @@ export const scheduleBatchRoutes = new Hono<AppEnv>()
 				.run();
 		}
 		await audit(c, {
-			action: "schedule_batch.undone",
+			action: batch.source === "cycle" ? "cycle.cancelled" : "schedule_batch.undone",
 			entity: "schedule_batch",
 			entityId: batch.id,
 			diff: {
 				source: batch.source,
+				reason,
 				cancelled: undo.cancelled,
 				restored: undo.restored,
 				kept: undo.kept.length,

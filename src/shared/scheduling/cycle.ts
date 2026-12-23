@@ -121,6 +121,19 @@ export const openCycleSchema = z
 	});
 export type OpenCycle = z.infer<typeof openCycleSchema>;
 
+/** Roles que pueden anular un ciclo (ADR 0047). */
+export const CYCLE_CANCEL_ROLES = ["coordinator", "admin"] as const;
+export const canCancelCycle = (roles: readonly string[]) =>
+	CYCLE_CANCEL_ROLES.some((r) => roles.includes(r));
+
+export const cancelCycleSchema = z.object({
+	reason: z
+		.string({ error: "Escribe el motivo." })
+		.trim()
+		.min(3, "Escribe el motivo.")
+		.max(300, "Usa máximo 300 caracteres."),
+});
+
 export const updateCycleSchema = z.object({ endsOn: isoDateSchema });
 
 /** Cuántas áreas caben en una sola solicitud. */

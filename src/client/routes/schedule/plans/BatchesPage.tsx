@@ -4,6 +4,7 @@ import { Link } from "@tanstack/react-router";
 import { useState } from "react";
 import type { Role } from "../../../../shared/auth/roles.ts";
 import { formatDateTime, formatInteger, formatMonth } from "../../../../shared/format.ts";
+import { canCancelCycle } from "../../../../shared/scheduling/cycle.ts";
 import { BATCH_SOURCE_LABELS } from "../../../../shared/schemas/scheduling.ts";
 import {
 	WORK_ORDER_STATUS_LABELS,
@@ -13,12 +14,20 @@ import { queryClient } from "../../../auth/session.ts";
 import { api, ApiProblem } from "../../../lib/api.ts";
 import { Button, buttonClasses } from "../../../ui/Button.tsx";
 import { Dialog } from "../../../ui/Dialog.tsx";
+import { Field } from "../../../ui/Field.tsx";
 import { EmptyState, Message } from "../../../ui/Message.tsx";
 import { PageHeader } from "../../common/PageHeader.tsx";
 import { ORDERS_KEY } from "../api.ts";
 import { cycleRange } from "../cycle-text.ts";
 import { SiteSelect } from "../filters.tsx";
-import { type Batch, BATCHES_KEY, type BatchStatus, type UndoResult, useBatches } from "./api.ts";
+import {
+	type Batch,
+	BATCHES_KEY,
+	type BatchStatus,
+	cancelCycle,
+	type UndoResult,
+	useBatches,
+} from "./api.ts";
 
 const STATUS_LABELS: Record<BatchStatus, string> = {
 	staging: "En preparación",
@@ -54,6 +63,7 @@ function describe(b: Batch): string {
 function statusText(b: Batch): string {
 	if (b.status === "staging")
 		return `En preparación · ${b.receivedChunks} de ${b.expectedChunks} tramos`;
+	if (b.source === "cycle" && b.status === "undone") return "Anulado";
 	return STATUS_LABELS[b.status];
 }
 
@@ -144,11 +154,17 @@ export function BatchesPage({ roles }: { roles: Role[] }) {
 											{b.undoneAt && (
 												<span className="block text-xs text-graphite">
 													{formatDateTime(b.undoneAt)} · {b.undoneByName ?? "—"}
+													{b.summary.undo?.reason && ` · ${b.summary.undo.reason}`}
 												</span>
 											)}
 										</td>
 										<td className="py-2 text-right">
-											<BatchAction b={b} canWrite={canWrite} onPick={setTarget} />
+											<BatchAction
+												b={b}
+												canWrite={canWrite}
+												mayCancelCycle={canCancelCycle(roles)}
+												onPick={setTarget}
+											/>
 										</td>
 									</tr>
 								))}
@@ -166,8 +182,17 @@ export function BatchesPage({ roles }: { roles: Role[] }) {
 									<span className="text-sm text-graphite">
 										{BATCH_SOURCE_LABELS[b.source]} · {b.siteName} · {formatDateTime(b.createdAt)}
 									</span>
-									<span className="text-sm">{statusText(b)}</span>
-									<BatchAction b={b} canWrite={canWrite} onPick={setTarget} block />
+									<span className="text-sm">
+										{statusText(b)}
+										{b.summary.undo?.reason && ` · ${b.summary.undo.reason}`}
+									</span>
+									<BatchAction
+										b={b}
+										canWrite={canWrite}
+										mayCancelCycle={canCancelCycle(roles)}
+										onPick={setTarget}
+										block
+									/>
 								</li>
 							))}
 						</ul>
@@ -175,6 +200,7 @@ export function BatchesPage({ roles }: { roles: Role[] }) {
 				)}
 			</div>
 			<ConfirmDialog
+				key={target?.batch.id ?? ""}
 				target={target}
 				onClose={() => setTarget(null)}
 				onDone={(batch, undo) => {
@@ -191,9 +217,11 @@ function BatchAction({
 	canWrite,
 	onPick,
 	block,
+	mayCancelCycle,
 }: {
 	b: Batch;
 	canWrite: boolean;
+	mayCancelCycle: boolean;
 	onPick: (t: { batch: Batch; action: "undo" | "discard" }) => void;
 	block?: boolean;
 }) {
@@ -208,7 +236,7 @@ function BatchAction({
 				Descartar lote
 			</Button>
 		);
-	if (!b.undoable) return null;
+	if (!b.undoable || (b.source === "cycle" && !mayCancelCycle)) return null;
 	return (
 		<Button
 			variant="secondary"
@@ -216,7 +244,7 @@ function BatchAction({
 			onClick={() => onPick({ batch: b, action: "undo" })}
 		>
 			<ArrowCounterClockwiseIcon aria-hidden="true" size={16} />
-			Deshacer lote
+			{b.source === "cycle" ? "Anular ciclo" : "Deshacer lote"}
 		</Button>
 	);
 }
@@ -230,6 +258,7 @@ function ConfirmDialog({
 	onClose: () => void;
 	onDone: (batch: Batch, undo: UndoResult | null) => void;
 }) {
+	const [reason, setReason] = useState("");
 	const mutation = useMutation({
 		mutationFn: async (t: { batch: Batch; action: "undo" | "discard" }) => {
 			if (t.action === "discard") {
@@ -237,6 +266,10 @@ function ConfirmDialog({
 					method: "POST",
 				});
 				return { batch, undo: null };
+			}
+			if (t.batch.source === "cycle") {
+				const r = await cancelCycle(t.batch.id, reason);
+				return { batch: r.batch, undo: r };
 			}
 			const r = await api<UndoResult & { batch: Batch }>(`/schedule-batches/${t.batch.id}/undo`, {
 				method: "POST",
@@ -252,7 +285,9 @@ function ConfirmDialog({
 	});
 	const b = target?.batch;
 	const isBulk = b?.source === "bulk_edit";
-	const title = target?.action === "discard" ? "Descartar lote" : "Deshacer lote";
+	const isCycle = b?.source === "cycle";
+	const title =
+		target?.action === "discard" ? "Descartar lote" : isCycle ? "Anular ciclo" : "Deshacer lote";
 	return (
 		<Dialog
 			open={target !== null}
@@ -295,7 +330,19 @@ function ConfirmDialog({
 						{b?.source === "cycle" && " El ciclo anterior vuelve a quedar como estaba."}
 					</p>
 				)}
-				<p className="text-graphite">Un lote solo se deshace una vez.</p>
+				{isCycle ? (
+					<Field
+						label="Motivo"
+						value={reason}
+						onChange={(e) => setReason(e.target.value)}
+						error={
+							mutation.error instanceof ApiProblem ? mutation.error.fieldError("reason") : undefined
+						}
+						hint="Queda en el historial y en la bitácora. Un ciclo anulado no se puede recuperar."
+					/>
+				) : (
+					<p className="text-graphite">Un lote solo se deshace una vez.</p>
+				)}
 				{mutation.isError && (
 					<Message tone="fail" title="No se pudo aplicar">
 						{mutation.error instanceof ApiProblem
@@ -320,7 +367,7 @@ function ResultMessage({ batch, undo }: { batch: Batch; undo: UndoResult | null 
 	return (
 		<Message
 			tone={undo.kept.length ? "caution" : "ok"}
-			title={`Lote deshecho: ${formatInteger(changed)} ${changed === 1 ? "orden" : "órdenes"} ${verb}`}
+			title={`${batch.source === "cycle" ? "Ciclo anulado" : "Lote deshecho"}: ${formatInteger(changed)} ${changed === 1 ? "orden" : "órdenes"} ${verb}`}
 		>
 			{undo.kept.length > 0 && (
 				<>
