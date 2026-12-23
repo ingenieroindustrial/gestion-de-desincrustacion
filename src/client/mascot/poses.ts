@@ -1,7 +1,7 @@
 import thumbsBody from "./assets/thumbs.webp";
 import thumbsParts from "./assets/thumbs-partes.webp";
-import mopBody from "./assets/mop.webp";
-import mopParts from "./assets/mop-partes.webp";
+import monitorBody from "./assets/monitor.webp";
+import monitorParts from "./assets/monitor-partes.webp";
 import sprayBody from "./assets/spray.webp";
 import sprayParts from "./assets/spray-partes.webp";
 import recycleBody from "./assets/recycle.webp";
@@ -44,16 +44,16 @@ export const POSES = {
 		],
 		eyes: [0.1275, 0.2472, 0.7601, 0.4091],
 	},
-	mop: {
-		body: mopBody,
-		parts: mopParts,
-		width: 572,
+	monitor: {
+		body: monitorBody,
+		parts: monitorParts,
+		width: 600,
 		height: 760,
 		ears: [
-			{ clip: [0.0343, 0.6289, 0.6706, 0.0211], pivot: [0.314, 0.143] },
-			{ clip: [0.0515, 0.1509, 0.6587, 0.6281], pivot: [0.691, 0.141] },
+			{ clip: [0.047, 0.6449, 0.6574, 0.0209], pivot: [0.314, 0.133] },
+			{ clip: [0.0575, 0.1332, 0.6488, 0.6256], pivot: [0.677, 0.147] },
 		],
-		eyes: [0.1208, 0.3211, 0.7696, 0.3772],
+		eyes: [0.1237, 0.3342, 0.7672, 0.3618],
 	},
 	spray: {
 		body: sprayBody,

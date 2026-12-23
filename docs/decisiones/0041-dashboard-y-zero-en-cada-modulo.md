@@ -16,8 +16,10 @@
 |---|---|---|---|
 | Dashboard | Pulgar arriba | Informes | Celebra |
 | Programación | Planilla | Catálogo | Reciclaje |
-| Seguimiento | Trapero | Usuarios | Manos en la cintura |
+| Seguimiento | Desinfecta un monitor de signos vitales | Usuarios | Manos en la cintura |
 | Ronda | Atomizador | Configuración | Arrodillado |
 | Órdenes | Jalador | | |
 
 La lámina trae ocho poses y hay nueve módulos. La novena, con las manos en la cintura, se arma con partes de la misma lámina para que uniforme, credencial y piel sean iguales a los de las demás.
+
+El 23/12/2026 Andrés pidió cambiar el trapero de Seguimiento por Zero desinfectando un equipo. Esa pose usa el mismo Zero de la lámina junto a un monitor de signos vitales modelado para la aplicación; las cifras de la pantalla son decorativas.

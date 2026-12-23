@@ -19,7 +19,7 @@ export const MODULE_POSE: Record<GuideKey, Pose> = {
 	dashboard: "thumbs",
 	schedule: "clipboard",
 	inventory: "clipboard",
-	followUp: "mop",
+	followUp: "monitor",
 	round: "spray",
 	roundReport: "spray",
 	orders: "squeegee",
