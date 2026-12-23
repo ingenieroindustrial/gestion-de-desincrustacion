@@ -1,10 +1,13 @@
 import type { RoleKey } from "../../../db/schema/people.ts";
+import { CYCLE_CANCEL_ROLES } from "../../shared/scheduling/cycle.ts";
 import type { CurrentUser } from "../env.ts";
 import { sitesInScope } from "../routes/catalog.ts";
 import { ApiError } from "./problem.ts";
 
 /** Quién programa, marca y llena rondas; quién consulta órdenes; y quién ve informes (ADR 0028). */
 export const OPERATE: RoleKey[] = ["coordinator", "biomedical", "admin"];
+/** Quién anula un ciclo (ADR 0047). */
+export const CANCEL_CYCLE: RoleKey[] = [...CYCLE_CANCEL_ROLES];
 export const READ_ORDERS: RoleKey[] = [...OPERATE, "quality"];
 export const READ_REPORTS: RoleKey[] = [...READ_ORDERS, "management"];
 

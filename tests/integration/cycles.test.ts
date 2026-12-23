@@ -7,6 +7,7 @@ import { auditActions, Client, createUser } from "./helpers.ts";
 const coord = new Client();
 const coordSantaAna = new Client();
 const quality = new Client();
+const bio = new Client();
 
 type Json = Record<string, unknown>;
 const json = async (r: Response) => (await r.json()) as Json;
@@ -27,12 +28,14 @@ beforeAll(async () => {
 	await seedCatalog();
 	await createUser({ username: "coord.c", password: "Coord-Clave-1", roles: ["coordinator"] });
 	await createUser({ username: "cal.c", password: "Calidad-Clave-1", roles: ["quality"] });
+	await createUser({ username: "bio.c", password: "Biomed-Clave-1", roles: ["biomedical"] });
 	const ss = await createUser({ username: "coord.ssc", password: "Coord-Clave-1", roles: [] });
 	await run(
 		"INSERT INTO user_roles (id, user_id, role_id, scope_site_id) VALUES ('ur-ss', ?, 'role-coordinator', 's2')",
 		ss,
 	);
 	await coord.login("coord.c", "Coord-Clave-1");
+	await bio.login("bio.c", "Biomed-Clave-1");
 	await quality.login("cal.c", "Calidad-Clave-1");
 	await coordSantaAna.login("coord.ssc", "Coord-Clave-1");
 	await run(
@@ -219,7 +222,7 @@ describe("avance y cierre", () => {
 		)) as { items: { id: string; source: string; undoable: boolean }[] };
 		const [last, first] = batches.items.filter((b) => b.source === "cycle");
 		const undo = (id: string | undefined) =>
-			coord.request("POST", `/api/v1/schedule-batches/${id}/undo`);
+			coord.request("POST", `/api/v1/schedule-batches/${id}/undo`, { reason: "Prueba" });
 		expect((await undo(first?.id)).status).toBe(409);
 		expect(await json(await undo(last?.id))).toMatchObject({ cancelled: 2, kept: [] });
 		const restored = await context(coord);
@@ -235,7 +238,12 @@ describe("avance y cierre", () => {
 		await run(
 			"UPDATE work_orders SET status = 'scheduled', done_at = NULL WHERE asset_id = 'e2' AND status = 'done'",
 		);
-		const r = await json(await coord.request("POST", `/api/v1/schedule-batches/${batch?.id}/undo`));
+		const path = `/api/v1/schedule-batches/${batch?.id}/undo`;
+		// Anular pide motivo y el rol de Líder o Administrador (ADR 0047).
+		expect((await bio.request("POST", path, { reason: "Prueba" })).status).toBe(403);
+		expect((await coord.request("POST", path, { reason: " " })).status).toBe(422);
+		const r = await json(await coord.request("POST", path, { reason: "Fechas equivocadas" }));
+		expect(r.reason).toBe("Fechas equivocadas");
 		expect(r.cancelled).toBe(1);
 		expect(r.kept).toHaveLength(2);
 		expect(await orderRow("futuro")).toMatchObject({ status: "scheduled", reason: null });

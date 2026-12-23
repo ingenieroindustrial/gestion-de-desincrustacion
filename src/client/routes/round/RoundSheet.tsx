@@ -4,12 +4,13 @@ import { dailyRole, dailySummary } from "../../../shared/round/daily.ts";
 import {
 	equipmentStateLabel,
 	readingMeets,
-	ROUND_TITLE,
 	type RoundReading,
 	SIGNATURE_ROLE_LABELS,
 	SIGNATURE_ROLES,
 } from "../../../shared/round/schemas.ts";
+import { ROUND_FORMAT } from "../../../shared/round/format.ts";
 import { TEAM_NAME } from "../../../shared/team.ts";
+import logoUrl from "../../assets/logo-formato.png";
 import { type RoundOrder, signatureSrc, type StoredRound } from "./api.ts";
 
 /** Filas mínimas de cada tabla, como en el formato en papel. */
@@ -30,6 +31,66 @@ function Pair({ label, children }: { label: string; children: ReactNode }) {
 			<span className="sheet-label">{label}</span>
 			<span className="sheet-value">{children}</span>
 		</div>
+	);
+}
+
+/** Encabezado institucional: logo, nombre del formato, control documental y responsables. */
+function FormatHead() {
+	const f = ROUND_FORMAT;
+	const [made, reviewed, approved] = f.responsibles;
+	const [first, second, third] = f.dates;
+	return (
+		<table className="sheet-format">
+			<colgroup>
+				{[10.8, 13, 12.7, 25.3, 12.6, 12.8, 12.8].map((w, i) => (
+					<col key={i} style={{ width: `${w}%` }} />
+				))}
+			</colgroup>
+			<tbody>
+				<tr>
+					<td rowSpan={6} colSpan={2} className="sheet-logo">
+						<img src={logoUrl} alt="Medical" />
+					</td>
+					<td rowSpan={2} colSpan={3} className="sheet-name">
+						{f.kind}
+					</td>
+					<td colSpan={2}>{f.code}</td>
+				</tr>
+				<tr>
+					<td colSpan={2}>{f.version}</td>
+				</tr>
+				<tr>
+					<td rowSpan={2} colSpan={3} className="sheet-name">
+						{f.process}
+					</td>
+					<td>{first[0]}</td>
+					<td>{first[1]}</td>
+				</tr>
+				<tr>
+					<td>{second[0]}</td>
+					<td>{second[1]}</td>
+				</tr>
+				<tr>
+					<td rowSpan={2} colSpan={3} className="sheet-name">
+						<h2>{f.title}</h2>
+					</td>
+					<td>{third[0]}</td>
+					<td>{third[1]}</td>
+				</tr>
+				<tr>
+					<td>{f.pages}</td>
+					<td>{f.status}</td>
+				</tr>
+				<tr className="sheet-responsibles">
+					<th scope="row">{made[0]}</th>
+					<td>{made[1]}</td>
+					<th scope="row">{reviewed[0]}</th>
+					<td>{reviewed[1]}</td>
+					<th scope="row">{approved[0]}</th>
+					<td colSpan={2}>{approved[1]}</td>
+				</tr>
+			</tbody>
+		</table>
 	);
 }
 
@@ -76,8 +137,8 @@ export interface SheetVisit {
 }
 
 /**
- * La hoja del día de un servicio, con la cuadrícula del formato en papel y sin el encabezado de
- * control documental (ADR 0029 y 0031). Reúne todas las visitas de ese día en el servicio. Se ve
+ * La hoja del día de un servicio, con la cuadrícula y el encabezado de control documental del
+ * formato en papel (ADR 0029, 0031 y 0047). Reúne todas las visitas de ese día en el servicio. Se ve
  * igual en pantalla, impresa o en PDF.
  */
 export function RoundSheet({ visits }: { visits: readonly SheetVisit[] }) {
@@ -99,7 +160,7 @@ export function RoundSheet({ visits }: { visits: readonly SheetVisit[] }) {
 			className="round-sheet"
 			aria-label={`Ronda de ${order.unitName}, ${formatIsoDay(first.visitDate)}`}
 		>
-			<h2>{ROUND_TITLE}</h2>
+			<FormatHead />
 			<div className="sheet-head">
 				<Pair label="Fecha">{formatIsoDay(first.visitDate)}</Pair>
 				<Pair label="Hora de inicio">{day.startTime ?? ""}</Pair>

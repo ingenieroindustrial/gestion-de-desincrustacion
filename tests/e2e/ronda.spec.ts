@@ -21,7 +21,7 @@ interface Progress {
 	cycle: { id: string; endsOn: string; total: number; done: number };
 }
 
-test("programación: cierra el ciclo, abre el siguiente con todas las áreas y lo deshace", async ({
+test("programación: cierra el ciclo, abre el siguiente con todas las áreas y lo anula", async ({
 	page,
 }) => {
 	await login(page, USERS.coordinator);
@@ -56,14 +56,18 @@ test("programación: cierra el ciclo, abre el siguiente con todas las áreas y l
 		page.getByRole("img", { name: new RegExp(`^0 de ${opened.areas} áreas realizadas`) }),
 	).toBeVisible();
 
-	// Deshacer lo cancela sin borrar y devuelve lo pendiente al ciclo anterior (ADR 0020).
-	const { items } = await getJson<{ items: { id: string; source: string }[] }>(
-		page,
-		`/schedule-batches?siteId=${site?.id}`,
-	);
-	const batch = items.find((b) => b.source === "cycle");
-	const undo = await page.request.post(`/api/v1/schedule-batches/${batch?.id}/undo`, { data: {} });
+	// Anularlo no borra nada y devuelve lo pendiente al ciclo anterior (ADR 0020 y 0047).
+	await page.getByRole("button", { name: "Anular ciclo" }).click();
+	await dialog.getByLabel("Motivo").fill("Se abrió por error");
+	await expectAccessible(page);
+	const [undo] = await Promise.all([
+		page.waitForResponse((r) => r.url().endsWith("/undo")),
+		dialog.getByRole("button", { name: "Anular ciclo" }).click(),
+	]);
 	expect(((await undo.json()) as { cancelled: number }).cancelled).toBe(opened.areas);
+	await expect(page.getByText(/^Se anuló el ciclo del/)).toBeVisible();
+	await page.goto("/programacion/lotes");
+	await expect(page.getByText(/Se abrió por error/).filter({ visible: true })).toBeVisible();
 	const restored = await page.request.patch(`/api/v1/cycles/${before.cycle.id}`, {
 		data: { endsOn: before.cycle.endsOn },
 	});

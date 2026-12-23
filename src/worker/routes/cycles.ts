@@ -127,7 +127,7 @@ export async function cycleProgress(db: D1, siteId: string, cycleId?: string) {
 		siteId,
 		today,
 		...settings,
-		cycles: cycles.map(({ batchId: _b, siteId: _s, ...c }) => c),
+		cycles: cycles.map(({ siteId: _s, ...c }) => c),
 		cycle: cycle && {
 			id: cycle.id,
 			startsOn: cycle.startsOn,

@@ -89,6 +89,7 @@ export function useOrderSummary(q: Partial<WorkOrderQuery>) {
 
 export interface CycleItem extends CycleDates {
 	id: string;
+	batchId: string;
 	/** Áreas del ciclo, con las que no se hicieron antes del cierre. */
 	total: number;
 	done: number;
@@ -102,7 +103,7 @@ export interface CycleProgress {
 	days: number;
 	/** Del más reciente al más antiguo. */
 	cycles: CycleItem[];
-	cycle: Omit<CycleItem, "pending"> | null;
+	cycle: Omit<CycleItem, "pending" | "batchId"> | null;
 	/** Todo lo realizado hoy, con las puntuales; `cycleDoneToday` solo cuenta las áreas del ciclo. */
 	doneToday: number;
 	cycleDoneToday: number;

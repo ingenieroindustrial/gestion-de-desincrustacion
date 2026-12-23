@@ -36,9 +36,18 @@ export interface UndoResult {
 	cancelled?: number;
 	restored?: number;
 	kept: { code: string; status: string }[];
+	/** Motivo de un ciclo anulado. */
+	reason?: string;
 }
 
 export const BATCHES_KEY = ["schedule-batches"] as const;
+
+/** Anula un ciclo: lo pendiente se cancela y lo realizado se conserva (ADR 0047). */
+export const cancelCycle = (batchId: string, reason: string) =>
+	api<UndoResult & { batch: Batch }>(`/schedule-batches/${batchId}/undo`, {
+		method: "POST",
+		body: { reason },
+	});
 
 export function useBatches(siteId?: string) {
 	return useQuery({

@@ -19,6 +19,9 @@ Arriba están el avance del ciclo, lo realizado hoy frente a la meta de **11 al 
 
 Filtra por piso, servicio o búsqueda. Con **Ciclo** consultas los anteriores. **Cambiar fecha de cierre** alarga o acorta el ciclo abierto.
 
+### Anular un ciclo
+Si el ciclo se abrió por error, toca **Anular ciclo** y escribe el motivo. Lo pueden hacer el Líder y el Administrador (ADR 0047). Lo pendiente sale de Seguimiento; lo ya realizado conserva su ronda, sus firmas y su informe. Un ciclo anulado no se recupera, y al abrir otro entran de nuevo todas las áreas.
+
 La meta diaria orienta y no bloquea nada. El Administrador la cambia en **Configuración → Parámetros**.
 
 ## Inventario de áreas

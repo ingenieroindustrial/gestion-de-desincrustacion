@@ -1,6 +1,6 @@
 # Ronda actividades desincrustación · Biomédica y Líder
 
-La pestaña **Ronda actividades desincrustación** tiene el formato en papel, sin el encabezado: equipos revisados, luminometría y firmas (ADR 0029).
+La pestaña **Ronda actividades desincrustación** tiene el contenido del formato en papel: equipos revisados, luminometría y firmas (ADR 0029).
 
 ![Ronda en el celular](img/luminometria-390.webp)
 
@@ -37,7 +37,7 @@ Hay tres firmas: **Entregado por**, **Recibido por** y **Revisado por**. Cada pe
 - **Visitas:** todas las realizadas, agrupadas por día y área, con el resultado de la luminometría. **Ver hoja y firmar** abre la de esa área.
 - **Sin luminometría:** solo las que faltan. **Registrar luminometría** abre la visita en esa sección; al terminar, **Volver al informe**.
 - **Por firmar:** las hojas a las que les falta alguna de las tres firmas.
-- **Hojas del formato:** igual al formato en papel, con los botones para firmar cada hoja. **Imprimir o guardar PDF** saca las de los filtros elegidos.
+- **Hojas del formato:** igual al formato en papel, con su encabezado institucional y los botones para firmar cada hoja. **Imprimir o guardar PDF** saca las de los filtros elegidos.
 
 Filtra por fechas, sede o servicio. Una visita que aún no se registra sale en la hoja como «Sin registrar».
 

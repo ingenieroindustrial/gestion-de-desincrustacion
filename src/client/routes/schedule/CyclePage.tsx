@@ -6,6 +6,7 @@ import {
 	ListChecksIcon,
 	MinusCircleIcon,
 	PlusIcon,
+	ProhibitIcon,
 	WarningIcon,
 } from "@phosphor-icons/react";
 import { useMutation } from "@tanstack/react-query";
@@ -14,6 +15,7 @@ import { useMemo, useState } from "react";
 import { formatDate, formatInteger, formatIsoDay } from "../../../shared/format.ts";
 import { uuidv7 } from "../../../shared/ids.ts";
 import {
+	canCancelCycle,
 	canOpenCycle,
 	cycleEnd,
 	cycleLength,
@@ -21,7 +23,7 @@ import {
 	workingDaysBetween,
 } from "../../../shared/scheduling/cycle.ts";
 import { addDays } from "../../../shared/schemas/work-orders.ts";
-import { queryClient } from "../../auth/session.ts";
+import { queryClient, rolesOf, useSession } from "../../auth/session.ts";
 import { api, ApiProblem } from "../../lib/api.ts";
 import { Button, buttonClasses } from "../../ui/Button.tsx";
 import { cx } from "../../ui/cx.ts";
@@ -33,13 +35,14 @@ import { Segmented } from "../../ui/Segmented.tsx";
 import { Select } from "../../ui/Select.tsx";
 import { type Site, useCatalogList } from "../catalog/api.ts";
 import { PageHeader } from "../common/PageHeader.tsx";
-import { type CycleContext, ORDERS_KEY, useCycleContext } from "./api.ts";
+import { type CycleContext, type CycleItem, ORDERS_KEY, useCycleContext } from "./api.ts";
 import { AreaFilters, type AreaPlace, inPlace } from "./AreaFilters.tsx";
 import { type AreaEntry, type EntryState, areaEntries } from "./cycle-model.ts";
 import { areaCount, cycleRange } from "./cycle-text.ts";
 import { CycleSummary } from "./CycleSummary.tsx";
 import { TeamTag } from "./filters.tsx";
 import { NewOrderDialog } from "./OrderDialogs.tsx";
+import { BATCHES_KEY, cancelCycle } from "./plans/api.ts";
 
 interface Notice {
 	title: string;
@@ -175,8 +178,9 @@ function CycleBoard({
 	const entries = useMemo(() => areaEntries(context), [context]);
 	const [view, setView] = useState<EntryState>("pending");
 	const [place, setPlace] = useState<AreaPlace>({});
-	const [dialog, setDialog] = useState<"open" | "close" | null>(null);
+	const [dialog, setDialog] = useState<"open" | "close" | "cancel" | null>(null);
 	const [removing, setRemoving] = useState<AreaEntry | null>(null);
+	const mayCancel = canCancelCycle(rolesOf(useSession()));
 	const included = context.areas.filter((a) => a.included).length;
 
 	const add = useMutation({
@@ -228,7 +232,11 @@ function CycleBoard({
 	if (!cycle)
 		return (
 			<>
-				{notice && <Message tone="ok" title={notice.title} />}
+				{notice && (
+					<Message tone="ok" title={notice.title}>
+						{notice.text}
+					</Message>
+				)}
 				<EmptyState title="Aún no hay un ciclo abierto" action={openButton}>
 					{included === 0
 						? "Primero agrega áreas en el inventario."
@@ -253,6 +261,15 @@ function CycleBoard({
 						{!canOpen && (
 							<Button variant="secondary" onClick={() => setDialog("close")}>
 								Cambiar fecha de cierre
+							</Button>
+						)}
+						{mayCancel && (
+							<Button
+								variant="quiet"
+								icon={<ProhibitIcon size={18} />}
+								onClick={() => setDialog("cancel")}
+							>
+								Anular ciclo
 							</Button>
 						)}
 					</div>
@@ -357,6 +374,25 @@ function CycleBoard({
 					setNotice({ title: `El ciclo cierra el ${formatIsoDay(endsOn)}` });
 				}}
 			/>
+			{isLast && last && (
+				<CancelCycleDialog
+					open={dialog === "cancel"}
+					cycle={last}
+					onClose={() => setDialog(null)}
+					onDone={(kept) => {
+						setDialog(null);
+						onOpened();
+						setNotice({
+							title: `Se anuló el ciclo del ${cycleRange(last)}`,
+							...(kept > 0
+								? {
+										text: `${areaCount(kept)} ya ${kept === 1 ? "realizada conserva" : "realizadas conservan"} su registro y su informe.`,
+									}
+								: {}),
+						});
+					}}
+				/>
+			)}
 			<RemoveDialog
 				entry={removing}
 				onClose={() => setRemoving(null)}
@@ -633,6 +669,95 @@ function CloseDateDialog({
 				</div>
 			</form>
 		</Dialog>
+	);
+}
+
+function CancelCycleDialog({
+	open,
+	cycle,
+	onClose,
+	onDone,
+}: {
+	open: boolean;
+	cycle: CycleItem;
+	onClose: () => void;
+	onDone: (kept: number) => void;
+}) {
+	return (
+		<Dialog
+			open={open}
+			onClose={onClose}
+			title="Anular ciclo"
+			description={`Ciclo del ${cycleRange(cycle)}.`}
+		>
+			{open && <CancelCycleForm {...{ cycle, onClose, onDone }} />}
+		</Dialog>
+	);
+}
+
+function CancelCycleForm({
+	cycle,
+	onClose,
+	onDone,
+}: {
+	cycle: CycleItem;
+	onClose: () => void;
+	onDone: (kept: number) => void;
+}) {
+	const [reason, setReason] = useState("");
+	const save = useMutation({
+		mutationFn: () => cancelCycle(cycle.batchId, reason),
+		onSuccess: async () => {
+			void queryClient.invalidateQueries({ queryKey: BATCHES_KEY });
+			await refresh();
+			onDone(cycle.done);
+		},
+	});
+	const problem = save.error instanceof ApiProblem ? save.error : null;
+	return (
+		<form
+			className="flex flex-col gap-5"
+			onSubmit={(e) => {
+				e.preventDefault();
+				save.mutate();
+			}}
+		>
+			<ul className="flex list-disc flex-col gap-1 pl-5 text-sm">
+				<li>{areaCount(cycle.pending)} sin realizar salen de Seguimiento.</li>
+				{cycle.done > 0 && (
+					<li>
+						{areaCount(cycle.done)} ya{" "}
+						{cycle.done === 1 ? "realizada conserva" : "realizadas conservan"} su ronda, sus firmas
+						y su informe.
+					</li>
+				)}
+				<li>
+					Al abrir otro ciclo entran de nuevo todas las áreas
+					{cycle.done > 0 && ", también las ya realizadas"}.
+				</li>
+			</ul>
+			<Field
+				label="Motivo"
+				size="field"
+				value={reason}
+				onChange={(e) => setReason(e.target.value)}
+				error={problem?.fieldError("reason")}
+				hint="Queda en el historial y en la bitácora. Un ciclo anulado no se puede recuperar."
+			/>
+			{save.error && !problem?.problem.errors && (
+				<Message tone="fail" title={problem?.problem.title ?? "No se pudo anular el ciclo"}>
+					{problem?.problem.detail ?? "Revisa la conexión e intenta de nuevo."}
+				</Message>
+			)}
+			<div className="controls flex flex-wrap gap-2">
+				<Button type="submit" size="field" variant="danger" disabled={save.isPending}>
+					{save.isPending ? "Anulando…" : "Anular ciclo"}
+				</Button>
+				<Button variant="quiet" size="field" onClick={onClose}>
+					Volver
+				</Button>
+			</div>
+		</form>
 	);
 }
 
