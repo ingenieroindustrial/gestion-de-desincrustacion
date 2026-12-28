@@ -32,6 +32,7 @@ const MATRIX: { path: string; allowed: Role[] }[] = [
 	{ path: "/orders/no-existe", allowed: ALL },
 	{ path: "/rounds/no-existe", allowed: ALL },
 	{ path: "/rounds/report", allowed: ALL },
+	{ path: "/signers", allowed: OPERATE },
 	{ path: "/work-orders", allowed: [...OPERATE, "quality"] },
 	{ path: "/work-orders/summary", allowed: [...OPERATE, "quality"] },
 	{ path: "/schedule-batches", allowed: [...OPERATE, "quality"] },
@@ -82,6 +83,21 @@ describe("matriz de autorización por rol", () => {
 			]) {
 				const { status } = await clients.get(role)!.request("POST", `/api/v1${path}`, {});
 				if (OPERATE.includes(role)) expect([401, 403], `${role} ${path}`).not.toContain(status);
+				else expect(status, `${role} ${path}`).toBe(403);
+			}
+	});
+
+	it("solo Administración cambia las firmas registradas y los equipos por área", async () => {
+		for (const role of ROLES)
+			for (const path of [
+				"/signers",
+				"/signers/import",
+				"/signers/no-existe/archive",
+				"/catalog/equipment-groups",
+				"/catalog/equipment-groups/import",
+			]) {
+				const { status } = await clients.get(role)!.request("POST", `/api/v1${path}`, {});
+				if (role === "admin") expect([401, 403], `${role} ${path}`).not.toContain(status);
 				else expect(status, `${role} ${path}`).toBe(403);
 			}
 	});

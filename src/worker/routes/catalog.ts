@@ -7,6 +7,7 @@ import {
 	assetInput,
 	assetTypeInput,
 	assetUpdate,
+	equipmentGroupInput,
 	floorInput,
 	luminometerInput,
 	productInput,
@@ -20,6 +21,7 @@ import { requireAuth } from "../auth/middleware.ts";
 import type { AppEnv, CurrentUser } from "../env.ts";
 import { ApiError, readJson } from "../http/problem.ts";
 import { assetImportRoutes } from "./catalog-import.ts";
+import { equipmentImportRoutes } from "./equipment-import.ts";
 import { checkpointPhotoRoutes, protocolRoutes, templateRoutes } from "./catalog-versions.ts";
 
 /** Quién lee y quién edita el catálogo (§2). La autorización se valida aquí, nunca en el cliente. */
@@ -78,7 +80,8 @@ function hasRole(user: CurrentUser, allowed: RoleKey[]) {
 }
 
 /** Convierte los valores de un cuerpo validado en parámetros de D1. */
-const toSql = (v: unknown) => (typeof v === "boolean" ? (v ? 1 : 0) : (v ?? null));
+const toSql = (v: unknown) =>
+	typeof v === "boolean" ? (v ? 1 : 0) : Array.isArray(v) ? JSON.stringify(v) : (v ?? null);
 
 /** Traduce el choque de un índice único en un error del formulario. */
 function uniqueConflict(error: unknown, field: string, message: string): never {
@@ -100,6 +103,8 @@ interface ResourceDef<C extends z.ZodType, U extends z.ZodType> {
 	orderBy: string;
 	/** Columnas booleanas que se devuelven como `true`/`false`. */
 	booleans?: string[];
+	/** Columnas con una lista en JSON. */
+	lists?: string[];
 	/** Expresión SQL con la sede de la fila `t`, para limitar por alcance. */
 	siteOfRow?: string;
 	/** Sede de un cuerpo nuevo o modificado (a partir de su padre). */
@@ -113,8 +118,9 @@ interface ResourceDef<C extends z.ZodType, U extends z.ZodType> {
 	filters?: Record<string, string>;
 }
 
-function normalize(def: { booleans?: string[] }, row: Row): Row {
+function normalize(def: { booleans?: string[]; lists?: string[] }, row: Row): Row {
 	for (const key of def.booleans ?? []) if (key in row) row[key] = row[key] === 1;
+	for (const key of def.lists ?? []) row[key] = JSON.parse(String(row[key])) as unknown;
 	return row;
 }
 
@@ -364,6 +370,21 @@ const assetTypes = resource({
 	},
 });
 
+const equipmentGroups = resource({
+	entity: "equipment_group",
+	table: "equipment_groups",
+	create: equipmentGroupInput,
+	update: equipmentGroupInput.partial(),
+	writeRoles: ADMIN,
+	select: `SELECT t.id, t.name, t.equipment, t.active,
+		(SELECT COUNT(*) FROM assets a WHERE a.equipment_group_id = t.id AND a.active = 1) AS areaCount
+		FROM equipment_groups t`,
+	orderBy: "t.name",
+	booleans: ["active"],
+	lists: ["equipment"],
+	unique: { field: "name", message: "Ya existe un grupo con ese nombre." },
+});
+
 const assets = resource({
 	entity: "asset",
 	table: "assets",
@@ -372,7 +393,7 @@ const assets = resource({
 	writeRoles: [...INVENTORY_ROLES],
 	select: `SELECT t.id, t.class, t.asset_type_id AS assetTypeId, t.unit_id AS unitId, f.site_id AS siteId,
 		t.code, t.name, t.qr_token AS qrToken, t.room_id AS roomId, r.code AS roomCode,
-		t.room_kind AS roomKind, t.bed_count AS bedCount, t.serial, t.fixed_asset_number AS fixedAssetNumber,
+		t.equipment_group_id AS equipmentGroupId, t.room_kind AS roomKind, t.bed_count AS bedCount, t.serial, t.fixed_asset_number AS fixedAssetNumber,
 		t.brand, t.model, t.criticality, t.status, t.isolation_flag AS isolationFlag, t.active,
 		(SELECT COUNT(*) FROM assets e WHERE e.room_id = t.id AND e.active = 1) AS equipmentCount
 		FROM assets t JOIN units u ON u.id = t.unit_id JOIN floors f ON f.id = u.floor_id
@@ -413,6 +434,13 @@ const assets = resource({
 		if (body.class === "equipment" && (body.roomKind != null || body.bedCount != null)) {
 			invalid("roomKind", "Un equipo no tiene uso del espacio ni camas.");
 		}
+		await mustExist(
+			db,
+			"equipment_groups",
+			body.equipmentGroupId,
+			"equipmentGroupId",
+			"El grupo de equipos no existe.",
+		);
 		if (body.roomId) {
 			const room = await mustExist(db, "assets", body.roomId, "roomId", "El área no existe.");
 			if (room?.class !== "room") invalid("roomId", "Elige un espacio, no un equipo.");
@@ -468,6 +496,8 @@ export const catalogRoutes = new Hono<AppEnv>()
 	.route("/floors", floors)
 	.route("/units", units)
 	.route("/asset-types", assetTypes)
+	.route("/equipment-groups/import", equipmentImportRoutes)
+	.route("/equipment-groups", equipmentGroups)
 	.route("/assets/import", assetImportRoutes)
 	.route("/assets", assets)
 	.route("/products", products)

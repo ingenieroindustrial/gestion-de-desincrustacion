@@ -75,6 +75,24 @@ export const assetTypeInput = z.object({
 	requiresBiomedCheck: z.boolean().default(true),
 });
 
+/** Grupo de equipos que se revisan y se miden en un área (ADR 0048). */
+export const equipmentGroupInput = z.object({
+	name: name("el nombre del grupo", 80),
+	equipment: z
+		.array(name("el nombre del equipo", 80), { error: "Escribe un equipo por línea." })
+		.min(1, "Escribe al menos un equipo.")
+		.max(40, "Usa máximo 40 equipos por grupo.")
+		.refine((list) => new Set(list.map((e) => e.toLowerCase())).size === list.length, {
+			message: "Hay equipos repetidos. La cantidad se agrega en la ronda.",
+		}),
+});
+export const equipmentGroupsImport = z.object({
+	groups: z
+		.array(equipmentGroupInput)
+		.min(1, "El archivo no trae áreas con equipos.")
+		.max(100, "Usa máximo 100 grupos por archivo."),
+});
+
 const assetBase = z.object({
 	class: z.enum(["room", "equipment"], { error: "Elige si es un espacio o un equipo." }),
 	assetTypeId: ref("Elige el tipo de área."),
@@ -90,6 +108,7 @@ const assetBase = z.object({
 	roomId: z.string().min(1).nullable().optional(),
 	roomKind: z.enum(ROOM_KIND_VALUES).nullable().optional(),
 	bedCount: z.number().int("Usa un número entero.").min(0).max(20).nullable().optional(),
+	equipmentGroupId: z.string().min(1).nullable().optional(),
 	serial: optionalText(80),
 	fixedAssetNumber: optionalText(40),
 	brand: optionalText(60),

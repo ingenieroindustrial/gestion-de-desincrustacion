@@ -670,6 +670,19 @@ export const roundReadings = sqliteTable(
 	(t) => [index("round_readings_round_idx").on(t.roundId, t.sortOrder)],
 );
 
+/**
+ * Firmas registradas de los biomédicos (ADR 0048). Quien entrega y quien revisa eligen su nombre;
+ * la firma se copia a la ronda, así que cambiarla aquí no toca lo ya firmado.
+ */
+export const signers = sqliteTable("signers", {
+	id: id(),
+	fullName: text("full_name").notNull(),
+	jobTitle: text("job_title"),
+	signatureSvg: text("signature_svg").notNull(),
+	active: integer("active", { mode: "boolean" }).notNull().default(true),
+	...timestamps,
+});
+
 /** Firmas digitales de la ronda: entrega, recibe y revisa. */
 export const roundSignatures = sqliteTable(
 	"round_signatures",
@@ -683,6 +696,8 @@ export const roundSignatures = sqliteTable(
 		jobTitle: text("job_title"),
 		document: text("document"),
 		signatureSvg: text("signature_svg").notNull(),
+		/** Firma registrada que se eligió de la lista; `null` si se firmó a mano. */
+		signerId: text("signer_id").references(() => signers.id),
 		/** SHA-256 del contenido de la ronda al firmar. */
 		contentSha256: text("content_sha256").notNull(),
 		policyId: text("policy_id").references(() => signaturePolicies.id),
