@@ -23,6 +23,7 @@ import {
 	fromContent,
 	parseDraft,
 	type RoundDraft,
+	withAreaEquipment,
 } from "./form-model.ts";
 import type { ShownSignature } from "./Signatures.tsx";
 
@@ -123,8 +124,14 @@ export function useRoundEditor({
 	}, [round, entries]);
 
 	const [saved, setSaved] = useState<RoundContent | null>(() => local.queued ?? round);
-	const [draft, setDraft] = useState<RoundDraft>(
-		() => local.draft?.value ?? (saved ? open(saved) : newDraft(detail, local)),
+	const locked =
+		!canWrite || signatures.length > 0 || order.status === "closed" || order.status === "cancelled";
+	// Los equipos que se suman cuentan como cambio sin guardar: no se firma algo que aún no está guardado.
+	const withArea = (value: RoundDraft) =>
+		locked ? value : withAreaEquipment(value, detail.suggestions);
+	const initial = () => (saved ? withArea(open(saved)) : newDraft(detail, local));
+	const [draft, setDraft] = useState<RoundDraft>(() =>
+		local.draft?.value ? withArea(local.draft.value) : initial(),
 	);
 	const [base, setBase] = useState(() => (saved ? fingerprint(open(saved)) : ""));
 	const [errors, setErrors] = useState<DraftErrors>({});
@@ -133,8 +140,6 @@ export function useRoundEditor({
 	const [busy, setBusy] = useState(false);
 	const touched = useRef(false);
 	const dirty = fingerprint(draft) !== base;
-	const locked =
-		!canWrite || signatures.length > 0 || order.status === "closed" || order.status === "cancelled";
 
 	// Lo escrito queda en el dispositivo aunque se cierre la pantalla sin guardar.
 	useEffect(() => {
@@ -142,6 +147,17 @@ export function useRoundEditor({
 		const timer = window.setTimeout(() => void saveDraft(id, draft), 500);
 		return () => window.clearTimeout(timer);
 	}, [id, draft, locked]);
+
+	// La ronda puede abrirse con una copia de antes de asociar los equipos y actualizarse enseguida:
+	// mientras nadie haya escrito, toma los equipos nuevos.
+	const areaKey = (detail.suggestions.areaEquipment ?? []).join("\n");
+	const shownArea = useRef(areaKey);
+	useEffect(() => {
+		if (shownArea.current === areaKey) return;
+		shownArea.current = areaKey;
+		if (touched.current || locked) return;
+		setDraft(local.draft ? withArea(local.draft.value) : initial());
+	});
 
 	const change = (patch: Partial<RoundDraft>) => {
 		touched.current = true;
@@ -197,7 +213,7 @@ export function useRoundEditor({
 	const discard = () => {
 		touched.current = false;
 		void dropDraft(id);
-		setDraft(saved ? open(saved) : newDraft(detail, local));
+		setDraft(initial());
 	};
 
 	const waitingDone = entries.some(

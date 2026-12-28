@@ -1,6 +1,6 @@
 import { expect, type Page, test } from "@playwright/test";
 import ExcelJS from "exceljs";
-import { expectAccessible, login, pendingOf, USERS } from "./helpers.ts";
+import { expectAccessible, getJson, login, pendingOf, USERS } from "./helpers.ts";
 
 /**
  * Equipos por área y firmas de biomédicos (ADR 0048): se cargan del mismo Excel, y la ronda
@@ -111,4 +111,47 @@ test("la ronda trae los equipos del área y se agrega otra unidad", async ({ pag
 	await page.getByLabel("Equipo por agregar").selectOption({ label: `${base} · de esta área` });
 	await page.getByRole("button", { name: "Agregar equipo" }).click();
 	await expect.poll(values).toContain(`${base} 2`);
+});
+
+test("una ronda abierta o guardada antes de asociar los equipos los trae después", async ({
+	page,
+}) => {
+	await login(page, USERS.admin);
+	const room = (await pendingOf(page, "room")).find((o) =>
+		o.assetName.startsWith("Habitación individual"),
+	);
+	if (!room) throw new Error("No hay habitaciones individuales pendientes.");
+	const url = `/api/v1/catalog/assets/${room.assetId}`;
+	const groups = await getJson<{ id: string; equipment: string[] }[]>(
+		page,
+		"/catalog/equipment-groups",
+	);
+	const group = groups.find((g) => g.equipment.includes("Toma de oxígeno"));
+	const assign = async (equipmentGroupId: string | null) =>
+		expect((await page.request.patch(url, { data: { equipmentGroupId } })).ok()).toBe(true);
+	await assign(null);
+	const saved = await page.request.post(`/api/v1/rounds/${room.id}`, {
+		data: {
+			roundDate: "2026-01-02",
+			startTime: "08:00",
+			endTime: "09:00",
+			specificLocation: room.assetCode,
+			equipment: [],
+			readings: [],
+			batteryConnected: null,
+			capturedAt: new Date().toISOString(),
+		},
+	});
+	expect(saved.ok()).toBe(true);
+	await page.goto(`/ronda/${room.id}`);
+	const readings = page.getByRole("region", { name: "Medición luminometría" });
+	await expect(readings.getByText("Esta área no tiene equipos asociados")).toBeVisible();
+	await expect(readings.getByRole("link", { name: "Catálogo › Áreas" })).toBeVisible();
+	await expectAccessible(page);
+	await assign(group?.id ?? null);
+	await page.reload();
+	await expect(readings.getByLabel("Quitar Toma de oxígeno")).toBeVisible();
+	await expect(readings.getByText("Esta área no tiene equipos asociados")).toHaveCount(0);
+	// Lo que se sumó no está guardado: primero se guarda y después se firma.
+	await expect(page.getByRole("button", { name: "Firmar: entregado por" })).toBeDisabled();
 });
