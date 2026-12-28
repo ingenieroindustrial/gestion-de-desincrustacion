@@ -1,4 +1,8 @@
-import { ASSET_IMPORT_COLUMNS, parseCsv } from "../../../../shared/catalog-import.ts";
+import {
+	ASSET_IMPORT_COLUMNS,
+	normalizeText,
+	parseCsv,
+} from "../../../../shared/catalog-import.ts";
 import { ROOM_KIND_LABELS } from "../../../../shared/schemas/catalog-input.ts";
 
 /** ExcelJS pesa cerca de 1 MB: se carga solo en esta pantalla de escritorio. */
@@ -119,7 +123,9 @@ export async function readRows(file: File, sheetName = "Áreas"): Promise<string
 	const { Workbook } = await excel();
 	const wb = new Workbook();
 	await wb.xlsx.load(await file.arrayBuffer());
-	const sheet = wb.getWorksheet(sheetName) ?? wb.worksheets[0];
+	const sheet =
+		wb.worksheets.find((s) => normalizeText(s.name) === normalizeText(sheetName)) ??
+		wb.worksheets[0];
 	if (!sheet) return [];
 	const width = sheet.columnCount;
 	const rows: string[][] = [];

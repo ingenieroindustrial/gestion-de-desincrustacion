@@ -6,6 +6,7 @@ import { PageHeader } from "../common/PageHeader.tsx";
 export const CATALOG_TABS = [
 	{ to: "/catalogo/estructura", label: "Estructura" },
 	{ to: "/catalogo/activos", label: "Áreas" },
+	{ to: "/catalogo/equipos", label: "Equipos por área" },
 	{ to: "/catalogo/tipos", label: "Tipos de área" },
 	{ to: "/catalogo/plantillas", label: "Plantillas" },
 	{ to: "/catalogo/protocolos", label: "Protocolos" },

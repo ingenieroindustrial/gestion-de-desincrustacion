@@ -6,6 +6,7 @@ import {
 	EQUIPMENT_STATES,
 	suggestMeets,
 } from "../../../shared/round/schemas.ts";
+import { areaEquipmentOf } from "../../../shared/round/area-equipment.ts";
 import { outsideWorkHours, WORK_HOURS_TEXT } from "../../../shared/round/hours.ts";
 import { bogotaHhmm } from "../../../shared/schemas/work-orders.ts";
 import { formatIsoDay, formatRlu } from "../../../shared/format.ts";
@@ -17,11 +18,12 @@ import { Segmented } from "../../ui/Segmented.tsx";
 import { Select } from "../../ui/Select.tsx";
 import { dayEquipmentQuery, type RoundDetail } from "./api.ts";
 import {
+	addEquipment,
 	type DraftErrors,
 	type EquipmentDraft,
-	newEquipment,
 	newReading,
 	type ReadingDraft,
+	removeEquipment,
 	type RoundDraft,
 } from "./form-model.ts";
 
@@ -109,21 +111,23 @@ function TimeField({
 }
 
 /**
- * Agregar un equipo a la ronda: solo los realizados ese mismo día o los que el catálogo ubica en
- * el área. No se escribe a mano (ADR 0035).
+ * Agregar un equipo a la ronda: los asociados al área, las veces que haga falta (ADR 0048), los que el
+ * catálogo ubica en ella y los realizados ese mismo día. No se escribe a mano (ADR 0035).
  */
 function AddEquipment({
 	orderId,
 	date,
 	own,
+	area,
 	present,
 	onAdd,
 }: {
 	orderId: string;
 	date: string;
 	own: RoundDetail["suggestions"]["equipment"];
+	area: readonly string[];
 	present: readonly EquipmentDraft[];
-	onAdd: (equipment: EquipmentDraft) => void;
+	onAdd: (equipment: { name: string; serial: string }) => void;
 }) {
 	const [chosen, setChosen] = useState("");
 	const day = useQuery(dayEquipmentQuery(orderId, date));
@@ -131,16 +135,20 @@ function AddEquipment({
 	const added = new Set(present.map(idOf));
 	const choices = new Map(
 		[
-			...own.map((e) => ({
-				...e,
-				label: [e.serial, e.name, "de esta visita"].filter(Boolean).join(" · "),
-			})),
+			...own
+				.filter((e) => e.serial || !area.includes(e.name))
+				.map((e) => ({
+					...e,
+					label: [e.serial, e.name, "de esta visita"].filter(Boolean).join(" · "),
+				})),
+			...area.map((name) => ({ name, serial: null, label: `${name} · de esta área` })),
 			...(day.data?.items ?? []).map((e) => ({
 				...e,
 				label: `${e.code} · ${e.name} · ${e.unitName}`,
 			})),
 		]
-			.filter((e) => !added.has(idOf(e)))
+			// De un equipo del área se puede agregar más de uno.
+			.filter((e) => (!e.serial && area.includes(e.name)) || !added.has(idOf(e)))
 			.map((e) => [idOf(e), e]),
 	);
 	const pick = choices.get(chosen);
@@ -160,7 +168,7 @@ function AddEquipment({
 	return (
 		<div className="controls flex flex-wrap items-end gap-3">
 			<Select
-				label="Equipo realizado el mismo día"
+				label="Equipo por agregar"
 				size="field"
 				className="wide min-w-0 lg:flex-1"
 				placeholder={day.isLoading ? "Cargando…" : "Elige el equipo"}
@@ -175,7 +183,7 @@ function AddEquipment({
 				disabled={!pick}
 				onClick={() => {
 					if (!pick) return;
-					onAdd(newEquipment(pick.name, pick.serial ?? ""));
+					onAdd({ name: pick.name, serial: pick.serial ?? "" });
 					setChosen("");
 				}}
 			>
@@ -193,12 +201,15 @@ export function RoundForm({
 	unitName,
 	orderId,
 	ownEquipment,
+	areaEquipment,
 	compact = false,
 	onChange,
 }: {
 	orderId: string;
 	/** Equipos que el catálogo ubica en el área, o el propio equipo visitado. */
 	ownEquipment: RoundDetail["suggestions"]["equipment"];
+	/** Equipos asociados al área (ADR 0048); vacío si no tiene grupo. */
+	areaEquipment: readonly string[];
 	draft: RoundDraft;
 	errors: DraftErrors;
 	rluLimit: number | null;
@@ -209,11 +220,47 @@ export function RoundForm({
 }) {
 	const setEquipment = (key: string, patch: Partial<EquipmentDraft>) =>
 		onChange({ equipment: draft.equipment.map((e) => (e.key === key ? { ...e, ...patch } : e)) });
+	const add = (equipment: { name: string; serial: string }) =>
+		onChange(addEquipment(draft, equipment, areaEquipment));
+	/** Un equipo del área que no está en el catálogo: se puede repetir y su serial se escribe. */
+	const ofArea = (e: EquipmentDraft) =>
+		ownEquipment.some((o) => o.serial && o.serial === e.serial && o.name === e.name)
+			? null
+			: areaEquipmentOf(e.name, areaEquipment);
 	const setReading = (key: string, patch: Partial<ReadingDraft>) =>
 		onChange({ readings: draft.readings.map((r) => (r.key === key ? { ...r, ...patch } : r)) });
 	/** Con límite configurado, el resultado se propone al escribir el valor; se puede cambiar. */
 	const suggested = (text: string) =>
 		text.trim() === "" || Number.isNaN(Number(text)) ? null : suggestMeets(Number(text), rluLimit);
+
+	const addAnother = (e: EquipmentDraft, label: string) => {
+		const base = ofArea(e);
+		return (
+			base && (
+				<Button
+					variant="quiet"
+					size="field"
+					className="px-3! text-base!"
+					icon={<PlusIcon size={20} />}
+					aria-label={`Agregar otro: ${base}`}
+					onClick={() => add({ name: base, serial: "" })}
+				>
+					{label}
+				</Button>
+			)
+		);
+	};
+	const removeRow = (e: EquipmentDraft, i: number) => (
+		<Button
+			variant="quiet"
+			size="field"
+			className="px-3!"
+			aria-label={`Quitar ${e.name || `equipo ${i + 1}`}`}
+			onClick={() => onChange(removeEquipment(draft, e.key))}
+		>
+			<TrashIcon aria-hidden="true" size={22} />
+		</Button>
+	);
 
 	const outside =
 		draft.roundDate !== "" && outsideWorkHours(draft.roundDate, [draft.startTime, draft.endTime]);
@@ -264,7 +311,9 @@ export function RoundForm({
 				hint={
 					compact
 						? undefined
-						: "Solo se agregan equipos que se marcaron como realizados el mismo día."
+						: areaEquipment.length > 0
+							? "Son los equipos asociados a esta área. Si hay más de uno del mismo, agrégalo y quedará también en la luminometría."
+							: "Solo se agregan equipos que se marcaron como realizados el mismo día."
 				}
 				index={1}
 			>
@@ -275,12 +324,16 @@ export function RoundForm({
 					>
 						<legend className="sr-only">Equipo {i + 1}</legend>
 						{compact ? (
-							<p className="col-span-2">
-								<span className="font-semibold">{e.name}</span>
-								{e.serial && (
-									<span className="block font-mono text-sm text-graphite">{e.serial}</span>
-								)}
-							</p>
+							<div className="col-span-2 flex items-center gap-1">
+								<p className="min-w-0 flex-1">
+									<span className="font-semibold">{e.name}</span>
+									{e.serial && (
+										<span className="block font-mono text-sm text-graphite">{e.serial}</span>
+									)}
+								</p>
+								{addAnother(e, "Otro")}
+								{removeRow(e, i)}
+							</div>
 						) : (
 							<>
 								<div className="col-span-2 flex items-end gap-2 xl:col-span-1">
@@ -292,24 +345,15 @@ export function RoundForm({
 										readOnly
 										error={errors[`equipment.${e.key}.name`]}
 									/>
-									<Button
-										variant="quiet"
-										size="field"
-										className="px-3!"
-										aria-label={`Quitar ${e.name || `equipo ${i + 1}`}`}
-										onClick={() =>
-											onChange({ equipment: draft.equipment.filter((x) => x.key !== e.key) })
-										}
-									>
-										<TrashIcon aria-hidden="true" size={22} />
-									</Button>
+									{removeRow(e, i)}
 								</div>
 								<div className="col-span-2 grid grid-cols-2 gap-3 md:gap-4 xl:col-span-1">
 									<Field
 										label="SN / Activo"
 										size="field"
 										value={e.serial}
-										readOnly
+										readOnly={ofArea(e) === null}
+										onChange={(x) => setEquipment(e.key, { serial: x.target.value })}
 										error={errors[`equipment.${e.key}.serial`]}
 									/>
 									<Field
@@ -352,23 +396,24 @@ export function RoundForm({
 								error={errors[`equipment.${e.key}.notes`]}
 							/>
 						)}
+						{!compact && (
+							<div className="col-span-2 -mt-2 -ml-3 empty:hidden">
+								{addAnother(e, "Agregar otro")}
+							</div>
+						)}
 					</fieldset>
 				))}
-				{compact ? (
-					draft.equipment.length === 0 && (
-						<p className="text-sm">
-							El catálogo no ubica equipos aquí. Si revisaste alguno, agrégalo en la ronda completa.
-						</p>
-					)
-				) : (
-					<AddEquipment
-						orderId={orderId}
-						date={draft.roundDate}
-						own={ownEquipment}
-						present={draft.equipment}
-						onAdd={(e) => onChange({ equipment: [...draft.equipment, e] })}
-					/>
+				{compact && draft.equipment.length === 0 && (
+					<p className="text-sm">Esta área no tiene equipos asociados. Agrega los que revisaste.</p>
 				)}
+				<AddEquipment
+					orderId={orderId}
+					date={draft.roundDate}
+					own={ownEquipment}
+					area={areaEquipment}
+					present={draft.equipment}
+					onAdd={add}
+				/>
 				{!compact && (
 					<TextArea
 						label="Otras observaciones"

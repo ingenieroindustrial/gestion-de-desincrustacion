@@ -10,6 +10,9 @@ import {
 	USERS,
 } from "./helpers.ts";
 
+/** Firma registrada en la semilla. */
+const BIOMEDIC = "Biomédico de Ejemplo";
+
 /**
  * Flujo completo (ADR 0028, 0029 y 0046): abrir el ciclo, marcar en Seguimiento
  * Biomédica, llenar la ronda con luminometría, firmar los tres y ver el informe.
@@ -108,6 +111,22 @@ test("seguimiento sin señal: lo marcado queda en cola y se envía al volver", a
 	await expect.poll(() => statusOf(page, room.id), { timeout: 30_000 }).toBe("done");
 });
 
+/** Quien entrega y quien revisa eligen su nombre; quien recibe firma a mano (ADR 0048). */
+async function sign(page: Page, role: string) {
+	const dialog = page.getByRole("dialog");
+	if (role === "recibido por") {
+		await dialog.getByLabel("Nombre completo").fill("Persona de Ejemplo");
+		await drawSignature(page);
+		await dialog.getByRole("checkbox").check();
+	} else {
+		await dialog.getByLabel("Nombre del biomédico").selectOption({ label: BIOMEDIC });
+		await expect(dialog.getByRole("img", { name: `Firma de ${BIOMEDIC}` })).toBeVisible();
+	}
+	await expectAccessible(page);
+	await dialog.getByRole("button", { name: "Firmar" }).click();
+	await expect(dialog).toBeHidden();
+}
+
 async function drawSignature(page: Page) {
 	const pad = page.locator("dialog[open] canvas").first();
 	await pad.scrollIntoViewIfNeeded();
@@ -153,7 +172,7 @@ test("ronda: se llena con luminometría, la firman los tres y sale el informe", 
 	const [equipment] = await pendingOf(page, "equipment", `&siteId=${room.siteId}`);
 	if (!equipment) throw new Error("No hay equipos pendientes en la sede.");
 	await page.goto(`/ronda/${room.id}`);
-	const picker = page.getByLabel("Equipo realizado el mismo día");
+	const picker = page.getByLabel("Equipo por agregar");
 	const option = picker.getByRole("option", { name: new RegExp(`^${equipment.assetCode} `) });
 	await expect(page.getByRole("region", { name: "Equipos revisados" })).toBeVisible();
 	await expect(option).toHaveCount(0);
@@ -194,13 +213,7 @@ test("ronda: se llena con luminometría, la firman los tres y sale el informe", 
 
 	for (const role of ["entregado por", "recibido por", "revisado por"]) {
 		await page.getByRole("button", { name: `Firmar: ${role}` }).click();
-		const dialog = page.getByRole("dialog");
-		await dialog.getByLabel("Nombre completo").fill("Persona de Ejemplo");
-		await drawSignature(page);
-		await dialog.getByRole("checkbox").check();
-		if (role === "revisado por") await expectAccessible(page);
-		await dialog.getByRole("button", { name: "Firmar" }).click();
-		await expect(dialog).toBeHidden();
+		await sign(page, role);
 	}
 	await expect.poll(() => statusOf(page, room.id)).toBe("closed");
 	const [signed] = await orders(page, `q=${room.code}`);
@@ -209,7 +222,7 @@ test("ronda: se llena con luminometría, la firman los tres y sale el informe", 
 	await expect(
 		page
 			.getByRole("region", { name: /^Hoja de / })
-			.getByRole("img", { name: /Persona de Ejemplo/ }),
+			.getByRole("img", { name: /(Persona|Biomédico) de Ejemplo/ }),
 	).toHaveCount(3);
 	await expectAccessible(page);
 });
@@ -267,16 +280,11 @@ test("informe por área: el área y sus equipos del día van en una hoja y se fi
 
 	for (const role of ["entregado por", "recibido por"]) {
 		await page.getByRole("button", { name: `Firmar la hoja: ${role}` }).click();
-		const dialog = page.getByRole("dialog");
-		await dialog.getByLabel("Nombre completo").fill("Persona de Ejemplo");
-		await drawSignature(page);
-		await dialog.getByRole("checkbox").check();
-		await dialog.getByRole("button", { name: "Firmar" }).click();
-		await expect(dialog).toBeHidden();
+		await sign(page, role);
 	}
 	for (const o of pair) await expect.poll(() => statusOf(page, o.id)).toBe("closed");
 	expect(await statusOf(page, other.id)).toBe("done");
-	await expect(sheet.getByRole("img", { name: /Persona de Ejemplo/ })).toHaveCount(2);
+	await expect(sheet.getByRole("img", { name: /(Persona|Biomédico) de Ejemplo/ })).toHaveCount(2);
 });
 
 test("ronda desde la lista: se llena ahí mismo y se firma una vez por área", async ({ page }) => {
@@ -318,12 +326,7 @@ test("ronda desde la lista: se llena ahí mismo y se firma una vez por área", a
 	await expectAccessible(page);
 	for (const role of ["entregado por", "recibido por"]) {
 		await signatures.getByRole("button", { name: `Firmar la hoja: ${role}` }).click();
-		const dialog = page.getByRole("dialog");
-		await dialog.getByLabel("Nombre completo").fill("Persona de Ejemplo");
-		await drawSignature(page);
-		await dialog.getByRole("checkbox").check();
-		await dialog.getByRole("button", { name: "Firmar" }).click();
-		await expect(dialog).toBeHidden();
+		await sign(page, role);
 	}
 	await expect.poll(() => statusOf(page, room.id)).toBe("closed");
 });

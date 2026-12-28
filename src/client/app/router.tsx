@@ -77,6 +77,10 @@ const DesignPage = lazyNamed(() => import("../routes/design/DesignPage.tsx"), "D
 const AssetsSection = lazyNamed(catalogSectionsModule, "AssetsSection");
 const StructureSection = lazyNamed(catalogSectionsModule, "StructureSection");
 const SuppliesSection = lazyNamed(catalogSectionsModule, "SuppliesSection");
+const EquipmentSection = lazyNamed(
+	() => import("../routes/catalog/EquipmentSection.tsx"),
+	"EquipmentSection",
+);
 const TypesSection = lazyNamed(catalogSectionsModule, "TypesSection");
 const ProtocolsSection = lazyNamed(versionedEditorsModule, "ProtocolsSection");
 const TemplatesSection = lazyNamed(versionedEditorsModule, "TemplatesSection");
@@ -223,6 +227,7 @@ const catalogSections = (
 	[
 		["estructura", StructureSection],
 		["activos", AssetsSection],
+		["equipos", EquipmentSection],
 		["tipos", TypesSection],
 		["plantillas", TemplatesSection],
 		["protocolos", ProtocolsSection],

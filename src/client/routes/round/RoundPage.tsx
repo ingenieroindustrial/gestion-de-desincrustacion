@@ -215,6 +215,7 @@ function RoundBody({ id, detail, local }: { id: string; detail: RoundDetail; loc
 						unitName={order.unitName}
 						orderId={id}
 						ownEquipment={detail.suggestions.equipment}
+						areaEquipment={detail.suggestions.areaEquipment ?? []}
 						onChange={editor.change}
 					/>
 					<div ref={errorRef} tabIndex={-1} className="flex flex-col gap-3 empty:hidden">

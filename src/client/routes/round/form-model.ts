@@ -3,6 +3,7 @@ import {
 	type RoundContent,
 	roundContentSchema,
 } from "../../../shared/round/schemas.ts";
+import { areaEquipmentOf, nextUnitName } from "../../../shared/round/area-equipment.ts";
 import { autoTimes } from "../../../shared/round/hours.ts";
 import type { RoundDetail } from "./api.ts";
 
@@ -59,7 +60,16 @@ export const newReading = (surface = ""): ReadingDraft => ({
 	notes: "",
 });
 
-export function fromContent(c: RoundContent): RoundDraft {
+/**
+ * Lo guardado, de vuelta en el formulario. En un área con equipos asociados, cada equipo sin medir
+ * vuelve a mostrar su fila de luminometría (ADR 0048).
+ */
+export function fromContent(c: RoundContent, areaEquipment: readonly string[] = []): RoundDraft {
+	const measured = new Set(c.readings.map((r) => r.surface));
+	const unmeasured =
+		areaEquipment.length === 0
+			? []
+			: [...new Set(c.equipment.map((e) => e.name))].filter((name) => !measured.has(name));
 	return {
 		roundDate: c.roundDate,
 		startTime: c.startTime ?? "",
@@ -75,15 +85,18 @@ export function fromContent(c: RoundContent): RoundDraft {
 			notes: e.notes ?? "",
 		})),
 		otherNotes: c.otherNotes ?? "",
-		readings: c.readings.map((r) => ({
-			key: nextKey(),
-			surface: r.surface,
-			rlu: String(r.rlu),
-			meets: r.meets,
-			retestRlu: r.retestRlu === null ? "" : String(r.retestRlu),
-			retestMeets: r.retestMeets,
-			notes: r.notes ?? "",
-		})),
+		readings: [
+			...c.readings.map((r) => ({
+				key: nextKey(),
+				surface: r.surface,
+				rlu: String(r.rlu),
+				meets: r.meets,
+				retestRlu: r.retestRlu === null ? "" : String(r.retestRlu),
+				retestMeets: r.retestMeets,
+				notes: r.notes ?? "",
+			})),
+			...unmeasured.map((name) => newReading(name)),
+		],
 		batteryConnected: c.batteryConnected,
 		batteryReason: c.batteryReason ?? "",
 	};
@@ -105,6 +118,53 @@ export function freshDraft(
 		readings: suggestions.surfaces.map((s) => newReading(s)),
 		batteryConnected: null,
 		batteryReason: "",
+	};
+}
+
+/** Pone una fila después de la última del mismo equipo; si no hay, al final. */
+function insertAfter<T>(rows: readonly T[], row: T, same: (row: T) => boolean): T[] {
+	const last = rows.findLastIndex(same);
+	return last < 0 ? [...rows, row] : [...rows.slice(0, last + 1), row, ...rows.slice(last + 1)];
+}
+
+/**
+ * Agrega un equipo. En un área con equipos asociados queda también en la luminometría, y otra unidad
+ * del mismo equipo lleva número: «Bomba de infusión 2».
+ */
+export function addEquipment(
+	draft: RoundDraft,
+	added: { name: string; serial: string },
+	areaEquipment: readonly string[],
+): Pick<RoundDraft, "equipment" | "readings"> {
+	const base = added.serial ? null : areaEquipmentOf(added.name, areaEquipment);
+	const name = base
+		? nextUnitName(
+				base,
+				draft.equipment.map((e) => e.name),
+			)
+		: added.name;
+	const same = (text: string) => base !== null && areaEquipmentOf(text, areaEquipment) === base;
+	const hasReading = draft.readings.some((r) => r.surface === name);
+	return {
+		equipment: insertAfter(draft.equipment, newEquipment(name, added.serial), (e) => same(e.name)),
+		readings:
+			areaEquipment.length === 0 || hasReading
+				? draft.readings
+				: insertAfter(draft.readings, newReading(name), (r) => same(r.surface)),
+	};
+}
+
+/** Quita un equipo y su fila de luminometría, si no se alcanzó a medir. */
+export function removeEquipment(
+	draft: RoundDraft,
+	key: string,
+): Pick<RoundDraft, "equipment" | "readings"> {
+	const removed = draft.equipment.find((e) => e.key === key);
+	const equipment = draft.equipment.filter((e) => e.key !== key);
+	const stays = equipment.some((e) => e.name === removed?.name);
+	return {
+		equipment,
+		readings: draft.readings.filter((r) => stays || r.surface !== removed?.name || !notMeasured(r)),
 	};
 }
 

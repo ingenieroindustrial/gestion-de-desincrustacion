@@ -32,6 +32,7 @@ const SCREENS: { user: keyof typeof USERS | null; paths: string[] }[] = [
 			"/informes",
 			"/catalogo",
 			"/catalogo/activos",
+			"/catalogo/equipos",
 			"/admin/usuarios",
 			"/admin/configuracion",
 			"/admin/configuracion/festivos",

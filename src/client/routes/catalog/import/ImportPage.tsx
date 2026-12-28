@@ -2,14 +2,13 @@ import {
 	ArrowLeftIcon,
 	CheckCircleIcon,
 	DownloadSimpleIcon,
-	FileArrowUpIcon,
 	MinusCircleIcon,
 	PencilSimpleIcon,
 	PlusCircleIcon,
 	XCircleIcon,
 } from "@phosphor-icons/react";
 import { Link } from "@tanstack/react-router";
-import { type ChangeEvent, useId, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import type { Role } from "../../../../shared/auth/roles.ts";
 import {
 	type AssetImportRow,
@@ -27,6 +26,7 @@ import { queryClient } from "../../../auth/session.ts";
 import { api, ApiProblem, type ProblemBody } from "../../../lib/api.ts";
 import { Button, buttonClasses } from "../../../ui/Button.tsx";
 import { cx } from "../../../ui/cx.ts";
+import { FileButton, XLSX_ACCEPT } from "../../../ui/FileButton.tsx";
 import { Message } from "../../../ui/Message.tsx";
 import { Segmented } from "../../../ui/Segmented.tsx";
 import { type AssetType, type Site, type Unit, useCatalogList } from "../api.ts";
@@ -84,7 +84,6 @@ export function ImportPage({ roles }: { roles: Role[] }) {
 	const units = useCatalogList<Unit>("units", "/catalog/units");
 	const [stage, setStage] = useState<Stage>({ kind: "idle" });
 	const [filter, setFilter] = useState<"issues" | "all">("issues");
-	const inputId = useId();
 
 	const listsReady = types.data && sites.data && units.data;
 
@@ -102,10 +101,7 @@ export function ImportPage({ roles }: { roles: Role[] }) {
 		download(blob, "plantilla-areas.xlsx");
 	}
 
-	async function onFile(event: ChangeEvent<HTMLInputElement>) {
-		const file = event.target.files?.[0];
-		event.target.value = "";
-		if (!file) return;
+	async function onFile(file: File) {
 		setFilter("issues");
 		setStage({ kind: "working", label: "Leyendo el archivo…" });
 		try {
@@ -295,25 +291,13 @@ export function ImportPage({ roles }: { roles: Role[] }) {
 							Excel (.xlsx) o CSV, máximo {formatInteger(IMPORT_MAX_ROWS)} filas.
 						</p>
 						<div className="controls">
-							<label
-								htmlFor={inputId}
-								className={cx(
-									buttonClasses("primary"),
-									"cursor-pointer gap-2 has-[:focus-visible]:shadow-[0_0_0_2px_var(--color-highlight),0_0_0_3px_var(--color-ink)]",
-									stage.kind === "working" && "pointer-events-none opacity-45",
-								)}
+							<FileButton
+								accept={`${XLSX_ACCEPT},.csv,text/csv`}
+								disabled={stage.kind === "working"}
+								onFile={(file) => void onFile(file)}
 							>
-								<FileArrowUpIcon aria-hidden="true" size={18} />
 								Elegir archivo
-								<input
-									id={inputId}
-									type="file"
-									accept=".xlsx,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv"
-									className="sr-only"
-									onChange={(e) => void onFile(e)}
-									disabled={stage.kind === "working"}
-								/>
-							</label>
+							</FileButton>
 						</div>
 					</li>
 				</ol>

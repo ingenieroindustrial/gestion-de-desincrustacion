@@ -35,6 +35,14 @@ export interface AssetType {
 	assetCount: number;
 	active: boolean;
 }
+/** Equipos que se revisan y se miden en un tipo de área (ADR 0048). */
+export interface EquipmentGroup {
+	id: string;
+	name: string;
+	equipment: string[];
+	areaCount: number;
+	active: boolean;
+}
 export interface Asset {
 	id: string;
 	class: "room" | "equipment";
@@ -48,6 +56,7 @@ export interface Asset {
 	roomCode: string | null;
 	roomKind: string | null;
 	bedCount: number | null;
+	equipmentGroupId: string | null;
 	serial: string | null;
 	fixedAssetNumber: string | null;
 	brand: string | null;
