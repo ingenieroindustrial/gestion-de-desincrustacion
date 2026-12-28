@@ -102,19 +102,56 @@ export const roundSaveSchema = roundContentSchema.extend({
 });
 export type RoundSave = z.input<typeof roundSaveSchema>;
 
-/** Qué falta para poder firmar la ronda; vacío si está completa. */
-export function roundGaps(r: RoundContent): string[] {
-	const gaps: string[] = [];
-	if (!r.startTime) gaps.push("la hora de inicio");
-	if (!r.endTime) gaps.push("la hora final");
-	if (r.startTime && r.endTime && r.endTime < r.startTime)
-		gaps.push("una hora final posterior a la de inicio");
-	if (r.equipment.some((e) => e.physicalState === null || e.functionalState === null))
-		gaps.push("el estado físico y funcional de todos los equipos");
-	if (r.batteryConnected === null) gaps.push("si los equipos con batería quedaron conectados");
-	if (r.batteryConnected === false && !r.batteryReason)
-		gaps.push("el motivo por el que no quedaron conectados");
-	return gaps;
+/** Un campo por llenar: su ruta en la ronda y cómo se nombra dentro de una frase. */
+export interface MissingField {
+	field: string;
+	text: string;
+}
+
+type Signable = Pick<
+	RoundContent,
+	"startTime" | "endTime" | "batteryConnected" | "batteryReason"
+> & {
+	equipment: readonly Pick<RoundEquipment, "name" | "physicalState" | "functionalState">[];
+};
+
+/** Qué falta para poder firmar la ronda, campo por campo; vacío si está completa. */
+export function roundMissing(r: Signable): MissingField[] {
+	const missing: MissingField[] = [];
+	const add = (field: string, text: string) => missing.push({ field, text });
+	if (!r.startTime) add("startTime", "la hora de inicio");
+	r.equipment.forEach((e, i) => {
+		const states = [
+			e.physicalState === null ? { key: "physicalState", text: "físico" } : null,
+			e.functionalState === null ? { key: "functionalState", text: "funcional" } : null,
+		].filter((s) => s !== null);
+		const [first] = states;
+		if (first)
+			add(
+				`equipment.${i}.${first.key}`,
+				`el estado ${states.map((s) => s.text).join(" y ")} de ${e.name || `equipo ${i + 1}`}`,
+			);
+	});
+	if (r.batteryConnected === null)
+		add("batteryConnected", "si los equipos con batería quedaron conectados");
+	if (r.batteryConnected === false && !r.batteryReason?.trim())
+		add("batteryReason", "el motivo por el que no quedaron conectados");
+	if (!r.endTime) add("endTime", "la hora final");
+	else if (r.startTime && r.endTime < r.startTime)
+		add("endTime", "una hora final posterior a la de inicio");
+	return missing;
+}
+
+/** Lo que falta, en palabras; con muchos equipos sin revisar solo nombra los primeros. */
+export function roundGaps(r: Signable): string[] {
+	const missing = roundMissing(r);
+	const equipment = missing.filter((m) => m.field.startsWith("equipment."));
+	if (equipment.length <= 3) return missing.map((m) => m.text);
+	const more = `el estado de ${equipment.length - 2} equipos más`;
+	return missing.flatMap((m) => {
+		const at = equipment.indexOf(m);
+		return at < 2 ? [m.text] : at === 2 ? [more] : [];
+	});
 }
 
 /** ¿La superficie quedó conforme al final? Cuenta la segunda medición si existe. */

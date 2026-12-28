@@ -1,10 +1,11 @@
 import { CheckCircleIcon, PenNibIcon } from "@phosphor-icons/react";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { Fragment, useState } from "react";
+import { useState } from "react";
 import { formatIsoDay } from "../../../shared/format.ts";
 import { dailyIncomplete, dailyRole } from "../../../shared/round/daily.ts";
 import {
+	roundGaps,
 	SIGNATURE_ROLE_LABELS,
 	SIGNATURE_ROLES,
 	type SignatureRole,
@@ -50,18 +51,19 @@ export function DailySignatures({
 				<h2 className="font-semibold">{title}</h2>
 				<p className="text-sm text-graphite">{visits.map((v) => v.order.assetCode).join(", ")}</p>
 				{!signed && incomplete.length > 0 && (
-					<p className="text-sm font-semibold text-caution">
-						Para firmar, completa{" "}
-						{incomplete.map((v, i) => (
-							<Fragment key={v.order.id}>
-								{i > 0 && ", "}
-								<Link to="/ronda/$id" params={{ id: v.order.id }}>
-									{v.order.assetCode}
-								</Link>
-							</Fragment>
-						))}
-						.
-					</p>
+					<div className="mt-2 text-sm">
+						<p className="font-semibold text-caution">Todavía no se puede firmar. Falta:</p>
+						<ul className="mt-1 flex flex-col gap-1">
+							{incomplete.map((v) => (
+								<li key={v.order.id}>
+									<Link to="/ronda/$id" params={{ id: v.order.id }} className="font-semibold">
+										{v.order.assetCode}
+									</Link>
+									: {v.round ? roundGaps(v.round).join(", ") : "llenar la ronda"}.
+								</li>
+							))}
+						</ul>
+					</div>
 				)}
 			</div>
 			<ul className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">

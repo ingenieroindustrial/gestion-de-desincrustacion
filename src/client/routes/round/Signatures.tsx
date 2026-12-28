@@ -4,8 +4,8 @@ import { useRef, useState } from "react";
 import { formatDateTime } from "../../../shared/format.ts";
 import { normalizeText } from "../../../shared/catalog-import.ts";
 import {
+	type MissingField,
 	type RoundContent,
-	roundGaps,
 	roundHashInput,
 	roundSignSchema,
 	SIGNATURE_ROLE_LABELS,
@@ -33,6 +33,7 @@ import {
 	signatureSrc,
 	signersQuery,
 } from "./api.ts";
+import { MissingFields } from "./MissingFields.tsx";
 import { RoundSummary } from "./RoundSummary.tsx";
 import { SignaturePad, type SignaturePadHandle } from "./SignaturePad.tsx";
 
@@ -54,7 +55,9 @@ export function Signatures({
 	signatures,
 	acceptanceText,
 	canSign,
-	blockedBy,
+	missing,
+	linked,
+	unsaved,
 }: {
 	order: RoundOrder;
 	/** Lo guardado; `null` si la ronda todavía no se guarda. */
@@ -62,30 +65,37 @@ export function Signatures({
 	signatures: readonly ShownSignature[];
 	acceptanceText: string | null;
 	canSign: boolean;
-	/** Motivo por el que aún no se puede firmar, además de lo que falte por llenar. */
-	blockedBy: string | null;
+	/** Campos que faltan para poder firmar. */
+	missing: readonly MissingField[];
+	/** El formulario está en pantalla: cada campo de la lista lleva a su lugar. */
+	linked: boolean;
+	/** Hay cambios sin guardar: se firma lo guardado, no lo que está en pantalla. */
+	unsaved: boolean;
 }) {
 	const [role, setRole] = useState<SignatureRole | null>(null);
 	// Se piden al abrir la ronda para poder firmar aunque después no haya señal.
 	useQuery({ ...signersQuery, enabled: canSign });
-	const gaps = content ? roundGaps(content) : [];
-	const reason =
-		blockedBy ??
-		(content === null
-			? "Guarda la ronda para poder firmar."
-			: gaps.length > 0
-				? `Para firmar falta ${gaps.join(", ")}.`
-				: null);
+	const toSave = content === null || unsaved;
+	const blocked = toSave || missing.length > 0;
+	const save = content === null ? "guarda la ronda" : "guarda los cambios";
+	const total = missing.length === 1 ? "falta 1 campo" : `faltan ${missing.length} campos`;
+	const pending = canSign && blocked && signatures.length < 3;
 	return (
 		<section aria-labelledby="firmas" className="flex flex-col gap-3">
 			<div>
 				<h2 id="firmas" className="text-lg font-semibold">
 					Firmas
 				</h2>
-				{canSign && reason && signatures.length < 3 && (
-					<p className="text-sm text-graphite">{reason}</p>
+				{pending && missing.length === 0 && (
+					<p className="text-sm text-graphite">Para firmar, {save}.</p>
 				)}
 			</div>
+			{pending && missing.length > 0 && (
+				<Message tone="caution" title={`Todavía no se puede firmar: ${total}`}>
+					{linked && <p>Toca un campo para ir a él.{toSave && ` Al terminar, ${save}.`}</p>}
+					<MissingFields label="Campos que faltan para firmar" items={missing} linked={linked} />
+				</Message>
+			)}
 			<ul className="grid gap-3 md:grid-cols-3">
 				{SIGNATURE_ROLES.map((r) => {
 					const s = signatures.find((x) => x.role === r);
@@ -130,7 +140,7 @@ export function Signatures({
 											block
 											variant={r === "reviewed" ? "secondary" : "primary"}
 											icon={<PenNibIcon size={20} />}
-											disabled={reason !== null}
+											disabled={blocked}
 											aria-label={`Firmar: ${SIGNATURE_ROLE_LABELS[r].toLowerCase()}`}
 											onClick={() => setRole(r)}
 										>

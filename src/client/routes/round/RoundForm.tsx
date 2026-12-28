@@ -83,11 +83,13 @@ function TimeField({
 	value,
 	onChange,
 	error,
+	"data-field": field,
 }: {
 	label: string;
 	value: string;
 	onChange: (v: string) => void;
 	error?: string | undefined;
+	"data-field": string;
 }) {
 	return (
 		<div className="flex items-end gap-2">
@@ -99,6 +101,7 @@ function TimeField({
 				value={value}
 				onChange={(e) => onChange(e.target.value)}
 				error={error}
+				data-field={field}
 			/>
 			<Button
 				variant="secondary"
@@ -284,12 +287,14 @@ export function RoundForm({
 							size="field"
 							value={draft.roundDate}
 							onChange={(e) => onChange({ roundDate: e.target.value })}
+							data-field="roundDate"
 							error={errors.roundDate}
 						/>
 						<TimeField
 							label="Hora de inicio"
 							value={draft.startTime}
 							onChange={(startTime) => onChange({ startTime })}
+							data-field="startTime"
 							error={errors.startTime}
 						/>
 						<Field label="Servicio" size="field" value={unitName} readOnly />
@@ -298,6 +303,7 @@ export function RoundForm({
 							size="field"
 							value={draft.specificLocation}
 							onChange={(e) => onChange({ specificLocation: e.target.value })}
+							data-field="specificLocation"
 							error={errors.specificLocation}
 						/>
 					</div>
@@ -347,6 +353,7 @@ export function RoundForm({
 										className="min-w-0 flex-1"
 										value={e.name}
 										readOnly
+										data-field={`equipment.${e.key}.name`}
 										error={errors[`equipment.${e.key}.name`]}
 									/>
 									{removeRow(e, i)}
@@ -358,6 +365,7 @@ export function RoundForm({
 										value={e.serial}
 										readOnly={ofArea(e) === null}
 										onChange={(x) => setEquipment(e.key, { serial: x.target.value })}
+										data-field={`equipment.${e.key}.serial`}
 										error={errors[`equipment.${e.key}.serial`]}
 									/>
 									<Field
@@ -365,6 +373,7 @@ export function RoundForm({
 										size="field"
 										value={e.reportNumber}
 										onChange={(x) => setEquipment(e.key, { reportNumber: x.target.value })}
+										data-field={`equipment.${e.key}.reportNumber`}
 										error={errors[`equipment.${e.key}.reportNumber`]}
 									/>
 								</div>
@@ -377,6 +386,7 @@ export function RoundForm({
 								options={STATE_OPTIONS}
 								value={e.physicalState}
 								onChange={(physicalState) => setEquipment(e.key, { physicalState })}
+								data-field={`equipment.${e.key}.physicalState`}
 								error={errors[`equipment.${e.key}.physicalState`]}
 							/>
 						</div>
@@ -387,6 +397,7 @@ export function RoundForm({
 								options={STATE_OPTIONS}
 								value={e.functionalState}
 								onChange={(functionalState) => setEquipment(e.key, { functionalState })}
+								data-field={`equipment.${e.key}.functionalState`}
 								error={errors[`equipment.${e.key}.functionalState`]}
 							/>
 						</div>
@@ -397,6 +408,7 @@ export function RoundForm({
 								className="col-span-2"
 								value={e.notes}
 								onChange={(x) => setEquipment(e.key, { notes: x.target.value })}
+								data-field={`equipment.${e.key}.notes`}
 								error={errors[`equipment.${e.key}.notes`]}
 							/>
 						)}
@@ -424,6 +436,7 @@ export function RoundForm({
 						size="field"
 						value={draft.otherNotes}
 						onChange={(e) => onChange({ otherNotes: e.target.value })}
+						data-field="otherNotes"
 						error={errors.otherNotes}
 					/>
 				)}
@@ -476,6 +489,7 @@ export function RoundForm({
 								className="min-w-0 flex-1"
 								value={r.surface}
 								onChange={(x) => setReading(r.key, { surface: x.target.value })}
+								data-field={`readings.${r.key}.surface`}
 								error={errors[`readings.${r.key}.surface`]}
 							/>
 							<Button
@@ -501,6 +515,7 @@ export function RoundForm({
 								const meets = suggested(text);
 								setReading(r.key, meets === null ? { rlu: text } : { rlu: text, meets });
 							}}
+							data-field={`readings.${r.key}.rlu`}
 							error={errors[`readings.${r.key}.rlu`]}
 						/>
 						<Segmented
@@ -509,6 +524,7 @@ export function RoundForm({
 							options={MEETS_OPTIONS}
 							value={asChoice(r.meets)}
 							onChange={(v) => setReading(r.key, { meets: v === "yes" })}
+							data-field={`readings.${r.key}.meets`}
 							error={errors[`readings.${r.key}.meets`]}
 						/>
 						{r.meets === false && (
@@ -530,6 +546,7 @@ export function RoundForm({
 											retestMeets: text === "" ? null : (suggested(text) ?? r.retestMeets),
 										});
 									}}
+									data-field={`readings.${r.key}.retestRlu`}
 									error={errors[`readings.${r.key}.retestRlu`]}
 								/>
 								<Segmented
@@ -538,6 +555,7 @@ export function RoundForm({
 									options={MEETS_OPTIONS}
 									value={asChoice(r.retestMeets)}
 									onChange={(v) => setReading(r.key, { retestMeets: v === "yes" })}
+									data-field={`readings.${r.key}.retestMeets`}
 									error={errors[`readings.${r.key}.retestMeets`]}
 								/>
 							</div>
@@ -549,6 +567,7 @@ export function RoundForm({
 								className="rise max-md:col-span-2 md:col-span-3"
 								value={r.notes}
 								onChange={(x) => setReading(r.key, { notes: x.target.value })}
+								data-field={`readings.${r.key}.notes`}
 								error={errors[`readings.${r.key}.notes`]}
 							/>
 						)}
@@ -575,6 +594,7 @@ export function RoundForm({
 						]}
 						value={asChoice(draft.batteryConnected)}
 						onChange={(v) => onChange({ batteryConnected: v === "yes" })}
+						data-field="batteryConnected"
 						error={errors.batteryConnected}
 					/>
 					{!compact && (
@@ -582,6 +602,7 @@ export function RoundForm({
 							label="Hora final"
 							value={draft.endTime}
 							onChange={(endTime) => onChange({ endTime })}
+							data-field="endTime"
 							error={errors.endTime}
 						/>
 					)}
@@ -593,6 +614,7 @@ export function RoundForm({
 							className="rise md:col-span-2"
 							value={draft.batteryReason}
 							onChange={(e) => onChange({ batteryReason: e.target.value })}
+							data-field="batteryReason"
 							error={errors.batteryReason}
 						/>
 					)}

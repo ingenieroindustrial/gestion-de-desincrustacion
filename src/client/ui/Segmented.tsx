@@ -16,6 +16,7 @@ export function Segmented<T extends string>({
 	size = "desk",
 	hideLegend = false,
 	error,
+	"data-field": field,
 }: {
 	legend: string;
 	/**
@@ -28,6 +29,8 @@ export function Segmented<T extends string>({
 	size?: "field" | "desk";
 	hideLegend?: boolean;
 	error?: string | undefined;
+	/** Ruta del campo, para llegar a él desde una lista de pendientes. */
+	"data-field"?: string;
 }) {
 	const name = useId();
 	const tone = options.find((o) => o.value === value)?.tone;
@@ -51,7 +54,11 @@ export function Segmented<T extends string>({
 	}, [value, options.length]);
 
 	return (
-		<fieldset className="flex min-w-0 flex-col gap-1.5">
+		<fieldset
+			data-field={field}
+			aria-describedby={error ? `${name}-error` : undefined}
+			className="flex min-w-0 flex-col gap-1.5"
+		>
 			<legend
 				className={
 					hideLegend
@@ -116,7 +123,11 @@ export function Segmented<T extends string>({
 					</label>
 				))}
 			</div>
-			{error && <p className="text-xs font-semibold text-fail">{error}</p>}
+			{error && (
+				<p id={`${name}-error`} className="text-xs font-semibold text-fail">
+					{error}
+				</p>
+			)}
 		</fieldset>
 	);
 }

@@ -155,3 +155,52 @@ test("una ronda abierta o guardada antes de asociar los equipos los trae despué
 	// Lo que se sumó no está guardado: primero se guarda y después se firma.
 	await expect(page.getByRole("button", { name: "Firmar: entregado por" })).toBeDisabled();
 });
+
+test("la ronda dice qué campos faltan, los marca y lleva a cada uno", async ({ page }) => {
+	await login(page, USERS.biomedical);
+	const room = (await pendingOf(page, "room")).find((o) =>
+		o.assetName.startsWith("Habitación individual"),
+	);
+	if (!room) throw new Error("No hay habitaciones individuales pendientes.");
+	await page.goto(`/ronda/${room.id}`);
+	const equipment = page.getByRole("region", { name: "Equipos revisados" });
+	const readings = page.getByRole("region", { name: "Medición luminometría" });
+	await expect(equipment).toBeVisible();
+	await expect(page.getByText("Falta llenar.")).toHaveCount(0);
+
+	// Un valor sin resultado no deja guardar: se nombra la superficie y se llega a ella.
+	await readings.getByLabel("Observaciones").first().waitFor({ state: "detached" });
+	const surface = await readings.getByLabel("Superficie", { exact: true }).first().inputValue();
+	await readings.getByLabel("Valor medido").first().fill("80");
+	await readings.getByLabel("Observaciones").first().fill("Se repite");
+	await readings.getByLabel("Valor medido").first().fill("");
+	await page.getByRole("button", { name: "Guardar como realizada" }).click();
+	const wrong = page.getByRole("list", { name: "Campos por corregir" });
+	await expect(wrong.getByRole("button").first()).toContainText(surface);
+	await wrong.getByRole("button").first().click();
+	await expect(readings.getByLabel("Valor medido").first()).toBeFocused();
+	await expectAccessible(page);
+	await readings.getByLabel("Valor medido").first().fill("30");
+	await page.getByRole("button", { name: "Guardar como realizada" }).click();
+	await expect(page.getByText("Ronda guardada", { exact: true })).toBeVisible();
+
+	// Guardada pero incompleta: no se puede firmar y dice por qué.
+	await expect(page.getByText(/^Todavía no se puede firmar: faltan \d+ campos/)).toBeVisible();
+	await expect(page.getByRole("button", { name: "Firmar: entregado por" })).toBeDisabled();
+	await expect(equipment.getByText("Falta llenar.").first()).toBeVisible();
+	await expectAccessible(page);
+	const missing = page.getByRole("list", { name: "Campos que faltan para firmar", exact: true });
+	const battery = page.getByRole("group", { name: /batería/ });
+	const toBattery = missing.getByRole("button", { name: /batería/ });
+	await toBattery.click();
+	await expect(battery.getByRole("radio").first()).toBeFocused();
+	await battery.getByText("Sí", { exact: true }).click();
+	await expect(toBattery).toHaveCount(0);
+	for (const group of await equipment
+		.getByRole("group", { name: /Estado (físico|funcional)/ })
+		.all())
+		await group.getByText("OK", { exact: true }).click();
+	await expect(page.getByText("Para firmar, guarda los cambios.")).toBeVisible();
+	await page.getByRole("button", { name: "Guardar cambios" }).click();
+	await expect(page.getByRole("button", { name: "Firmar: entregado por" })).toBeEnabled();
+});

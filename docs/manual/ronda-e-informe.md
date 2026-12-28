@@ -29,7 +29,8 @@ Hay tres firmas: **Entregado por**, **Recibido por** y **Revisado por**.
 ![Firma con la lista](img/firma-lista-390.webp)
 
 - Lo más rápido es firmar **la hoja del día** desde el informe: cada persona firma una vez y vale para el área y sus equipos realizados ese día.
-- Si falta algo, la pantalla dice qué.
+- Si falta algo, **Firmar** queda inactivo y encima sale la lista de campos por llenar. Toca uno para ir a él. En la ronda ya guardada, esos campos se marcan en rojo con «Falta llenar». Al terminar, guarda los cambios.
+- Si la ronda no se puede guardar, un aviso dice qué campo corregir y de qué equipo o superficie.
 - Con las firmas de entrega y recibido, la orden queda **Cerrada**. Quien revisa puede firmar después.
 - Para corregir antes del cierre: **Quitar firmas y corregir**, con el motivo. Hay que firmar de nuevo.
 - Una ronda cerrada no se edita. Usa **Agregar adenda**.

@@ -11,6 +11,7 @@ import {
 	type RoundContent,
 	roundContentSchema,
 	roundGaps,
+	roundMissing,
 	roundHashInput,
 	roundSaveSchema,
 	roundSignSchema,
@@ -67,7 +68,17 @@ describe("contenido de la ronda (ADR 0029)", () => {
 	it("guarda la luminometría sin revisar los equipos, pero no deja firmar así", () => {
 		const parsed = roundContentSchema.parse({ ...content, equipment: [{ name: "Monitor" }] });
 		expect(parsed.equipment[0]).toMatchObject({ physicalState: null, functionalState: null });
-		expect(roundGaps(parsed)).toContain("el estado físico y funcional de todos los equipos");
+		expect(roundGaps(parsed)).toEqual(["el estado físico y funcional de Monitor"]);
+		const half = { name: "Cama", physicalState: "ok" as const, functionalState: null };
+		expect(roundMissing({ ...content, equipment: [half] })).toEqual([
+			{ field: "equipment.0.functionalState", text: "el estado funcional de Cama" },
+		]);
+		const many = ["A", "B", "C", "D"].map((name) => ({ ...half, name }));
+		expect(roundGaps({ ...content, equipment: many })).toEqual([
+			"el estado funcional de A",
+			"el estado funcional de B",
+			"el estado de 2 equipos más",
+		]);
 		expect(equipmentStateLabel(null)).toBe("—");
 		expect(equipmentStateLabel("ok")).toBe("OK");
 	});
