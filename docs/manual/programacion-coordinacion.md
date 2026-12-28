@@ -15,7 +15,7 @@ Habitaciones y equipos se manejan igual: todo es un **área**. Las áreas de la 
 Arriba están el avance del ciclo, lo realizado hoy frente a la meta de **11 al día** y si el ritmo alcanza para terminar a tiempo.
 
 ### Calendario
-Muestra un mes a la vez, dentro de las fechas del ciclo (ADR 0049):
+Muestra todos los días del ciclo, semana por semana (ADR 0049):
 - **Días pasados:** cuántas áreas se realizaron frente a la meta. Verde, meta cumplida; naranja, por debajo.
 - **Días que vienen:** cuántas áreas **previstas** harían falta para terminar a tiempo. Es una cantidad: ningún área tiene día asignado.
 - **Fines de semana y festivos** van en gris, y una bandera marca el inicio y el cierre.

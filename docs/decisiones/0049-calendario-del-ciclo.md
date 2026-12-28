@@ -1,11 +1,11 @@
 # 0049 · Calendario del ciclo en Programación y Seguimiento
 
-- **Estado:** propuesta (28/12/2026), se acepta al aprobar el PR. Ajusta el ADR 0046, que había retirado el calendario del mes
+- **Estado:** aceptada (28/12/2026). Ajusta el ADR 0046, que había retirado el calendario del mes
 - **Origen:** pedido de Andrés: «Me gustaba el calendario que manejábamos en las versiones anteriores, impleméntalo en Programación bajo las condiciones que manejamos actualmente y en Seguimiento algo parecido que permita conocer a la perfección el estado del ciclo»
 
 ## Decisión
 1. **Vuelve la vista, no las reglas anteriores.** El calendario no le asigna un día a ningún área, no se arrastra y no bloquea nada. Las áreas del ciclo se siguen haciendo cualquier día (ADR 0046).
-2. **Programación** abre en **Calendario**: un mes a la vez, dentro de las fechas del ciclo. Cada día trae lo realizado frente a la meta y las primeras áreas; al tocarlo salen todas, con su ronda. La lista anterior queda en **Lista de áreas**. Desde hoy en adelante, un día permite crear una orden puntual con esa fecha.
+2. **Programación** abre en **Calendario**: todos los días del ciclo seguidos, semana por semana y sin separarlos por mes (ajuste pedido por Andrés el mismo día). Cada día trae lo realizado frente a la meta y las primeras áreas; al tocarlo salen todas, con su ronda. La lista anterior queda en **Lista de áreas**. Desde hoy en adelante, un día permite crear una orden puntual con esa fecha.
 3. **Seguimiento** suma la vista **Calendario**: el ciclo completo semana por semana, la comparación con lo esperado, el promedio, la fecha estimada de terminación y el avance de cada servicio. Un servicio lleva a sus pendientes. La pantalla sigue abriendo en Pendientes, porque marcar es la tarea diaria.
 4. **Previstas.** Los días hábiles que faltan muestran cuántas áreas harían falta para terminar a tiempo, con el mismo ritmo del resumen. Es una cantidad, no una asignación.
 5. **Lo esperado** reparte las áreas del ciclo por igual entre los días hábiles, sin contar hoy. **El promedio** divide lo realizado del ciclo entre los días hábiles transcurridos; hoy cuenta cuando ya se hizo algo.
