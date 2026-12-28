@@ -1,7 +1,9 @@
 import {
 	type EquipmentState,
+	type MissingField,
 	type RoundContent,
 	roundContentSchema,
+	roundMissing,
 } from "../../../shared/round/schemas.ts";
 import { areaEquipmentOf, nextUnitName } from "../../../shared/round/area-equipment.ts";
 import { autoTimes } from "../../../shared/round/hours.ts";
@@ -239,6 +241,56 @@ export function parseDraft(
 		errors[path.join(".")] ??= issue.message;
 	}
 	return { ok: false, errors };
+}
+
+/** Lo que falta para firmar según lo escrito, guardado o no, con la clave de cada fila. */
+export function draftMissing(draft: RoundDraft): MissingField[] {
+	const equipment = draft.equipment.filter((e) => !blankEquipment(e));
+	return roundMissing({ ...draft, equipment }).map((m) => {
+		const [root, index, ...rest] = m.field.split(".");
+		const row = root === "equipment" ? equipment[Number(index)] : undefined;
+		return row ? { ...m, field: [root, row.key, ...rest].join(".") } : m;
+	});
+}
+
+/** Los campos que faltan para firmar, para marcarlos en rojo en el formulario. */
+export function missingErrors(draft: RoundDraft): DraftErrors {
+	const errors: DraftErrors = {};
+	for (const { field } of draftMissing(draft)) {
+		const [root, key] = field.split(".");
+		const row = root === "equipment" ? draft.equipment.find((e) => e.key === key) : undefined;
+		if (row) {
+			if (row.physicalState === null)
+				errors[`equipment.${row.key}.physicalState`] = "Falta llenar.";
+			if (row.functionalState === null)
+				errors[`equipment.${row.key}.functionalState`] = "Falta llenar.";
+		} else
+			errors[field] =
+				field === "endTime" && draft.endTime
+					? "Debe ser posterior a la hora de inicio."
+					: "Falta llenar.";
+	}
+	return errors;
+}
+
+/** Los errores que impidieron guardar, con el nombre del equipo o la superficie de cada uno. */
+export function errorFields(draft: RoundDraft, errors: DraftErrors): MissingField[] {
+	const rowName = (root: string | undefined, key: string | undefined) => {
+		if (root === "equipment") {
+			const i = draft.equipment.findIndex((e) => e.key === key);
+			return draft.equipment[i]?.name.trim() || `Equipo ${i + 1}`;
+		}
+		if (root === "readings") {
+			const i = draft.readings.findIndex((r) => r.key === key);
+			return draft.readings[i]?.surface.trim() || `Superficie ${i + 1}`;
+		}
+		return null;
+	};
+	return Object.entries(errors).map(([field, message]) => {
+		const [root, key] = field.split(".");
+		const name = rowName(root, key);
+		return { field, text: name ? `${name}: ${message}` : message };
+	});
 }
 
 /** Texto comparable del borrador, sin las claves de fila: dice si hay cambios sin guardar. */

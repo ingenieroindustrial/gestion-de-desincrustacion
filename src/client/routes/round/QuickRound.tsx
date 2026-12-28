@@ -8,6 +8,8 @@ import { Button } from "../../ui/Button.tsx";
 import { Message } from "../../ui/Message.tsx";
 import { SkeletonList } from "../../ui/motion.tsx";
 import { type RoundDetail, roundQuery } from "./api.ts";
+import { errorFields, missingErrors } from "./form-model.ts";
+import { MissingFields } from "./MissingFields.tsx";
 import { RoundForm } from "./RoundForm.tsx";
 import { type LocalRound, useLocalRound, useRoundEditor } from "./useRoundEditor.ts";
 
@@ -46,23 +48,29 @@ function QuickForm({
 }) {
 	const { order } = detail;
 	const form = useRef<HTMLFormElement>(null);
-	const { locked, done, dirty, busy, draft, errors, problem, change, save } = useRoundEditor({
-		detail,
-		local,
-		onSaved: (result, content: RoundContent) =>
-			onSaved({
-				orderId: order.id,
-				assetCode: order.assetCode,
-				queued: result === "queued",
-				gaps: roundGaps(content),
-			}),
-	});
+	const { locked, done, dirty, busy, draft, errors, problem, saved, change, save } = useRoundEditor(
+		{
+			detail,
+			local,
+			onSaved: (result, content: RoundContent) =>
+				onSaved({
+					orderId: order.id,
+					assetCode: order.assetCode,
+					queued: result === "queued",
+					gaps: roundGaps(content),
+				}),
+		},
+	);
 	if (locked)
 		return (
 			<Message title="Esta ronda ya tiene firmas">
 				Para corregirla, abre la ronda completa y quita las firmas.
 			</Message>
 		);
+	const shownErrors =
+		saved !== null || Object.keys(errors).length > 0
+			? { ...missingErrors(draft), ...errors }
+			: errors;
 	const submit = async () => {
 		if ((await save(!done)) !== "invalid") return;
 		window.requestAnimationFrame(() =>
@@ -87,7 +95,7 @@ function QuickForm({
 			<RoundForm
 				compact
 				draft={draft}
-				errors={errors}
+				errors={shownErrors}
 				rluLimit={detail.rluLimit}
 				unitName={order.unitName}
 				orderId={order.id}
@@ -96,8 +104,8 @@ function QuickForm({
 				onChange={change}
 			/>
 			{Object.keys(errors).length > 0 && (
-				<Message tone="fail" title="Revisa los campos marcados">
-					{[...new Set(Object.values(errors))].slice(0, 4).join(" ")}
+				<Message tone="fail" title="No se guardó. Completa estos campos">
+					<MissingFields label="Campos por corregir" items={errorFields(draft, errors)} />
 				</Message>
 			)}
 			{problem && (

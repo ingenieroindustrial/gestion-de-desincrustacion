@@ -1,9 +1,12 @@
 import { describe, expect, it } from "vite-plus/test";
 import {
 	addEquipment,
+	draftMissing,
+	errorFields,
 	fingerprint,
 	freshDraft,
 	fromContent,
+	missingErrors,
 	newEquipment,
 	parseDraft,
 	removeEquipment,
@@ -167,5 +170,36 @@ describe("equipos asociados al área (ADR 0048)", () => {
 		const measured = filled();
 		expect(withAreaEquipment(measured, suggestions)).toBe(measured);
 		expect(withAreaEquipment(old, { equipment: [], areaEquipment: [] })).toBe(old);
+	});
+});
+
+describe("qué campos faltan", () => {
+	it("nombra cada campo con la clave de su fila y marca los dos estados del equipo", () => {
+		const draft = { ...fresh(), endTime: "08:00" };
+		draft.equipment = [newEquipment(), ...draft.equipment];
+		const key = draft.equipment[1]?.key;
+		expect(draftMissing(draft)).toEqual([
+			{ field: `equipment.${key}.physicalState`, text: "el estado físico y funcional de Monitor" },
+			{ field: "batteryConnected", text: "si los equipos con batería quedaron conectados" },
+			{ field: "endTime", text: "una hora final posterior a la de inicio" },
+		]);
+		expect(missingErrors(draft)).toEqual({
+			[`equipment.${key}.physicalState`]: "Falta llenar.",
+			[`equipment.${key}.functionalState`]: "Falta llenar.",
+			batteryConnected: "Falta llenar.",
+			endTime: "Debe ser posterior a la hora de inicio.",
+		});
+	});
+
+	it("dice en qué superficie o equipo está cada error que impide guardar", () => {
+		const draft = fresh();
+		draft.specificLocation = "";
+		Object.assign(draft.readings[1] as object, { rlu: "30", meets: null });
+		const result = parseDraft(draft);
+		if (result.ok) throw new Error("debía fallar");
+		expect(errorFields(draft, result.errors).map((f) => f.text)).toEqual([
+			"Escribe la ubicación específica.",
+			"Manija: Indica si cumple.",
+		]);
 	});
 });

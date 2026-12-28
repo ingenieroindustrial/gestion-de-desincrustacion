@@ -9,7 +9,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useLocation, useRouter } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 import { formatDateTime } from "../../../shared/format.ts";
-import { roundGaps } from "../../../shared/round/schemas.ts";
+import { roundMissing } from "../../../shared/round/schemas.ts";
 import { api, ApiProblem } from "../../lib/api.ts";
 import { dropDraft } from "../../offline/cache.ts";
 import { Button, buttonClasses } from "../../ui/Button.tsx";
@@ -22,6 +22,8 @@ import { OutboxBar } from "../../ui/OutboxBar.tsx";
 import { PageHeader } from "../common/PageHeader.tsx";
 import { TeamTag } from "../schedule/filters.tsx";
 import { type RoundDetail, type RoundOrder, ROUNDS_KEY, roundQuery } from "./api.ts";
+import { draftMissing, errorFields, missingErrors } from "./form-model.ts";
+import { MissingFields } from "./MissingFields.tsx";
 import { READINGS_ID, RoundForm } from "./RoundForm.tsx";
 import { RoundSheet } from "./RoundSheet.tsx";
 import { RoundSummary } from "./RoundSummary.tsx";
@@ -125,6 +127,11 @@ function RoundBody({ id, detail, local }: { id: string; detail: RoundDetail; loc
 	}, []);
 
 	const content = editor.saved;
+	// Con el formulario abierto cuenta lo que hay en pantalla: la lista se acorta mientras se llena.
+	const missing = locked ? (content ? roundMissing(content) : []) : draftMissing(draft);
+	// En una visita nueva no se marca nada hasta el primer guardado.
+	const marked = content !== null || Object.keys(errors).length > 0;
+	const shownErrors = marked ? { ...missingErrors(draft), ...errors } : errors;
 	const save = async (markDone: boolean) => {
 		if ((await editor.save(markDone)) !== "invalid") return;
 		window.requestAnimationFrame(() => {
@@ -210,7 +217,7 @@ function RoundBody({ id, detail, local }: { id: string; detail: RoundDetail; loc
 					)}
 					<RoundForm
 						draft={draft}
-						errors={errors}
+						errors={shownErrors}
 						rluLimit={detail.rluLimit}
 						unitName={order.unitName}
 						orderId={id}
@@ -220,8 +227,8 @@ function RoundBody({ id, detail, local }: { id: string; detail: RoundDetail; loc
 					/>
 					<div ref={errorRef} tabIndex={-1} className="flex flex-col gap-3 empty:hidden">
 						{Object.keys(errors).length > 0 && (
-							<Message tone="fail" title="Revisa los campos marcados">
-								{[...new Set(Object.values(errors))].slice(0, 4).join(" ")}
+							<Message tone="fail" title="No se guardó. Completa estos campos">
+								<MissingFields label="Campos por corregir" items={errorFields(draft, errors)} />
 							</Message>
 						)}
 						{problem && (
@@ -251,8 +258,8 @@ function RoundBody({ id, detail, local }: { id: string; detail: RoundDetail; loc
 								title={notice === "sent" ? "Ronda guardada" : "Ronda guardada en este dispositivo"}
 							>
 								{notice === "queued" && "Se enviará automáticamente al volver la señal. "}
-								{content && roundGaps(content).length > 0
-									? "Ya está en el informe. Para firmarla, completa lo que falta."
+								{missing.length > 0
+									? "Para firmarla, completa lo que falta. La lista está en Firmas."
 									: "Ya puedes firmarla."}
 							</Message>
 						)}
@@ -277,6 +284,9 @@ function RoundBody({ id, detail, local }: { id: string; detail: RoundDetail; loc
 								Guardar avance
 							</Button>
 						)}
+						{done && !dirty && !busy && !notice && (
+							<p className="self-center text-sm text-graphite">No hay cambios por guardar.</p>
+						)}
 					</div>
 				</form>
 			)}
@@ -288,7 +298,9 @@ function RoundBody({ id, detail, local }: { id: string; detail: RoundDetail; loc
 					signatures={signatures}
 					acceptanceText={detail.policy?.acceptanceText ?? null}
 					canSign={canWrite}
-					blockedBy={!locked && dirty && content ? "Guarda los cambios para poder firmar." : null}
+					missing={missing}
+					linked={!locked}
+					unsaved={!locked && dirty}
 				/>
 			)}
 			{canWrite && order.status === "done" && signatures.length < 3 && (
