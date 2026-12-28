@@ -99,6 +99,7 @@ export function useRoundEditor({
 	const client = useQueryClient();
 	const canWrite = useCanFillRounds();
 	const { entries } = useOutbox(id);
+	const open = (content: RoundContent) => fromContent(content, detail.suggestions.areaEquipment);
 
 	const signatures = useMemo<ShownSignature[]>(() => {
 		const sent = round?.signatures ?? [];
@@ -123,9 +124,9 @@ export function useRoundEditor({
 
 	const [saved, setSaved] = useState<RoundContent | null>(() => local.queued ?? round);
 	const [draft, setDraft] = useState<RoundDraft>(
-		() => local.draft?.value ?? (saved ? fromContent(saved) : newDraft(detail, local)),
+		() => local.draft?.value ?? (saved ? open(saved) : newDraft(detail, local)),
 	);
-	const [base, setBase] = useState(() => (saved ? fingerprint(fromContent(saved)) : ""));
+	const [base, setBase] = useState(() => (saved ? fingerprint(open(saved)) : ""));
 	const [errors, setErrors] = useState<DraftErrors>({});
 	const [notice, setNotice] = useState<"sent" | "queued" | null>(null);
 	const [problem, setProblem] = useState<ApiProblem | null>(null);
@@ -174,7 +175,7 @@ export function useRoundEditor({
 			});
 			touched.current = false;
 			await dropDraft(id);
-			const next = fromContent(parsed.content);
+			const next = open(parsed.content);
 			setSaved(parsed.content);
 			setDraft(next);
 			setBase(fingerprint(next));
@@ -196,7 +197,7 @@ export function useRoundEditor({
 	const discard = () => {
 		touched.current = false;
 		void dropDraft(id);
-		setDraft(saved ? fromContent(saved) : newDraft(detail, local));
+		setDraft(saved ? open(saved) : newDraft(detail, local));
 	};
 
 	const waitingDone = entries.some(

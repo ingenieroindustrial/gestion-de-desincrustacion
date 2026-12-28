@@ -23,6 +23,8 @@ export const PROMOTED_TABLES = [
 	"protocols",
 	"protocol_versions",
 	"asset_types",
+	"equipment_groups",
+	"signers",
 	"assets",
 	"frequency_rules",
 	"threshold_sets",

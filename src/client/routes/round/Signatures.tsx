@@ -1,7 +1,8 @@
 import { PenNibIcon, SignatureIcon } from "@phosphor-icons/react";
-import { useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRef, useState } from "react";
 import { formatDateTime } from "../../../shared/format.ts";
+import { normalizeText } from "../../../shared/catalog-import.ts";
 import {
 	type RoundContent,
 	roundGaps,
@@ -10,6 +11,7 @@ import {
 	SIGNATURE_ROLE_LABELS,
 	SIGNATURE_ROLES,
 	type SignatureRole,
+	usesRegisteredSignature,
 } from "../../../shared/round/schemas.ts";
 import { canonicalJson, sha256Hex } from "../../../shared/signature/canonical.ts";
 import { DEFAULT_ACCEPTANCE_TEXT } from "../../../shared/signature/schemas.ts";
@@ -22,9 +24,15 @@ import { Dialog } from "../../ui/Dialog.tsx";
 import { Field, TextArea } from "../../ui/Field.tsx";
 import { Message } from "../../ui/Message.tsx";
 import { DrawnCheck } from "../../ui/motion.tsx";
-import { Checkbox } from "../../ui/Select.tsx";
+import { Checkbox, Select } from "../../ui/Select.tsx";
 import { ORDERS_KEY } from "../schedule/api.ts";
-import { type RoundOrder, type RoundSignature, ROUNDS_KEY, signatureSrc } from "./api.ts";
+import {
+	type RoundOrder,
+	type RoundSignature,
+	ROUNDS_KEY,
+	signatureSrc,
+	signersQuery,
+} from "./api.ts";
 import { RoundSummary } from "./RoundSummary.tsx";
 import { SignaturePad, type SignaturePadHandle } from "./SignaturePad.tsx";
 
@@ -58,6 +66,8 @@ export function Signatures({
 	blockedBy: string | null;
 }) {
 	const [role, setRole] = useState<SignatureRole | null>(null);
+	// Se piden al abrir la ronda para poder firmar aunque después no haya señal.
+	useQuery({ ...signersQuery, enabled: canSign });
 	const gaps = content ? roundGaps(content) : [];
 	const reason =
 		blockedBy ??
@@ -174,6 +184,16 @@ export function SignForm({
 }) {
 	const client = useQueryClient();
 	const session = useSession();
+	// Quien entrega y quien revisa eligen su nombre; sin firmas registradas, firman a mano (ADR 0048).
+	const fromList = usesRegisteredSignature(role);
+	const list = useQuery({ ...signersQuery, enabled: fromList });
+	const signers = fromList ? (list.data?.items ?? []) : [];
+	const [chosen, setChosen] = useState<string | null>(null);
+	const own =
+		role === "delivered"
+			? signers.find((s) => normalizeText(s.fullName) === normalizeText(session.fullName))
+			: undefined;
+	const signer = signers.find((s) => s.id === (chosen ?? own?.id));
 	const pad = useRef<SignaturePadHandle>(null);
 	const [fullName, setFullName] = useState(role === "delivered" ? session.fullName : "");
 	const [jobTitle, setJobTitle] = useState("");
@@ -193,18 +213,32 @@ export function SignForm({
 
 	const sign = async () => {
 		setProblem(null);
+		if (signers.length > 0 && !signer) {
+			setErrors({ signerId: "Elige el nombre de quien firma." });
+			return;
+		}
 		const parsed = roundSignSchema.omit({ contentSha256: true }).safeParse({
 			role,
-			fullName,
-			jobTitle,
-			signatureSvg: pad.current?.export()?.svg ?? "",
-			accepted,
+			...(signer
+				? {
+						fullName: signer.fullName,
+						jobTitle: signer.jobTitle,
+						signatureSvg: signer.signatureSvg,
+						signerId: signer.id,
+						accepted: true,
+					}
+				: {
+						fullName,
+						jobTitle,
+						signatureSvg: pad.current?.export()?.svg ?? "",
+						accepted,
+					}),
 			signedAt: new Date().toISOString(),
 		});
 		const next: Record<string, string> = {};
 		if (!parsed.success)
 			for (const issue of parsed.error.issues) next[String(issue.path[0])] ??= issue.message;
-		if (!hasInk) next.signatureSvg = "Firma en el recuadro.";
+		if (!signer && !hasInk) next.signatureSvg = "Firma en el recuadro.";
 		setErrors(next);
 		if (!parsed.success || Object.keys(next).length > 0) return;
 		setBusy(true);
@@ -237,6 +271,7 @@ export function SignForm({
 		}
 	};
 
+	if (fromList && list.isPending) return <p role="status">Cargando las firmas…</p>;
 	return (
 		<form
 			className="flex flex-col gap-5"
@@ -260,43 +295,80 @@ export function SignForm({
 					))}
 				</div>
 			</details>
-			<Field
-				label="Nombre completo"
-				size="field"
-				autoComplete="off"
-				value={fullName}
-				onChange={(e) => setFullName(e.target.value)}
-				error={errors.fullName}
-			/>
-			<Field
-				label="Cargo (opcional)"
-				size="field"
-				autoComplete="off"
-				value={jobTitle}
-				onChange={(e) => setJobTitle(e.target.value)}
-				error={errors.jobTitle}
-			/>
-			<div className="flex flex-col gap-1.5">
-				<p className="font-semibold">Firma</p>
-				<SignaturePad
-					ref={pad}
-					label={`Firma de ${SIGNATURE_ROLE_LABELS[role].toLowerCase()}`}
-					onInkChange={setHasInk}
-				/>
-				{errors.signatureSvg && (
-					<p role="alert" className="text-xs font-semibold text-fail">
-						{errors.signatureSvg}
+			{signers.length > 0 ? (
+				<>
+					<Select
+						label="Nombre del biomédico"
+						size="field"
+						placeholder="Elige el nombre"
+						options={signers.map((s) => ({ value: s.id, label: s.fullName }))}
+						value={signer?.id ?? ""}
+						onChange={(e) => {
+							setChosen(e.target.value);
+							setErrors({});
+						}}
+						error={errors.signerId}
+					/>
+					{signer && (
+						<div className="rise flex flex-col gap-2">
+							<img
+								src={signatureSrc(signer.signatureSvg)}
+								alt={`Firma de ${signer.fullName}`}
+								className="h-32 w-full rounded-md border border-rule bg-white object-contain p-3"
+							/>
+							{signer.jobTitle && <p className="text-sm text-graphite">{signer.jobTitle}</p>}
+						</div>
+					)}
+					<p className="text-sm">
+						<span className="font-semibold">Al tocar Firmar, declaro:</span> {acceptanceText}
 					</p>
-				)}
-			</div>
-			<div>
-				<Checkbox label={acceptanceText} checked={accepted} onChange={setAccepted} />
-				{errors.accepted && (
-					<p role="alert" className="text-xs font-semibold text-fail">
-						{errors.accepted}
-					</p>
-				)}
-			</div>
+				</>
+			) : (
+				<>
+					{fromList && (
+						<Message title="No hay firmas registradas en este dispositivo">
+							Firma a mano. El Administrador carga las firmas de los biomédicos en Configuración.
+						</Message>
+					)}
+					<Field
+						label="Nombre completo"
+						size="field"
+						autoComplete="off"
+						value={fullName}
+						onChange={(e) => setFullName(e.target.value)}
+						error={errors.fullName}
+					/>
+					<Field
+						label="Cargo (opcional)"
+						size="field"
+						autoComplete="off"
+						value={jobTitle}
+						onChange={(e) => setJobTitle(e.target.value)}
+						error={errors.jobTitle}
+					/>
+					<div className="flex flex-col gap-1.5">
+						<p className="font-semibold">Firma</p>
+						<SignaturePad
+							ref={pad}
+							label={`Firma de ${SIGNATURE_ROLE_LABELS[role].toLowerCase()}`}
+							onInkChange={setHasInk}
+						/>
+						{errors.signatureSvg && (
+							<p role="alert" className="text-xs font-semibold text-fail">
+								{errors.signatureSvg}
+							</p>
+						)}
+					</div>
+					<div>
+						<Checkbox label={acceptanceText} checked={accepted} onChange={setAccepted} />
+						{errors.accepted && (
+							<p role="alert" className="text-xs font-semibold text-fail">
+								{errors.accepted}
+							</p>
+						)}
+					</div>
+				</>
+			)}
 			{problem && (
 				<Message tone="fail" title={problem.title}>
 					{problem.detail}

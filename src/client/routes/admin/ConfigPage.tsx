@@ -20,6 +20,7 @@ import { Checkbox } from "../../ui/Select.tsx";
 import { SkeletonList } from "../../ui/motion.tsx";
 import { Segmented } from "../../ui/Segmented.tsx";
 import { PageHeader } from "../common/PageHeader.tsx";
+import { SignersTab } from "./SignersTab.tsx";
 
 interface SettingRow extends SettingDef {
 	value: SettingValue;
@@ -39,10 +40,11 @@ interface TargetRow {
 	isExample: boolean;
 }
 
-type Tab = "parametros" | "metas";
+type Tab = "parametros" | "metas" | "firmas";
 const TABS: ReadonlyArray<{ value: Tab; label: string }> = [
 	{ value: "parametros", label: "Parámetros" },
 	{ value: "metas", label: "Metas" },
+	{ value: "firmas", label: "Firmas" },
 ];
 
 const EXAMPLE_NOTE = "EJEMPLO — validar con el Comité de Infecciones";
@@ -426,6 +428,7 @@ export function ConfigPage() {
 				</div>
 				{tab === "parametros" && <ParametersTab canWrite={canWrite} />}
 				{tab === "metas" && <TargetsTab canWrite={canWrite} />}
+				{tab === "firmas" && <SignersTab />}
 			</div>
 		</div>
 	);

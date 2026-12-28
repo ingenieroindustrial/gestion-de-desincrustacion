@@ -10,7 +10,7 @@ import { queryClient } from "../../auth/session.ts";
 import { api, ApiProblem } from "../../lib/api.ts";
 import { Button } from "../../ui/Button.tsx";
 import { cx } from "../../ui/cx.ts";
-import { Field } from "../../ui/Field.tsx";
+import { Field, TextArea } from "../../ui/Field.tsx";
 import { EmptyState, Message } from "../../ui/Message.tsx";
 import { Checkbox, Select } from "../../ui/Select.tsx";
 import { bogotaDate, fromBogotaDate } from "./format.ts";
@@ -30,6 +30,8 @@ export type FieldDef = Base &
 		| { kind: "time" }
 		| { kind: "date"; optional?: boolean }
 		| { kind: "days" }
+		/** Una lista de textos, uno por línea. */
+		| { kind: "lines"; rows?: number }
 	);
 
 export type FormValues = Record<string, string | boolean>;
@@ -62,6 +64,7 @@ export function toForm(fields: FieldDef[], row: Record<string, unknown>): FormVa
 		const v = row[f.name];
 		if (f.kind === "checkbox") out[f.name] = v === true;
 		else if (f.kind === "date") out[f.name] = typeof v === "string" ? bogotaDate(v) : "";
+		else if (f.kind === "lines") out[f.name] = Array.isArray(v) ? v.join("\n") : "";
 		else out[f.name] = typeof v === "string" || typeof v === "number" ? String(v) : "";
 	}
 	return out;
@@ -93,6 +96,12 @@ export function toBody(fields: FieldDef[], values: FormValues, initial: FormValu
 				break;
 			case "select":
 				body[f.name] = text === "" ? (f.optional ? null : undefined) : text;
+				break;
+			case "lines":
+				body[f.name] = text
+					.split("\n")
+					.map((line) => line.trim())
+					.filter(Boolean);
 				break;
 			case "text":
 				if (text === "" && !initial && f.optional) break;
@@ -136,6 +145,17 @@ function FormField({
 					value={String(value ?? "")}
 					onChange={(e) => set(field.name, e.target.value)}
 					placeholder={field.placeholder ?? (field.optional ? "Sin asignar" : "Elige una opción")}
+					hint={field.hint}
+					error={error}
+				/>
+			);
+		case "lines":
+			return (
+				<TextArea
+					label={field.label}
+					rows={field.rows ?? 8}
+					value={String(value ?? "")}
+					onChange={(e) => set(field.name, e.target.value)}
 					hint={field.hint}
 					error={error}
 				/>
@@ -270,7 +290,11 @@ export function ResourceForm<T extends { id: string }>({
 					.map((f) => (
 						<div
 							key={f.name}
-							className={f.kind === "checkbox" || f.kind === "days" ? "sm:col-span-2" : undefined}
+							className={
+								f.kind === "checkbox" || f.kind === "days" || f.kind === "lines"
+									? "sm:col-span-2"
+									: undefined
+							}
 						>
 							<FormField
 								field={f}

@@ -136,14 +136,17 @@ export const equipmentStateLabel = (state: EquipmentState | null) =>
 export const suggestMeets = (value: number, limit: number | null): boolean | null =>
 	limit === null ? null : value <= limit;
 
-/** Trazo de la firma: solo `<svg>` con `<path>`, como lo genera el recuadro de firma. */
-const signatureSvg = z
+/** Trazo de la firma: solo `<svg>` con `<path>`, como lo generan el recuadro y `trace.ts`. */
+export const signatureSvg = z
 	.string()
 	.max(60_000, "La firma es muy pesada. Bórrala y firma de nuevo.")
 	.regex(
 		/^<svg xmlns="http:\/\/www\.w3\.org\/2000\/svg" viewBox="[\d. ]+"[^<>]*>(?:<path [^<>]*\/>)+<\/svg>$/,
 		"La firma no es válida. Bórrala y firma de nuevo.",
 	);
+
+/** Quien entrega y quien revisa eligen su firma de la lista; quien recibe firma a mano (ADR 0048). */
+export const usesRegisteredSignature = (role: SignatureRole) => role !== "received";
 
 export const roundSignSchema = z.object({
 	role: z.enum(SIGNATURE_ROLES, { error: "Elige quién firma." }),
@@ -154,6 +157,8 @@ export const roundSignSchema = z.object({
 		.max(120, "El nombre es muy largo."),
 	jobTitle: optional(80),
 	signatureSvg,
+	/** Firma registrada elegida de la lista. El servidor toma de ella el nombre y el trazo. */
+	signerId: z.string().min(1).max(64).nullish(),
 	/** Huella del contenido que la persona vio al firmar. */
 	contentSha256: z.string().regex(/^[0-9a-f]{64}$/, "La huella no es válida."),
 	accepted: z.literal(true, { error: "Debes aceptar la declaración para firmar." }),

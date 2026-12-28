@@ -18,6 +18,7 @@ import { cycleRoutes } from "./routes/cycles.ts";
 import { orderDetailRoutes } from "./routes/order-detail.ts";
 import { reportRoutes } from "./routes/reports.ts";
 import { roundRoutes } from "./routes/rounds.ts";
+import { signerRoutes } from "./routes/signers.ts";
 import { legalRoutes, signaturePolicyRoutes } from "./routes/signature-policies.ts";
 
 export const API_VERSION = "v1";
@@ -81,6 +82,7 @@ export function createApp() {
 	app.route(`/api/${API_VERSION}/work-orders`, workOrderRoutes);
 	app.route(`/api/${API_VERSION}/cycles`, cycleRoutes);
 	app.route(`/api/${API_VERSION}/rounds`, roundRoutes);
+	app.route(`/api/${API_VERSION}/signers`, signerRoutes);
 	app.route(`/api/${API_VERSION}/schedule-batches`, scheduleBatchRoutes);
 	app.route(`/api/${API_VERSION}/holidays`, holidayRoutes);
 	app.route(`/api/${API_VERSION}/legal`, legalRoutes);

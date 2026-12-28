@@ -48,6 +48,8 @@ export interface RoundDetail {
 		specificLocation: string;
 		equipment: { name: string; serial: string | null }[];
 		surfaces: string[];
+		/** Equipos del grupo del área. Falta en las copias guardadas sin conexión antes del ADR 0048. */
+		areaEquipment?: string[];
 		/** Falta en las copias guardadas sin conexión antes del ADR 0031. */
 		minutes?: number;
 	};
@@ -81,6 +83,24 @@ export const dayEquipmentQuery = (id: string, date: string) =>
 		networkMode: "always",
 		enabled: date !== "",
 	});
+
+/** Firma registrada de un biomédico (ADR 0048). */
+export interface Signer {
+	id: string;
+	fullName: string;
+	jobTitle: string | null;
+	signatureSvg: string;
+	active: boolean;
+}
+export const SIGNERS_KEY = ["signers"] as const;
+
+/** Firmas de la lista. Queda una copia en el dispositivo para firmar sin señal. */
+export const signersQuery = queryOptions({
+	queryKey: [...SIGNERS_KEY, "active"],
+	queryFn: () => cachedApi<{ items: Signer[] }>("/signers"),
+	networkMode: "always",
+	staleTime: 5 * 60_000,
+});
 
 /**
  * La firma se muestra como imagen, nunca como HTML: el navegador no ejecuta nada de lo que

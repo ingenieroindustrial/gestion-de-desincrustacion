@@ -45,12 +45,11 @@ export async function dropDraft(orderId: string) {
 /** Vigencia de una ronda guardada para trabajar sin señal. */
 const WARM_MS = 6 * 3_600_000;
 
-/** Deja listas en el teléfono las rondas de las próximas visitas, una por una. */
+/** Deja listas en el teléfono las firmas y las rondas de las próximas visitas, una por una. */
 export async function warmRounds(orderIds: readonly string[]) {
 	if (typeof navigator !== "undefined" && !navigator.onLine) return;
 	const db = await openFieldDb();
-	for (const id of orderIds) {
-		const path = `/rounds/${id}`;
+	for (const path of ["/signers", ...orderIds.map((id) => `/rounds/${id}`)]) {
 		const copy = await db.cache.get(path);
 		if (copy && Date.now() - Date.parse(copy.savedAt) < WARM_MS) continue;
 		try {

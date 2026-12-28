@@ -440,6 +440,27 @@ interface AssetRef {
 	template: ReturnType<typeof template>;
 }
 const assetsList: AssetRef[] = [];
+/** Equipos por tipo de área, de EJEMPLO (ADR 0048). Ids fijos para no mover la secuencia aleatoria. */
+const EQUIPMENT_GROUPS: Record<string, { id: string; name: string; equipment: string[] }> = {
+	icu: {
+		id: "ejemplo-equipos-uci",
+		name: "UCI (EJEMPLO)",
+		equipment: ["Monitor de signos vitales", "Bomba de infusión", "Ventilador mecánico", "Cama"],
+	},
+	individual: {
+		id: "ejemplo-equipos-hospitalizacion",
+		name: "Hospitalización (EJEMPLO)",
+		equipment: ["Cama", "Bomba de infusión", "Toma de oxígeno"],
+	},
+};
+for (const g of Object.values(EQUIPMENT_GROUPS))
+	insert("equipment_groups", {
+		id: g.id,
+		name: g.name,
+		equipment: JSON.stringify(g.equipment),
+		created_at: createdAt,
+		updated_at: createdAt,
+	});
 let eqSeq = 0;
 for (const u of UNITS) {
 	const unitRoomIds: string[] = [];
@@ -459,6 +480,7 @@ for (const u of UNITS) {
 			isolation_flag: u.roomType === "isolation" && chance(0.3),
 			room_kind: ROOM_KIND[u.roomType]?.kind,
 			bed_count: ROOM_KIND[u.roomType]?.beds,
+			equipment_group_id: EQUIPMENT_GROUPS[u.roomType]?.id ?? null,
 			created_at: createdAt,
 			updated_at: createdAt,
 		});
@@ -804,6 +826,17 @@ for (const [i, [kind, daysAgo, done]] of (
 		...(done ? { doneOn: date } : {}),
 	});
 }
+
+// ---------- firmas registradas (ADR 0048), inventadas ----------
+for (const name of ["Biomédico de Ejemplo", "Biomédica de Ejemplo"])
+	insert("signers", {
+		id: id(),
+		full_name: name,
+		job_title: "Ingeniería biomédica",
+		signature_svg: demoSignature(),
+		created_at: createdAt,
+		updated_at: createdAt,
+	});
 
 // ---------- agregados diarios ----------
 // La misma SQL del recálculo incremental (ADR 0024): D1 los calcula a partir de las OD sembradas.

@@ -1,10 +1,12 @@
 import { describe, expect, it } from "vite-plus/test";
 import {
+	addEquipment,
 	fingerprint,
 	freshDraft,
 	fromContent,
 	newEquipment,
 	parseDraft,
+	removeEquipment,
 	type RoundDraft,
 } from "../../../src/client/routes/round/form-model.ts";
 
@@ -79,5 +81,61 @@ describe("borrador de la ronda", () => {
 		expect(a.equipment[0]?.key).not.toBe(b.equipment[0]?.key);
 		expect(fingerprint(a)).toBe(fingerprint(b));
 		expect(parseDraft(a)).toEqual(result);
+	});
+});
+
+describe("equipos asociados al área (ADR 0048)", () => {
+	const AREA = ["Bomba de infusión", "Cama"];
+	const names = (d: Pick<RoundDraft, "equipment" | "readings">) => ({
+		equipment: d.equipment.map((e) => e.name),
+		readings: d.readings.map((r) => r.surface),
+	});
+	const start = () =>
+		freshDraft(
+			{
+				suggestions: {
+					specificLocation: "Cubículo 101",
+					equipment: AREA.map((name) => ({ name, serial: null })),
+					surfaces: [...AREA, "Baranda"],
+					minutes: 40,
+					areaEquipment: AREA,
+				},
+			},
+			"2027-01-15",
+			"10:20",
+		);
+
+	it("otra unidad queda numerada, junto a la primera y también en la luminometría", () => {
+		const draft = {
+			...start(),
+			...addEquipment(start(), { name: "Bomba de infusión", serial: "" }, AREA),
+		};
+		expect(names(draft)).toEqual({
+			equipment: ["Bomba de infusión", "Bomba de infusión 2", "Cama"],
+			readings: ["Bomba de infusión", "Bomba de infusión 2", "Cama", "Baranda"],
+		});
+	});
+
+	it("un equipo del día se mide al final; en un área sin grupo no agrega superficie", () => {
+		const added = { name: "Ecógrafo", serial: "EC-1" };
+		expect(names(addEquipment(start(), added, AREA)).readings.at(-1)).toBe("Ecógrafo");
+		expect(names(addEquipment(fresh(), added, [])).readings).toEqual(["Baranda", "Manija"]);
+	});
+
+	it("al quitar un equipo se va su fila sin medir, pero no una medición tomada", () => {
+		const draft = start();
+		const [pump, bed] = draft.equipment;
+		Object.assign(draft.readings[1] as object, { rlu: "30", meets: true });
+		expect(names(removeEquipment(draft, pump?.key ?? "")).readings).toEqual(["Cama", "Baranda"]);
+		expect(names(removeEquipment(draft, bed?.key ?? "")).readings).toContain("Cama");
+	});
+
+	it("al reabrir, los equipos que faltan por medir conservan su fila", () => {
+		const draft = start();
+		Object.assign(draft.readings[1] as object, { rlu: "30", meets: true });
+		const saved = parseDraft(draft);
+		if (!saved.ok) throw new Error("inválido");
+		expect(names(fromContent(saved.content, AREA)).readings).toEqual(["Cama", "Bomba de infusión"]);
+		expect(names(fromContent(saved.content)).readings).toEqual(["Cama"]);
 	});
 });

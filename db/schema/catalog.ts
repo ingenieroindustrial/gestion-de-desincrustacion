@@ -111,6 +111,18 @@ export const assetTypes = sqliteTable("asset_types", {
 	...timestamps,
 });
 
+/**
+ * Equipos que se revisan y se miden en un tipo de área (ADR 0048): «UCI», «Carro de paro»…
+ * `equipment` es una lista JSON de nombres.
+ */
+export const equipmentGroups = sqliteTable("equipment_groups", {
+	id: id(),
+	name: text("name").notNull().unique(),
+	equipment: text("equipment").notNull(),
+	active: integer("active", { mode: "boolean" }).notNull().default(true),
+	...timestamps,
+});
+
 export const ROOM_KINDS = [
 	"individual",
 	"shared",
@@ -151,6 +163,8 @@ export const assets = sqliteTable(
 		/** Tipo y camas de una habitación (§4.1). Solo para `class = room`. */
 		roomKind: text("room_kind", { enum: ROOM_KINDS }),
 		bedCount: integer("bed_count"),
+		/** Equipos asociados al área para la ronda (ADR 0048). */
+		equipmentGroupId: text("equipment_group_id").references(() => equipmentGroups.id),
 		/** Borrado lógico del catálogo; `status = retired` es la baja real del activo. */
 		active: integer("active", { mode: "boolean" }).notNull().default(true),
 		...timestamps,

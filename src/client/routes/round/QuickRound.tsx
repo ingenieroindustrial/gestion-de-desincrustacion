@@ -92,6 +92,7 @@ function QuickForm({
 				unitName={order.unitName}
 				orderId={order.id}
 				ownEquipment={detail.suggestions.equipment}
+				areaEquipment={detail.suggestions.areaEquipment ?? []}
 				onChange={change}
 			/>
 			{Object.keys(errors).length > 0 && (

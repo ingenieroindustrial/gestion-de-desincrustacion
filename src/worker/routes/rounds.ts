@@ -1,6 +1,7 @@
 import { type Context, Hono } from "hono";
 import { z } from "zod";
 import { uuidv7 } from "../../shared/ids.ts";
+import { areaSuggestions } from "../../shared/round/area-equipment.ts";
 import { isFutureCapture } from "../../shared/round/records.ts";
 import {
 	clearSignaturesSchema,
@@ -12,6 +13,7 @@ import {
 	roundSaveSchema,
 	roundSignSchema,
 	type SignatureRole,
+	usesRegisteredSignature,
 } from "../../shared/round/schemas.ts";
 import { isoDateSchema } from "../../shared/schemas/common.ts";
 import { bogotaInstant } from "../../shared/schemas/work-orders.ts";
@@ -191,16 +193,18 @@ async function rluLimit(db: D1Database): Promise<number | null> {
 
 /**
  * Con qué empieza una ronda nueva: los equipos que el catálogo ubica en la habitación (o el
- * propio equipo) y las superficies de la última ronda. La primera vez, los puntos de la
- * plantilla de su tipo. Los equipos agregados en otra visita no se arrastran (ADR 0035).
+ * propio equipo), los asociados al área por su grupo (ADR 0048) y las superficies de la última
+ * ronda. La primera vez, los puntos de la plantilla de su tipo. Los equipos agregados en otra
+ * visita no se arrastran (ADR 0035), ni las superficies que eran de esos equipos.
  */
 async function suggestions(db: D1Database, order: RoundOrder) {
 	const lastRound = `SELECT r.id FROM rounds r JOIN work_orders w ON w.id = r.work_order_id
 		WHERE w.asset_id = ?1 AND w.id <> ?2 AND w.status <> 'cancelled' ORDER BY r.round_date DESC LIMIT 1`;
-	const [surfaces, roomAssets, checkpoints, duration] = await db.batch([
+	const [surfaces, roomAssets, checkpoints, duration, group] = await db.batch([
 		db
 			.prepare(
-				`SELECT surface FROM round_readings WHERE round_id = (${lastRound}) ORDER BY sort_order`,
+				`SELECT surface, surface IN (SELECT name FROM round_equipment WHERE round_id = (${lastRound}))
+				AS ofEquipment FROM round_readings WHERE round_id = (${lastRound}) ORDER BY sort_order`,
 			)
 			.bind(order.assetId, order.id),
 		db
@@ -222,15 +226,28 @@ async function suggestions(db: D1Database, order: RoundOrder) {
 				"SELECT COALESCE(r.own_minutes, t.standard_minutes) AS minutes FROM assets a JOIN asset_types t ON t.id = a.asset_type_id LEFT JOIN schedule_rules r ON r.asset_id = a.id WHERE a.id = ?",
 			)
 			.bind(order.assetId),
+		db
+			.prepare(
+				"SELECT g.equipment FROM assets a JOIN equipment_groups g ON g.id = a.equipment_group_id WHERE a.id = ? AND g.active = 1",
+			)
+			.bind(order.assetId),
 	]);
 	const pick = <T>(first: D1Result | undefined, second: D1Result | undefined) =>
 		((first?.results.length ? first.results : second?.results) ?? []) as T[];
+	const list = (group?.results[0] as { equipment: string } | undefined)?.equipment;
+	const areaEquipment = list ? (JSON.parse(list) as string[]) : [];
+	const measured = pick<{ surface: string; ofEquipment?: number }>(surfaces, checkpoints);
 	return {
 		specificLocation: `${order.assetName} · ${order.assetCode}`,
-		equipment: (roomAssets?.results ?? []) as { name: string; serial: string | null }[],
+		...areaSuggestions(
+			(roomAssets?.results ?? []) as { name: string; serial: string | null }[],
+			areaEquipment,
+			measured.filter((s) => areaEquipment.length === 0 || !s.ofEquipment).map((s) => s.surface),
+		),
+		/** Equipos del grupo del área: se puede agregar más de uno de cada uno (ADR 0048). */
+		areaEquipment,
 		/** Duración estándar del tipo de activo, para proponer la hora de inicio. */
 		minutes: (duration?.results[0] as { minutes: number | null } | undefined)?.minutes ?? 45,
-		surfaces: pick<{ surface: string }>(surfaces, checkpoints).map((s) => s.surface),
 	};
 }
 
@@ -239,6 +256,31 @@ function doneAtOf(round: Pick<RoundContent, "roundDate" | "endTime" | "startTime
 	const at = bogotaInstant(round.roundDate, round.endTime ?? round.startTime ?? "12:00");
 	const now = new Date().toISOString();
 	return at < now ? at : now;
+}
+
+/** Firma elegida de la lista: el nombre y el trazo salen de lo registrado, no de lo que envía el cliente. */
+async function registeredSigner(db: D1Database, role: SignatureRole, id: string) {
+	if (!usesRegisteredSignature(role))
+		throw new ApiError(
+			422,
+			"signer_not_allowed",
+			"Quien recibe firma a mano",
+			"Las firmas registradas son para quien entrega y quien revisa.",
+		);
+	const signer = await db
+		.prepare(
+			"SELECT full_name AS fullName, job_title AS jobTitle, signature_svg AS signatureSvg FROM signers WHERE id = ? AND active = 1",
+		)
+		.bind(id)
+		.first<{ fullName: string; jobTitle: string | null; signatureSvg: string }>();
+	if (!signer)
+		throw new ApiError(
+			409,
+			"signer_unavailable",
+			"Esa firma ya no está en la lista",
+			"Elige otro nombre o pide al Administrador que la active.",
+		);
+	return signer;
 }
 
 const reportQuery = z.object({
@@ -514,6 +556,7 @@ export const roundRoutes = new Hono<AppEnv>()
 		const receivedAt = new Date().toISOString();
 		if (isFutureCapture(body.signedAt, receivedAt))
 			throw new ApiError(422, "future_capture", "La hora del teléfono está adelantada");
+		const signer = body.signerId ? await registeredSigner(db, body.role, body.signerId) : body;
 		const policy = await currentPolicy(db);
 		const signed = new Set([...round.signatures.map((s) => s.role), body.role]);
 		const closes =
@@ -526,16 +569,17 @@ export const roundRoutes = new Hono<AppEnv>()
 		const statements = [
 			db
 				.prepare(
-					`INSERT INTO round_signatures (id, round_id, role, full_name, job_title, signature_svg, content_sha256,
-					policy_id, captured_by, signed_at, received_at, created_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+					`INSERT INTO round_signatures (id, round_id, role, full_name, job_title, signature_svg, signer_id, content_sha256,
+					policy_id, captured_by, signed_at, received_at, created_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 				)
 				.bind(
 					uuidv7(),
 					round.id,
 					body.role,
-					body.fullName,
-					body.jobTitle,
-					body.signatureSvg,
+					signer.fullName,
+					signer.jobTitle,
+					signer.signatureSvg,
+					body.signerId ?? null,
 					hash,
 					policy?.id ?? null,
 					user.id,
@@ -560,7 +604,12 @@ export const roundRoutes = new Hono<AppEnv>()
 			action: "round.signed",
 			entity: "work_order",
 			entityId: order.id,
-			diff: { role: body.role, contentSha256: hash, closed: closes },
+			diff: {
+				role: body.role,
+				contentSha256: hash,
+				closed: closes,
+				...(body.signerId ? { signerId: body.signerId } : {}),
+			},
 		});
 		return c.json(
 			{

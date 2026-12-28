@@ -5,7 +5,14 @@ import {
 	ROOM_KIND_VALUES,
 } from "../../../shared/schemas/catalog-input.ts";
 import { api } from "../../lib/api.ts";
-import { type Asset, type AssetType, byId, type Unit, useCatalogList } from "./api.ts";
+import {
+	type Asset,
+	type AssetType,
+	byId,
+	type EquipmentGroup,
+	type Unit,
+	useCatalogList,
+} from "./api.ts";
 import type { FieldDef, FormValues } from "./ResourceSection.tsx";
 
 type AssetClass = AssetType["class"];
@@ -22,6 +29,7 @@ export function useAssetFields(siteId?: string): {
 } {
 	const units = useCatalogList<Unit>("units", "/catalog/units");
 	const types = useCatalogList<AssetType>("asset-types", "/catalog/asset-types");
+	const groups = useCatalogList<EquipmentGroup>("equipment-groups", "/catalog/equipment-groups");
 	const rooms = useQuery({
 		queryKey: ["catalog", "assets", "class=room"],
 		queryFn: () => api<Asset[]>("/catalog/assets?class=room"),
@@ -51,6 +59,18 @@ export function useAssetFields(siteId?: string): {
 			options: (types.data ?? [])
 				.filter((t) => !editing || t.class === editing.class)
 				.map((t) => ({ value: t.id, label: t.name })),
+		},
+		{
+			name: "equipmentGroupId",
+			label: "Equipos del área",
+			kind: "select",
+			optional: true,
+			placeholder: "Sin equipos asociados",
+			hint: "Los que aparecen en la ronda para revisar y medir.",
+			options: (groups.data ?? []).map((g) => ({
+				value: g.id,
+				label: `${g.name} (${g.equipment.length})`,
+			})),
 		},
 		{
 			name: "roomKind",
