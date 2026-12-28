@@ -21,7 +21,14 @@ import { todayInBogota } from "../../shared/work-order/overdue.ts";
 import { audit } from "../audit.ts";
 import { requireAuth } from "../auth/middleware.ts";
 import type { AppEnv } from "../env.ts";
-import { ensureScope, invalid, OPERATE, READ_REPORTS, requireAny } from "../http/access.ts";
+import {
+	ensureScope,
+	invalid,
+	OPERATE,
+	READ_ORDERS,
+	READ_REPORTS,
+	requireAny,
+} from "../http/access.ts";
 import { idempotent } from "../http/idempotency.ts";
 import { ApiError, readJson } from "../http/problem.ts";
 import { sitesInScope } from "./catalog.ts";
@@ -284,6 +291,71 @@ export const cycleRoutes = new Hono<AppEnv>()
 				included: Boolean(a.included),
 			})),
 			orders: orders?.results ?? [],
+		});
+	})
+	/**
+	 * El ciclo día por día (ADR 0049): lo realizado, las órdenes con fecha propia que siguen
+	 * pendientes y el avance de cada servicio. Lo usan Programación y Seguimiento.
+	 */
+	.get("/calendar", async (c) => {
+		const user = c.get("user");
+		requireAny(user, READ_ORDERS);
+		const db = c.env.DB;
+		const scope = await sitesInScope(db, user, READ_ORDERS);
+		const asked = c.req.query("siteId");
+		if (asked) await ensureScope(db, user, READ_ORDERS, asked);
+		const siteId = asked ?? (await defaultSite(db, scope));
+		if (!siteId) throw new ApiError(404, "not_found", "No hay sedes activas");
+		const progress = await cycleProgress(db, siteId, c.req.query("cycleId"));
+		const { cycle, cycles, today } = progress;
+		if (!cycle) return c.json({ ...progress, visits: [], dated: [], units: [] });
+		// Un ciclo anterior termina en su cierre: lo de después pertenece al siguiente.
+		const until = cycle.id === cycles[0]?.id || cycle.endsOn > today ? today : cycle.endsOn;
+		const PLACE = `JOIN assets a ON a.id = w.asset_id JOIN units u ON u.id = a.unit_id
+			JOIN floors f ON f.id = u.floor_id`;
+		const [visits, dated, units] = await db.batch([
+			db
+				.prepare(
+					`SELECT w.id, date(w.done_at, '-5 hours') AS date, w.kind, w.cycle_id IS ?1 AS inCycle,
+					a.code AS areaCode, a.name AS areaName, u.name AS unitName, f.name AS floorName,
+					CASE WHEN rd.id IS NULL THEN 'none' WHEN w.status = 'closed' THEN 'signed' ELSE 'draft' END AS round,
+					(SELECT COUNT(*) FROM round_signatures sg WHERE sg.round_id = rd.id AND sg.voided_at IS NULL) AS signatures
+					FROM work_orders w ${PLACE} LEFT JOIN rounds rd ON rd.work_order_id = w.id
+					WHERE (w.cycle_id = ?1 OR (w.done_at >= ?2 AND w.done_at < ?3)) AND f.site_id = ?4
+					AND w.staged = 0 AND w.status IN ('done', 'closed') ORDER BY w.done_at, a.code`,
+				)
+				.bind(
+					cycle.id,
+					bogotaInstant(cycle.startsOn, "00:00"),
+					bogotaInstant(addDays(until, 1), "00:00"),
+					siteId,
+				),
+			db
+				.prepare(
+					`SELECT w.id, w.scheduled_date AS date, w.kind, a.code AS areaCode, a.name AS areaName,
+					u.name AS unitName, f.name AS floorName
+					FROM work_orders w ${PLACE} WHERE w.status = 'scheduled' AND w.staged = 0
+					AND w.cycle_id IS NULL AND f.site_id = ? ORDER BY w.scheduled_date, a.code`,
+				)
+				.bind(siteId),
+			db
+				.prepare(
+					`SELECT u.id, u.name, f.id AS floorId, f.name AS floorName, COUNT(*) AS total,
+					SUM(w.status IN ('done', 'closed')) AS done
+					FROM work_orders w ${PLACE} WHERE w.cycle_id = ? AND w.staged = 0
+					AND (w.status <> 'cancelled' OR w.cancel_reason = 'carried_over')
+					GROUP BY u.id ORDER BY f.level, u.name`,
+				)
+				.bind(cycle.id),
+		]);
+		return c.json({
+			...progress,
+			visits: ((visits?.results ?? []) as Record<string, unknown>[]).map((v) => ({
+				...v,
+				inCycle: Boolean(v.inCycle),
+			})),
+			dated: dated?.results ?? [],
+			units: units?.results ?? [],
 		});
 	})
 	/** Abre un ciclo con todas las áreas incluidas de la sede. */

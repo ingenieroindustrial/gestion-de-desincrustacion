@@ -26,7 +26,7 @@ export const GUIDES = {
 		},
 		{
 			title: "Cualquier área, cualquier día",
-			text: "No hay que asignar fechas. El equipo avanza en el orden que quiera y aquí ves si el ritmo alcanza.",
+			text: "No hay que asignar fechas. El calendario muestra lo hecho cada día y cuántas harían falta en los que vienen.",
 		},
 		{
 			title: "Ajusta lo que haga falta",
@@ -64,7 +64,7 @@ export const GUIDES = {
 	followUp: [
 		{
 			title: "Lo que falta del ciclo",
-			text: "Primero lo puntual y lo vencido; después, las áreas que llevan más tiempo sin visita. Puedes hacer cualquiera.",
+			text: "Primero lo puntual y lo vencido; después, las áreas que llevan más tiempo sin visita. En «Calendario» ves cómo va todo el ciclo.",
 		},
 		{
 			title: "Un toque y queda marcada",

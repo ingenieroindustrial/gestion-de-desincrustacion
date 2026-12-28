@@ -55,6 +55,7 @@ test("inventario: un área nueva se agrega al ciclo y se puede quitar", async ({
 		page.getByRole("button", { name: `${action} ${code}`, exact: true });
 	await page.goto("/programacion");
 	const view = (name: RegExp) => page.getByRole("radio", { name }).check({ force: true });
+	await view(/^Lista de áreas/);
 	await view(/^Fuera del ciclo/);
 	await button("Agregar").click();
 	await expect(page.getByText("1 área entró al ciclo")).toBeVisible();
@@ -70,6 +71,7 @@ test("inventario: un área nueva se agrega al ciclo y se puede quitar", async ({
 	await dialog.getByRole("button", { name: `Quitar ${code}` }).click();
 	await expect(page.getByText(`${code} salió del inventario`)).toBeVisible();
 	await page.goto("/programacion");
+	await view(/^Lista de áreas/);
 	await view(/^Fuera del ciclo/);
 	await expect(button("Agregar")).toHaveCount(0);
 });

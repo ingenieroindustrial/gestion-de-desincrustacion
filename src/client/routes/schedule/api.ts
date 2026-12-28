@@ -162,3 +162,47 @@ export function useCycleProgress(siteId: string | undefined) {
 		networkMode: "always",
 	});
 }
+
+/** Una orden dentro del calendario del ciclo (ADR 0049). */
+interface CalendarOrder {
+	id: string;
+	/** Día en que se realizó o, si sigue pendiente, su fecha. */
+	date: string;
+	kind: WorkOrderKind;
+	areaCode: string;
+	areaName: string;
+	unitName: string;
+	floorName: string;
+}
+export interface CalendarVisit extends CalendarOrder {
+	inCycle: boolean;
+	round: OrderItem["round"];
+	signatures: number;
+}
+export type DatedOrder = CalendarOrder;
+export interface UnitProgress {
+	id: string;
+	name: string;
+	floorId: string;
+	floorName: string;
+	total: number;
+	done: number;
+}
+export interface CalendarData extends CycleProgress {
+	visits: CalendarVisit[];
+	/** Pendientes con fecha propia, fuera del ciclo. */
+	dated: DatedOrder[];
+	units: UnitProgress[];
+}
+
+/** El ciclo día por día; la última copia sigue disponible sin señal. */
+export function useCycleCalendar(siteId?: string, cycleId?: string) {
+	const search = new URLSearchParams();
+	if (siteId) search.set("siteId", siteId);
+	if (cycleId) search.set("cycleId", cycleId);
+	return useQuery({
+		queryKey: [...ORDERS_KEY, "calendar", siteId ?? "", cycleId ?? ""],
+		queryFn: () => cachedApi<CalendarData>(`/cycles/calendar?${search}`),
+		networkMode: "always",
+	});
+}

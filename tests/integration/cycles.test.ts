@@ -152,6 +152,34 @@ describe("avance y cierre", () => {
 		});
 	});
 
+	it("el calendario trae lo realizado, lo que tiene fecha propia y el avance por servicio (ADR 0049)", async () => {
+		await createOrder("con-fecha", { asset: "a1", date: addDays(today, 5) });
+		await run("UPDATE work_orders SET kind = 'isolation' WHERE id = 'con-fecha'");
+		const data = (await json(await bio.request("GET", "/api/v1/cycles/calendar"))) as {
+			visits: Json[];
+			dated: Json[];
+			units: { total: number; done: number }[];
+		};
+		expect(data).toMatchObject({ siteId: "s1", cycle: { total: 3, done: 1 } });
+		expect(data.visits).toHaveLength(2);
+		expect(data.visits.find((v) => v.inCycle)).toMatchObject({
+			date: today,
+			areaCode: "HAB-413",
+			round: "none",
+			signatures: 0,
+		});
+		expect(data.visits.find((v) => !v.inCycle)).toMatchObject({ id: "puntual", kind: "terminal" });
+		expect(data.dated).toMatchObject([
+			{ id: "con-fecha", date: addDays(today, 5), kind: "isolation", areaCode: "HAB-412" },
+		]);
+		expect(data.units.reduce((n, u) => n + u.total, 0)).toBe(3);
+		expect(data.units.reduce((n, u) => n + u.done, 0)).toBe(1);
+		expect((await coordSantaAna.request("GET", "/api/v1/cycles/calendar?siteId=s1")).status).toBe(
+			403,
+		);
+		await run("UPDATE work_orders SET status = 'cancelled' WHERE id = 'con-fecha'");
+	});
+
 	it("una orden del ciclo no se mueve de día, pero sí admite notas", async () => {
 		const { orders } = await context(coord);
 		const id = orders.find((o) => o.status === "scheduled")?.id ?? "";

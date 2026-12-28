@@ -35,10 +35,17 @@ import { Segmented } from "../../ui/Segmented.tsx";
 import { Select } from "../../ui/Select.tsx";
 import { type Site, useCatalogList } from "../catalog/api.ts";
 import { PageHeader } from "../common/PageHeader.tsx";
-import { type CycleContext, type CycleItem, ORDERS_KEY, useCycleContext } from "./api.ts";
+import {
+	type CycleContext,
+	type CycleItem,
+	ORDERS_KEY,
+	useCycleCalendar,
+	useCycleContext,
+} from "./api.ts";
 import { AreaFilters, type AreaPlace, inPlace } from "./AreaFilters.tsx";
 import { type AreaEntry, type EntryState, areaEntries } from "./cycle-model.ts";
 import { areaCount, cycleRange } from "./cycle-text.ts";
+import { MonthCalendar } from "./CycleCalendar.tsx";
 import { CycleSummary } from "./CycleSummary.tsx";
 import { TeamTag } from "./filters.tsx";
 import { NewOrderDialog } from "./OrderDialogs.tsx";
@@ -49,6 +56,8 @@ interface Notice {
 	text?: string;
 }
 
+type Layout = "calendar" | "list";
+
 const refresh = () => queryClient.invalidateQueries({ queryKey: ORDERS_KEY });
 
 /** Programación por ciclos (ADR 0046): abrir el ciclo, ver qué falta y ajustar sus áreas. */
@@ -57,7 +66,9 @@ export function CyclePage() {
 	const [chosenSite, setChosenSite] = useState("");
 	const siteId = chosenSite || (sites.data?.[0]?.id ?? "");
 	const [cycleId, setCycleId] = useState("");
-	const [creating, setCreating] = useState(false);
+	/** Orden puntual: abierta desde un día del calendario ya trae sede y fecha. */
+	const [creating, setCreating] = useState<{ siteId: string; date: string } | true | null>(null);
+	const [layout, setLayout] = useState<Layout>("calendar");
 	// Vive aquí porque al abrir un ciclo el tablero se monta de nuevo.
 	const [notice, setNotice] = useState<Notice | null>(null);
 	const context = useCycleContext(siteId, cycleId || undefined);
@@ -142,6 +153,9 @@ export function CyclePage() {
 						context={context.data}
 						notice={notice}
 						setNotice={setNotice}
+						layout={layout}
+						setLayout={setLayout}
+						onCreate={(date) => setCreating({ siteId, date })}
 						onOpened={() => setCycleId("")}
 					/>
 				) : sites.isSuccess && !siteId ? (
@@ -152,7 +166,11 @@ export function CyclePage() {
 					<SkeletonList label="Cargando el ciclo…" rows={6} />
 				)}
 			</div>
-			<NewOrderDialog open={creating} onClose={() => setCreating(false)} />
+			<NewOrderDialog
+				open={creating !== null}
+				onClose={() => setCreating(null)}
+				initial={creating === true || creating === null ? undefined : creating}
+			/>
 		</>
 	);
 }
@@ -162,12 +180,18 @@ function CycleBoard({
 	context,
 	notice,
 	setNotice,
+	layout,
+	setLayout,
+	onCreate,
 	onOpened,
 }: {
 	siteId: string;
 	context: CycleContext;
 	notice: Notice | null;
 	setNotice: (notice: Notice | null) => void;
+	layout: Layout;
+	setLayout: (layout: Layout) => void;
+	onCreate: (date: string) => void;
 	onOpened: () => void;
 }) {
 	const { cycle, cycles, today } = context;
@@ -287,80 +311,100 @@ function CycleBoard({
 				</Message>
 			)}
 
-			<div className="flex flex-col gap-3">
-				<Segmented<EntryState>
-					legend="Estado"
+			<div className="controls flex">
+				<Segmented<Layout>
+					legend="Vista"
 					hideLegend
 					size="field"
-					value={view}
-					onChange={setView}
+					value={layout}
+					onChange={setLayout}
 					options={[
-						{ value: "pending", label: pendingLabel, count: formatInteger(count("pending")) },
-						{ value: "done", label: "Realizadas", count: formatInteger(count("done")) },
-						...(editable
-							? [
-									{
-										value: "out" as const,
-										label: "Fuera del ciclo",
-										count: formatInteger(count("out")),
-									},
-								]
-							: []),
+						{ value: "calendar", label: "Calendario" },
+						{ value: "list", label: "Lista de áreas" },
 					]}
 				/>
-				<AreaFilters areas={entries.map((e) => e.area)} value={place} onChange={setPlace} />
 			</div>
 
-			{shown.length === 0 ? (
-				<EmptyState
-					title={
-						view === "pending"
-							? "No falta ninguna área"
-							: view === "done"
-								? "Aún no hay áreas realizadas"
-								: "Todas las áreas están en el ciclo"
-					}
-				>
-					{placed.length < entries.length
-						? "Cambia el piso, el servicio o la búsqueda."
-						: undefined}
-				</EmptyState>
+			{layout === "calendar" ? (
+				<CalendarView siteId={siteId} cycleId={cycle.id} onCreate={onCreate} />
 			) : (
-				<section aria-label="Áreas del ciclo" className="surface overflow-hidden">
-					{view === "out" && (
-						<header className="flex flex-wrap items-center justify-between gap-3 border-b border-rule bg-paper-sunk/70 px-4 py-3">
-							<p className="text-sm text-graphite">
-								Áreas nuevas, quitadas o marcadas «Solo a mano» en el inventario.
-							</p>
-							<Button
-								variant="secondary"
-								disabled={add.isPending}
-								onClick={() => add.mutate(shown.map((e) => e.area.id))}
-							>
-								{shown.length === 1 ? "Agregar esta área" : `Agregar las ${shown.length}`}
-							</Button>
-						</header>
+				<>
+					<div className="flex flex-col gap-3">
+						<Segmented<EntryState>
+							legend="Estado"
+							hideLegend
+							size="field"
+							value={view}
+							onChange={setView}
+							options={[
+								{ value: "pending", label: pendingLabel, count: formatInteger(count("pending")) },
+								{ value: "done", label: "Realizadas", count: formatInteger(count("done")) },
+								...(editable
+									? [
+											{
+												value: "out" as const,
+												label: "Fuera del ciclo",
+												count: formatInteger(count("out")),
+											},
+										]
+									: []),
+							]}
+						/>
+						<AreaFilters areas={entries.map((e) => e.area)} value={place} onChange={setPlace} />
+					</div>
+
+					{shown.length === 0 ? (
+						<EmptyState
+							title={
+								view === "pending"
+									? "No falta ninguna área"
+									: view === "done"
+										? "Aún no hay áreas realizadas"
+										: "Todas las áreas están en el ciclo"
+							}
+						>
+							{placed.length < entries.length
+								? "Cambia el piso, el servicio o la búsqueda."
+								: undefined}
+						</EmptyState>
+					) : (
+						<section aria-label="Áreas del ciclo" className="surface overflow-hidden">
+							{view === "out" && (
+								<header className="flex flex-wrap items-center justify-between gap-3 border-b border-rule bg-paper-sunk/70 px-4 py-3">
+									<p className="text-sm text-graphite">
+										Áreas nuevas, quitadas o marcadas «Solo a mano» en el inventario.
+									</p>
+									<Button
+										variant="secondary"
+										disabled={add.isPending}
+										onClick={() => add.mutate(shown.map((e) => e.area.id))}
+									>
+										{shown.length === 1 ? "Agregar esta área" : `Agregar las ${shown.length}`}
+									</Button>
+								</header>
+							)}
+							<ul className="divide-y divide-rule">
+								{shown.map((e) => (
+									<EntryRow
+										key={e.area.id}
+										entry={e}
+										overdue={cycle.endsOn < today}
+										busy={add.isPending}
+										onAdd={editable ? () => add.mutate([e.area.id]) : null}
+										onRemove={
+											editable
+												? () => {
+														setNotice(null);
+														setRemoving(e);
+													}
+												: null
+										}
+									/>
+								))}
+							</ul>
+						</section>
 					)}
-					<ul className="divide-y divide-rule">
-						{shown.map((e) => (
-							<EntryRow
-								key={e.area.id}
-								entry={e}
-								overdue={cycle.endsOn < today}
-								busy={add.isPending}
-								onAdd={editable ? () => add.mutate([e.area.id]) : null}
-								onRemove={
-									editable
-										? () => {
-												setNotice(null);
-												setRemoving(e);
-											}
-										: null
-								}
-							/>
-						))}
-					</ul>
-				</section>
+				</>
 			)}
 
 			{openDialog}
@@ -402,6 +446,29 @@ function CycleBoard({
 				}}
 			/>
 		</>
+	);
+}
+
+function CalendarView({
+	siteId,
+	cycleId,
+	onCreate,
+}: {
+	siteId: string;
+	cycleId: string;
+	onCreate: (date: string) => void;
+}) {
+	const calendar = useCycleCalendar(siteId, cycleId);
+	if (calendar.isError)
+		return (
+			<Message tone="fail" title="No se pudo cargar el calendario">
+				{calendar.error instanceof ApiProblem ? calendar.error.problem.detail : "Intenta de nuevo."}
+			</Message>
+		);
+	return calendar.data ? (
+		<MonthCalendar data={calendar.data} onCreate={onCreate} />
+	) : (
+		<SkeletonList label="Cargando el calendario…" rows={6} />
 	);
 }
 
