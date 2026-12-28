@@ -12,7 +12,18 @@ Habitaciones y equipos se manejan igual: todo es un **área**. Las áreas de la 
 **Abrir ciclo siguiente** aparece cuando el ciclo cierra o ya no le falta nada. Lo que quedó sin realizar pasa al nuevo, va primero en la lista y cuenta como no cumplido en el anterior.
 
 ## Ver qué se ha hecho y qué falta
-Arriba están el avance del ciclo, lo realizado hoy frente a la meta de **11 al día** y si el ritmo alcanza para terminar a tiempo. Debajo, las áreas en tres vistas:
+Arriba están el avance del ciclo, lo realizado hoy frente a la meta de **11 al día** y si el ritmo alcanza para terminar a tiempo.
+
+### Calendario
+Muestra un mes a la vez, dentro de las fechas del ciclo (ADR 0049):
+- **Días pasados:** cuántas áreas se realizaron frente a la meta. Verde, meta cumplida; naranja, por debajo.
+- **Días que vienen:** cuántas áreas **previstas** harían falta para terminar a tiempo. Es una cantidad: ningún área tiene día asignado.
+- **Fines de semana y festivos** van en gris, y una bandera marca el inicio y el cierre.
+
+Toca un día para ver todas sus áreas y abrir su ronda. Desde hoy en adelante también puedes crear una **orden puntual para ese día**.
+
+### Lista de áreas
+Tiene tres vistas:
 - **Pendientes:** de la que lleva más tiempo sin visita a la más reciente. **Quitar** la saca del ciclo con un motivo, que queda en la bitácora.
 - **Realizadas:** con la fecha y quién la marcó. **Ronda** abre su registro.
 - **Fuera del ciclo:** áreas nuevas, quitadas o «Solo a mano». **Agregar** las suma al ciclo abierto.

@@ -18,6 +18,14 @@ Abre la aplicación en el navegador del celular y elige «Agregar a la pantalla 
 
 En **Realizadas** puedes devolver una visita a **Pendiente** mientras su ronda no tenga firmas.
 
+## Ver cómo va el ciclo
+![Calendario del ciclo](img/seg-calendario-1440.webp)
+
+Toca **Calendario** (ADR 0049). Ahí están:
+- Si van por delante o por detrás de lo esperado, el promedio por día hábil y la fecha en que terminaría el ciclo a ese ritmo.
+- Todo el ciclo semana por semana: lo realizado cada día frente a la meta y las áreas previstas para los días que faltan. Toca un día para ver sus áreas.
+- El avance de cada servicio. Toca uno para ver lo que le falta.
+
 ## Sin señal
 Lo que marques, llenes o firmes queda en el teléfono con el aviso **Por enviar** y se envía automáticamente al volver la conexión. Si el servidor rechaza un registro, aparece con el motivo. Reintentar nunca duplica registros.
 
