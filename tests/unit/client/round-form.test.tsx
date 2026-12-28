@@ -8,6 +8,7 @@ import {
 	parseDraft,
 	removeEquipment,
 	type RoundDraft,
+	withAreaEquipment,
 } from "../../../src/client/routes/round/form-model.ts";
 
 const fresh = () =>
@@ -137,5 +138,34 @@ describe("equipos asociados al área (ADR 0048)", () => {
 		if (!saved.ok) throw new Error("inválido");
 		expect(names(fromContent(saved.content, AREA)).readings).toEqual(["Cama", "Bomba de infusión"]);
 		expect(names(fromContent(saved.content)).readings).toEqual(["Cama"]);
+	});
+
+	it("una ronda guardada antes de asociar los equipos los recibe si no se ha medido nada", () => {
+		const suggestions = {
+			equipment: AREA.map((name) => ({ name, serial: null })),
+			areaEquipment: AREA,
+		};
+		const old = fromContent(
+			{
+				roundDate: "2027-01-15",
+				startTime: "08:00",
+				endTime: null,
+				specificLocation: "Cubículo 101",
+				equipment: [],
+				otherNotes: null,
+				readings: [],
+				batteryConnected: null,
+				batteryReason: null,
+			},
+			AREA,
+		);
+		const opened = withAreaEquipment(old, suggestions);
+		expect(names(opened)).toEqual({ equipment: AREA, readings: AREA });
+		// Lo que ya se quitó o se midió no vuelve.
+		const trimmed = { ...opened, ...removeEquipment(opened, opened.equipment[0]?.key ?? "") };
+		expect(withAreaEquipment(trimmed, suggestions)).toBe(trimmed);
+		const measured = filled();
+		expect(withAreaEquipment(measured, suggestions)).toBe(measured);
+		expect(withAreaEquipment(old, { equipment: [], areaEquipment: [] })).toBe(old);
 	});
 });

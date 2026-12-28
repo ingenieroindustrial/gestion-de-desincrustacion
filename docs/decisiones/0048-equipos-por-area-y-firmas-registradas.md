@@ -9,6 +9,7 @@
 3. De un equipo del grupo se pueden agregar las unidades que haga falta: quedan numeradas («Bomba de infusión 2») en equipos y en luminometría. Su serial se puede escribir, porque no viene del catálogo. Lo demás sigue como en el ADR 0035.
 4. Una fila sin medir no se guarda ni bloquea la firma, igual que antes.
 5. Los grupos se importan de la hoja «Áreas» de un Excel. Las áreas sin grupo se asocian por su nombre, su tipo o su servicio; las que no coinciden se muestran para asignarlas a mano. Importar de nuevo no cambia lo ya asignado.
+6. Una ronda empezada antes de asociar los equipos los recibe al abrirla, si aún no tiene firmas, mediciones ni equipos del grupo. Hay que guardarla antes de firmar. Si el área no tiene equipos asociados, la luminometría lo dice.
 
 ## Firmas registradas
 1. **Entregado por** y **Revisado por** se firman eligiendo el nombre. **Recibido por** se firma a mano; el servidor rechaza una firma registrada en ese lugar.

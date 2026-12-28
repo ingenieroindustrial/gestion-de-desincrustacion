@@ -121,6 +121,32 @@ export function freshDraft(
 	};
 }
 
+/**
+ * Una ronda empezada antes de asociar equipos al área los recibe al abrirla. Solo si aún no se ha
+ * medido nada ni tiene equipos del grupo: lo que alguien ya llenó o quitó no se toca.
+ */
+export function withAreaEquipment(
+	draft: RoundDraft,
+	{
+		equipment,
+		areaEquipment = [],
+	}: Pick<RoundDetail["suggestions"], "equipment" | "areaEquipment">,
+): RoundDraft {
+	const started =
+		draft.readings.some((r) => !notMeasured(r)) ||
+		draft.equipment.some((e) => areaEquipmentOf(e.name, areaEquipment) !== null);
+	if (areaEquipment.length === 0 || started) return draft;
+	return equipment
+		.filter((e) => !draft.equipment.some((d) => d.name === e.name))
+		.reduce<RoundDraft>(
+			(d, e) => ({
+				...d,
+				...addEquipment(d, { name: e.name, serial: e.serial ?? "" }, areaEquipment),
+			}),
+			draft,
+		);
+}
+
 /** Pone una fila después de la última del mismo equipo; si no hay, al final. */
 function insertAfter<T>(rows: readonly T[], row: T, same: (row: T) => boolean): T[] {
 	const last = rows.findLastIndex(same);

@@ -1,5 +1,6 @@
 import { ClockIcon, PlusIcon, TrashIcon } from "@phosphor-icons/react";
 import { useQuery } from "@tanstack/react-query";
+import { Link } from "@tanstack/react-router";
 import { type ReactNode, useState } from "react";
 import {
 	EQUIPMENT_STATE_LABELS,
@@ -10,9 +11,11 @@ import { areaEquipmentOf } from "../../../shared/round/area-equipment.ts";
 import { outsideWorkHours, WORK_HOURS_TEXT } from "../../../shared/round/hours.ts";
 import { bogotaHhmm } from "../../../shared/schemas/work-orders.ts";
 import { formatIsoDay, formatRlu } from "../../../shared/format.ts";
+import { rolesOf, useSession } from "../../auth/session.ts";
 import { Button } from "../../ui/Button.tsx";
 import { cx } from "../../ui/cx.ts";
 import { Field, TextArea } from "../../ui/Field.tsx";
+import { Message } from "../../ui/Message.tsx";
 import { step } from "../../ui/motion.tsx";
 import { Segmented } from "../../ui/Segmented.tsx";
 import { Select } from "../../ui/Select.tsx";
@@ -220,6 +223,7 @@ export function RoundForm({
 }) {
 	const setEquipment = (key: string, patch: Partial<EquipmentDraft>) =>
 		onChange({ equipment: draft.equipment.map((e) => (e.key === key ? { ...e, ...patch } : e)) });
+	const isAdmin = rolesOf(useSession()).includes("admin");
 	const add = (equipment: { name: string; serial: string }) =>
 		onChange(addEquipment(draft, equipment, areaEquipment));
 	/** Un equipo del área que no está en el catálogo: se puede repetir y su serial se escribe. */
@@ -436,6 +440,29 @@ export function RoundForm({
 				}
 				index={2}
 			>
+				{draft.readings.length === 0 && (
+					<Message
+						title={
+							areaEquipment.length === 0
+								? "Esta área no tiene equipos asociados"
+								: "No hay superficies por medir"
+						}
+					>
+						{areaEquipment.length > 0 ? (
+							"Agrega el equipo o la superficie que vas a medir."
+						) : isAdmin ? (
+							<>
+								Por eso no salen superficies. Asócialos en{" "}
+								<Link to="/catalogo/activos" className="font-semibold text-brand underline">
+									Catálogo › Áreas
+								</Link>
+								, en «Equipos del área», o agrega aquí la superficie que vas a medir.
+							</>
+						) : (
+							"Por eso no salen superficies. Pide al Administrador que los asocie, o agrega la superficie que vas a medir."
+						)}
+					</Message>
+				)}
 				{draft.readings.map((r, i) => (
 					<fieldset
 						key={r.key}
