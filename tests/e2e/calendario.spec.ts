@@ -35,7 +35,11 @@ test("seguimiento: el calendario cuenta lo marcado y un servicio lleva a sus pen
 	await login(page, USERS.biomedical);
 	const order = await pickPending(page, "equipment");
 	await page.goto("/seguimiento");
-	const view = (name: string) => page.getByRole("radio", { name }).first().check({ force: true });
+	// Se toca la etiqueta, como en el teléfono: el radio nativo mide 1 px y una barra fija lo puede tapar.
+	const view = async (name: string) => {
+		await page.locator("label").getByText(name, { exact: true }).click();
+		await expect(page.getByRole("radio", { name })).toBeChecked();
+	};
 	await view("Calendario");
 	const today = page.locator('button[aria-current="date"]');
 	const count = async () =>
