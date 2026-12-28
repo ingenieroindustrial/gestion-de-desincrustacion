@@ -256,7 +256,16 @@ function OrderDetail({
 
 // ── Nueva orden manual ──────────────────────────────────────────────────
 
-export function NewOrderDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
+export function NewOrderDialog({
+	open,
+	onClose,
+	initial,
+}: {
+	open: boolean;
+	onClose: () => void;
+	/** Sede y fecha ya elegidas, al crearla desde un día del calendario. */
+	initial?: { siteId: string; date: string } | undefined;
+}) {
 	return (
 		<Dialog
 			open={open}
@@ -264,18 +273,24 @@ export function NewOrderDialog({ open, onClose }: { open: boolean; onClose: () =
 			title="Orden puntual"
 			description="Para un área que no puede esperar su turno en el ciclo: un alta, un aislamiento o un brote."
 		>
-			{open && <NewOrderForm onClose={onClose} />}
+			{open && <NewOrderForm onClose={onClose} initial={initial} />}
 		</Dialog>
 	);
 }
 
-function NewOrderForm({ onClose }: { onClose: () => void }) {
+function NewOrderForm({
+	onClose,
+	initial,
+}: {
+	onClose: () => void;
+	initial?: { siteId: string; date: string } | undefined;
+}) {
 	const sites = useCatalogList<Site>("sites", "/catalog/sites");
 	const units = useCatalogList<Unit>("units", "/catalog/units");
-	const [siteId, setSiteId] = useState("");
+	const [siteId, setSiteId] = useState(initial?.siteId ?? "");
 	const [unitId, setUnitId] = useState("");
 	const [assetId, setAssetId] = useState("");
-	const [date, setDate] = useState("");
+	const [date, setDate] = useState(initial?.date ?? "");
 	const [kind, setKind] = useState<(typeof URGENT_KINDS)[number]>("terminal");
 	const [priority, setPriority] = useState("3");
 	const [start, setStart] = useState("");

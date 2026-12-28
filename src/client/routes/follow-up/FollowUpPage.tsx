@@ -38,7 +38,8 @@ import {
 	useOrderSummary,
 } from "../schedule/api.ts";
 import { CycleSummary } from "../schedule/CycleSummary.tsx";
-import { type PlaceFilter, PlaceSelects, TeamTag } from "../schedule/filters.tsx";
+import { type PlaceFilter, PlaceSelects, SiteSelect, TeamTag } from "../schedule/filters.tsx";
+import { CycleStatus } from "./CycleStatus.tsx";
 
 /** Rondas que se dejan listas para abrir sin señal. */
 const WARM_ROUNDS = 15;
@@ -67,7 +68,7 @@ const groupOf = (o: OrderItem, today: string): GroupKey =>
 /** Seguimiento Biomédica (ADR 0028 y 0046): qué falta del ciclo y qué ya se realizó, cualquier día. */
 export function FollowUpPage() {
 	const client = useQueryClient();
-	const [view, setView] = useState<"pending" | "done">("pending");
+	const [view, setView] = useState<"pending" | "done" | "cycle">("pending");
 	const [place, setPlace] = useState<PlaceFilter>({});
 	const [last, setLast] = useState<Marked | null>(null);
 	const [busy, setBusy] = useState<ReadonlySet<string>>(new Set());
@@ -81,7 +82,7 @@ export function FollowUpPage() {
 	const summary = useOrderSummary(place);
 	const progress = useCycleProgress(place.siteId);
 	const orders = useOrders(
-		view === "pending"
+		view !== "done"
 			? { ...place, statuses: ["scheduled"], sort: "visit", dir: "asc" }
 			: {
 					...place,
@@ -279,26 +280,38 @@ export function FollowUpPage() {
 						options={[
 							{ value: "pending", label: "Pendientes" },
 							{ value: "done", label: "Realizadas" },
+							{ value: "cycle", label: "Calendario" },
 						]}
 					/>
-					<Field
-						label="Buscar área"
-						type="search"
-						size="field"
-						placeholder="Código o nombre"
-						className="wide lg:min-w-72 lg:flex-1"
-						value={search}
-						onChange={(e) => {
-							setSearch(e.target.value);
-							setLimit(PAGE_ROWS);
-						}}
-					/>
-					<div className="controls grid w-full grid-cols-3 gap-3 2xl:w-auto 2xl:flex-1">
-						<PlaceSelects
-							value={place}
-							onChange={(patch) => setPlace((p) => ({ ...p, ...patch }))}
+					{view === "cycle" ? (
+						<SiteSelect
+							value={place.siteId}
+							onChange={(siteId) => setPlace({ siteId })}
+							size="field"
+							className="wide"
 						/>
-					</div>
+					) : (
+						<>
+							<Field
+								label="Buscar área"
+								type="search"
+								size="field"
+								placeholder="Código o nombre"
+								className="wide lg:min-w-72 lg:flex-1"
+								value={search}
+								onChange={(e) => {
+									setSearch(e.target.value);
+									setLimit(PAGE_ROWS);
+								}}
+							/>
+							<div className="controls grid w-full grid-cols-3 gap-3 2xl:w-auto 2xl:flex-1">
+								<PlaceSelects
+									value={place}
+									onChange={(patch) => setPlace((p) => ({ ...p, ...patch }))}
+								/>
+							</div>
+						</>
+					)}
 				</div>
 
 				{error && (
@@ -315,7 +328,17 @@ export function FollowUpPage() {
 					/>
 				)}
 
-				{orders.isError ? (
+				{view === "cycle" ? (
+					<CycleStatus
+						siteId={place.siteId}
+						onUnit={(unit) => {
+							setPlace(unit);
+							setSearch("");
+							setLimit(PAGE_ROWS);
+							setView("pending");
+						}}
+					/>
+				) : orders.isError ? (
 					<Message tone="fail" title="No se pudieron cargar las órdenes">
 						{orders.error instanceof ApiProblem ? orders.error.problem.detail : "Intenta de nuevo."}
 					</Message>
