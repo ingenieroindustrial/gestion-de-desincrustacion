@@ -18,6 +18,14 @@
 2. **Carga el archivo.** La revisión se hace en tu navegador y muestra el **resultado por fila**: filas nuevas, actualizadas y con error. Corrige los errores en el Excel y vuelve a cargarlo.
 3. Confirma. Los servicios y tipos de área que el archivo nombra deben existir antes en el catálogo.
 
+### Equipos por área
+**Catálogo → Equipos por área** dice qué equipos se revisan y se miden en cada tipo de área.
+1. Toca **Importar de Excel** y elige el archivo con la hoja «Áreas»: el área en una columna y un equipo por fila en la otra.
+2. Revisa los grupos y confirma. Las áreas se asocian por su nombre.
+3. Si alguna queda sin grupo, la pantalla la muestra. Asígnalo en **Catálogo → Áreas → Editar → Equipos del área**.
+
+También puedes crear o editar un grupo a mano, con un equipo por línea.
+
 ### Etiquetas QR
 **Catálogo → Etiquetas** genera las etiquetas para imprimir. Cada una abre la orden vigente del área al escanearla.
 
@@ -28,6 +36,16 @@
 - **Festivos:** días que no cuentan como hábiles al calcular el ritmo del ciclo.
 
 Los valores sembrados dicen «EJEMPLO — validar con el Comité de Infecciones». Cámbialos cuando el Comité apruebe los definitivos.
+
+## Firmas de los biomédicos
+**Configuración → Firmas** guarda las firmas de quienes entregan y revisan la ronda.
+1. Toca **Importar de Excel** y elige el archivo con la hoja «Firmas»: el nombre y, en la misma fila, la imagen de la firma.
+2. Confirma que cada firma corresponde al nombre e importa. Un nombre que ya existe toma la firma nueva.
+3. Con **Editar** corriges el nombre, el cargo o la firma. **Archivar** la quita de la lista sin tocar lo ya firmado.
+
+![Firmas de los biomédicos](img/firmas-config-1440.webp)
+
+Con **Agregar firma** subes una imagen o la dibujas. Quien recibe siempre firma a mano.
 
 ## Política de firma
 **Configuración → Texto de la firma** guarda el texto que aceptan quienes entregan, reciben y revisan. Cada cambio es una versión nueva y cada firma queda ligada a la versión vigente (ADR 0029). Todos lo pueden leer en **Aviso legal**, enlazado al pie de cada pantalla (ADR 0034).
