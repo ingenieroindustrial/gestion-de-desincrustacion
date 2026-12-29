@@ -4,6 +4,8 @@ name: Usuarios del entorno
 # - administrador: crea o restablece el administrador inicial con una contraseña generada.
 # - datos-ficticios: carga la semilla de demostración (sedes, catálogo, usuarios y órdenes
 #   inventadas) en una base vacía.
+# - contar-registros: cuenta las filas de cada tabla de staging, sin cambiar nada.
+# - limpiar-registros: respalda staging y borra la operación; conserva la configuración (ADR 0050).
 # Las contraseñas se guardan solo en el bucket R2 privado del entorno, nunca en el registro:
 # el repositorio es público.
 on:
@@ -17,7 +19,7 @@ on:
       accion:
         description: Qué hacer
         type: choice
-        options: [administrador, datos-ficticios]
+        options: [administrador, datos-ficticios, contar-registros, limpiar-registros]
         default: administrador
       usuario:
         description: Usuario del administrador (solo para «administrador»)
@@ -65,8 +67,13 @@ jobs:
           cache: npm
       - run: npm ci
       - name: Aplicar migraciones pendientes
+        if: ${{ !endsWith(inputs.accion, '-registros') }}
         run: scripts/ci-d1-migrate.sh "${{ inputs.entorno }}"
+      - name: Contar o limpiar registros
+        if: endsWith(inputs.accion, '-registros')
+        run: scripts/ci-d1-clean.sh "${{ inputs.entorno }}" "${{ inputs.accion }}"
       - name: Ejecutar
+        if: ${{ !endsWith(inputs.accion, '-registros') }}
         env:
           USUARIO: ${{ inputs.usuario }}
           MESES: ${{ inputs.meses }}

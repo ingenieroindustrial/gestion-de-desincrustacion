@@ -12,6 +12,9 @@ La acción manual **Usuarios del entorno** (`.github/workflows/usuarios-entorno.
      Sirve también para recuperar el acceso.
    - `datos-ficticios`: carga la semilla de demostración (sedes, catálogo, usuarios de cada rol y
      órdenes inventadas). Solo corre si la base no tiene sedes.
+   - `contar-registros`: muestra cuántas filas hay en cada tabla de staging. No cambia nada.
+   - `limpiar-registros`: guarda un respaldo de staging y borra la operación (ciclos, órdenes, rondas,
+     mediciones y firmas de las rondas). Conserva catálogo, usuarios, ajustes e histórico (ADR 0050).
 3. Al terminar, el resumen de la ejecución dice qué archivo descargar.
 
 ## Dónde quedan las contraseñas
