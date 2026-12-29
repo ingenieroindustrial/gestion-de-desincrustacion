@@ -208,6 +208,9 @@ function DayCell({
 	const dated = model.dated.get(date) ?? [];
 	const { status, done, planned } = day;
 	const isToday = date === data.today;
+	/** Inicio y cierre llenan la casilla de azul; adentro todo pasa a blanco. */
+	const limit = date === cycle.startsOn || date === cycle.endsOn;
+	const soft = limit ? "text-on-brand" : "text-graphite";
 	const number = Number(date.slice(8));
 	const edge = "min-w-0 border-r border-rule nth-[7n]:border-r-0";
 
@@ -230,12 +233,20 @@ function DayCell({
 			aria-current={isToday ? "date" : undefined}
 			className={cx(
 				edge,
-				"flex min-h-19 md:min-h-24 flex-col gap-1 p-1.5 text-left transition-colors duration-(--duration-quick) hover:bg-highlight/50 md:gap-1.5 md:p-2.5",
-				"focus-visible:relative focus-visible:z-1 focus-visible:shadow-[inset_0_0_0_2px_var(--color-ink)] focus-visible:outline-none",
-				status === "met" && "bg-ok-wash",
-				status === "below" && "bg-pending-wash",
-				(status === "rest" || status === "out") && "bg-paper-sunk/60",
-				isToday && "shadow-[inset_0_0_0_2px_var(--color-brand)]",
+				"flex min-h-19 md:min-h-24 flex-col gap-1 p-1.5 text-left transition-colors duration-(--duration-quick) md:gap-1.5 md:p-2.5",
+				"focus-visible:relative focus-visible:z-1 focus-visible:outline-none",
+				limit
+					? cx(
+							"bg-brand text-on-brand hover:bg-brand-strong focus-visible:shadow-[inset_0_0_0_2px_var(--color-ink),inset_0_0_0_4px_var(--color-on-brand)]",
+							isToday && "shadow-[inset_0_0_0_3px_var(--color-highlight)]",
+						)
+					: cx(
+							"hover:bg-highlight/50 focus-visible:shadow-[inset_0_0_0_2px_var(--color-ink)]",
+							status === "met" && "bg-ok-wash",
+							status === "below" && "bg-pending-wash",
+							(status === "rest" || status === "out") && "bg-paper-sunk/60",
+							isToday && "shadow-[inset_0_0_0_2px_var(--color-brand)]",
+						),
 			)}
 		>
 			<span className="flex w-full items-center justify-between gap-1">
@@ -243,7 +254,10 @@ function DayCell({
 					className={cx(
 						"font-mono text-sm whitespace-nowrap",
 						isToday
-							? "rounded-xs bg-brand px-1.5 font-semibold text-on-brand"
+							? cx(
+									"rounded-xs px-1.5 font-semibold",
+									limit ? "bg-highlight text-ink" : "bg-brand text-on-brand",
+								)
 							: status === "out"
 								? "text-graphite"
 								: "font-semibold",
@@ -258,8 +272,21 @@ function DayCell({
 					)}
 				</span>
 				{mark && (
-					<span className="inline-flex items-center gap-1 text-2xs font-semibold text-ink">
-						{mark !== "Festivo" && <FlagIcon aria-hidden="true" size={13} weight="fill" />}
+					<span
+						className={cx(
+							"inline-flex items-center gap-1 font-semibold",
+							limit ? "text-2xs md:text-xs" : "text-2xs text-ink",
+						)}
+					>
+						{limit && (
+							<FlagIcon
+								aria-hidden="true"
+								size={13}
+								weight="fill"
+								// En teléfono no cabe junto a la marca de hoy; queda el texto de abajo.
+								className={cx(isToday && "max-md:hidden")}
+							/>
+						)}
 						<span className="max-md:hidden">{mark}</span>
 					</span>
 				)}
@@ -272,7 +299,7 @@ function DayCell({
 								aria-hidden="true"
 								size={15}
 								weight="fill"
-								className="shrink-0 text-ok max-sm:size-3"
+								className={cx("shrink-0 max-sm:size-3", !limit && "text-ok")}
 							/>
 						) : (
 							status === "below" && (
@@ -280,19 +307,25 @@ function DayCell({
 									aria-hidden="true"
 									size={15}
 									weight="fill"
-									className="shrink-0 text-pending max-sm:size-3"
+									className={cx("shrink-0 max-sm:size-3", !limit && "text-pending")}
 								/>
 							)
 						)}
 						<span
 							className={cx(
 								"font-mono text-base leading-tight font-semibold",
-								status === "met" ? "text-ok" : status === "below" ? "text-pending" : "text-ink",
+								limit
+									? "text-on-brand"
+									: status === "met"
+										? "text-ok"
+										: status === "below"
+											? "text-pending"
+											: "text-ink",
 							)}
 						>
 							{formatInteger(done)}
 						</span>
-						<span className="truncate text-graphite max-md:hidden">
+						<span className={cx("truncate max-md:hidden", soft)}>
 							{status === "rest" || status === "out"
 								? done === 1
 									? "realizada"
@@ -302,17 +335,22 @@ function DayCell({
 					</span>
 					{status !== "rest" && status !== "out" && (
 						<span
-							className="block h-1 w-full overflow-hidden rounded-xs bg-rule"
+							className={cx(
+								"block h-1 w-full overflow-hidden rounded-xs",
+								limit ? "bg-on-brand/30" : "bg-rule",
+							)}
 							aria-hidden="true"
 						>
 							<span
 								className={cx(
 									"grow-x block h-full",
-									status === "met"
-										? "bg-ok"
-										: status === "below"
-											? "bg-pending-bright"
-											: "bg-brand",
+									limit
+										? "bg-on-brand"
+										: status === "met"
+											? "bg-ok"
+											: status === "below"
+												? "bg-pending-bright"
+												: "bg-brand",
 								)}
 								style={{ width: `${Math.min(100, (done / data.goal) * 100)}%` }}
 							/>
@@ -321,7 +359,7 @@ function DayCell({
 				</>
 			) : (
 				planned > 0 && (
-					<span className="flex items-center gap-1 text-xs text-graphite">
+					<span className={cx("flex items-center gap-1 text-xs", soft)}>
 						<CircleDashedIcon aria-hidden="true" size={14} className="shrink-0 max-sm:size-3" />
 						<span className="font-mono text-sm">{formatInteger(planned)}</span>
 						<span className="truncate max-md:hidden">
@@ -353,10 +391,15 @@ function DayCell({
 						</Chip>
 					))}
 					{visits.length > CHIPS && (
-						<span className="px-1 text-xs font-semibold text-brand">
+						<span className={cx("px-1 text-xs font-semibold", !limit && "text-brand")}>
 							y {formatInteger(visits.length - CHIPS)} más
 						</span>
 					)}
+				</span>
+			)}
+			{limit && (
+				<span aria-hidden="true" className="mt-auto text-2xs font-semibold md:hidden">
+					{mark}
 				</span>
 			)}
 		</button>
@@ -414,8 +457,13 @@ function Legend({ goal }: { goal: number }) {
 				Orden puntual
 			</li>
 			<li className="flex items-center gap-1.5">
-				<FlagIcon aria-hidden="true" size={16} weight="fill" className="text-ink" />
-				Inicio y cierre
+				<span
+					aria-hidden="true"
+					className="inline-flex size-5 items-center justify-center rounded-xs bg-brand text-on-brand"
+				>
+					<FlagIcon size={13} weight="fill" />
+				</span>
+				Inicio y cierre del ciclo
 			</li>
 		</ul>
 	);

@@ -18,7 +18,7 @@ Arriba están el avance del ciclo, lo realizado hoy frente a la meta de **11 al 
 Muestra todos los días del ciclo, semana por semana (ADR 0049):
 - **Días pasados:** cuántas áreas se realizaron frente a la meta. Verde, meta cumplida; naranja, por debajo.
 - **Días que vienen:** cuántas áreas **previstas** harían falta para terminar a tiempo. Es una cantidad: ningún área tiene día asignado.
-- **Fines de semana y festivos** van en gris, y una bandera marca el inicio y el cierre.
+- **Fines de semana y festivos** van en gris. El **inicio** y el **cierre** del ciclo llevan la casilla azul con una bandera.
 
 Toca un día para ver todas sus áreas y abrir su ronda. Desde hoy en adelante también puedes crear una **orden puntual para ese día**.
 
