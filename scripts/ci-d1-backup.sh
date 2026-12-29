@@ -26,6 +26,6 @@ done
 
 curl -fsS "$URL" -o backup.sql
 gzip -9 backup.sql
-KEY="backups/d1/$(date -u +%Y/%m/%d).sql.gz"
+KEY="${KEY:-backups/d1/$(date -u +%Y/%m/%d).sql.gz}"
 npx cf r2 objects put "$KEY" --bucket-name "$BUCKET" --file backup.sql.gz --content-type application/gzip
 echo "Respaldo guardado en r2://${BUCKET}/${KEY}" >> "$GITHUB_STEP_SUMMARY"
