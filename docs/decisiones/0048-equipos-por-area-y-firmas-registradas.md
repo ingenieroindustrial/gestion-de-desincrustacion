@@ -5,11 +5,23 @@
 
 ## Equipos por área
 1. Un **grupo de equipos** («UCI», «Carro de paro») tiene una lista de equipos, y cada área del catálogo apunta a un grupo.
-2. La ronda empieza con lo que el catálogo ubica en el área y los equipos de su grupo. **Cada equipo es también una superficie de luminometría.** Después van las demás superficies.
-3. De un equipo del grupo se pueden agregar las unidades que haga falta: quedan numeradas («Bomba de infusión 2») en equipos y en luminometría. Su serial se puede escribir, porque no viene del catálogo. Lo demás sigue como en el ADR 0035.
+2. La ronda empieza con lo que el catálogo ubica en el área y los equipos de su grupo. **Cada equipo es también una superficie de luminometría.** Después van las demás superficies. Un área que es un equipo («TAC 2») no se agrega a sí misma (29/12/2026); solo lo hace si no tiene grupo, porque la ronda empezaría vacía.
+3. De un equipo del grupo se pueden agregar las unidades que haga falta: quedan numeradas («Bomba de infusión 2») en equipos y en luminometría. Lo demás sigue como en el ADR 0035.
 4. Una fila sin medir no se guarda ni bloquea la firma, igual que antes.
 5. Los grupos se importan de la hoja «Áreas» de un Excel. Las áreas sin grupo se asocian por su nombre, su tipo o su servicio; las que no coinciden se muestran para asignarlas a mano. Importar de nuevo no cambia lo ya asignado.
 6. Una ronda empezada antes de asociar los equipos los recibe al abrirla, si aún no tiene firmas, mediciones ni equipos del grupo. Hay que guardarla antes de firmar. Si el área no tiene equipos asociados, la luminometría lo dice.
+
+## Ubicación específica y SN / Activo (29/12/2026)
+Andrés pidió dejarlos en blanco «para que el usuario lo diligencie». Reemplaza lo que decían los ADR 0035 y 0045 sobre estos dos campos.
+1. Ninguno se propone desde el catálogo. Se escriben en cada ronda, también al llenar desde la lista.
+2. No son obligatorios para guardar ni para firmar. En el informe, lo que no se escribió sale en blanco.
+3. Las rondas ya guardadas o firmadas conservan lo que tenían.
+4. Como la ubicación puede ir vacía, el pie de cada hoja con una sola visita nombra el área y su código.
+
+## Tercera medición (29/12/2026)
+1. Andrés pidió una tercera medición «en caso de que las dos anteriores no cumplan». Solo se abre en ese caso y es opcional.
+2. La superficie cumple si cumple cualquiera de sus mediciones. Cuenta igual en el informe, el Excel y los indicadores; «Luminometría conforme a la primera» sigue mirando solo la primera.
+3. La huella de la ronda incluye la tercera medición solo cuando existe: lo firmado antes conserva la suya.
 
 ## Firmas registradas
 1. **Entregado por** y **Revisado por** se firman eligiendo el nombre. **Recibido por** se firma a mano; el servidor rechaza una firma registrada en ese lugar.

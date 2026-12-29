@@ -12,6 +12,8 @@ import type { RoundDetail } from "./api.ts";
 /** Lo que se escribe en pantalla: textos y elecciones todavía sin validar. */
 export interface EquipmentDraft {
 	key: string;
+	/** De qué opción de la lista salió, para no ofrecerla otra vez. No se guarda en la ronda. */
+	source?: string;
 	name: string;
 	serial: string;
 	physicalState: EquipmentState | null;
@@ -26,6 +28,8 @@ export interface ReadingDraft {
 	meets: boolean | null;
 	retestRlu: string;
 	retestMeets: boolean | null;
+	thirdRlu: string;
+	thirdMeets: boolean | null;
 	notes: string;
 }
 export interface RoundDraft {
@@ -43,10 +47,11 @@ export interface RoundDraft {
 let counter = 0;
 const nextKey = () => `f${++counter}`;
 
-export const newEquipment = (name = "", serial = ""): EquipmentDraft => ({
+/** El SN / Activo siempre empieza en blanco: lo escribe quien hace la ronda. */
+export const newEquipment = (name = ""): EquipmentDraft => ({
 	key: nextKey(),
 	name,
-	serial,
+	serial: "",
 	physicalState: null,
 	functionalState: null,
 	reportNumber: "",
@@ -59,6 +64,8 @@ export const newReading = (surface = ""): ReadingDraft => ({
 	meets: null,
 	retestRlu: "",
 	retestMeets: null,
+	thirdRlu: "",
+	thirdMeets: null,
 	notes: "",
 });
 
@@ -95,6 +102,9 @@ export function fromContent(c: RoundContent, areaEquipment: readonly string[] = 
 				meets: r.meets,
 				retestRlu: r.retestRlu === null ? "" : String(r.retestRlu),
 				retestMeets: r.retestMeets,
+				// Una ronda guardada en el dispositivo antes de este campo no lo trae.
+				thirdRlu: typeof r.thirdRlu === "number" ? String(r.thirdRlu) : "",
+				thirdMeets: r.thirdMeets ?? null,
 				notes: r.notes ?? "",
 			})),
 			...unmeasured.map((name) => newReading(name)),
@@ -104,7 +114,10 @@ export function fromContent(c: RoundContent, areaEquipment: readonly string[] = 
 	};
 }
 
-/** Una ronda nueva empieza con los equipos del catálogo y las superficies de la visita anterior. */
+/**
+ * Una ronda nueva empieza con los equipos del catálogo y las superficies de la visita anterior. La
+ * ubicación específica y el SN / Activo quedan en blanco para escribirlos en cada ronda.
+ */
 export function freshDraft(
 	detail: Pick<RoundDetail, "suggestions">,
 	date: string,
@@ -114,8 +127,8 @@ export function freshDraft(
 	return {
 		roundDate: date,
 		...autoTimes(markedAt, suggestions.minutes ?? 45),
-		specificLocation: suggestions.specificLocation,
-		equipment: suggestions.equipment.map((e) => newEquipment(e.name, e.serial ?? "")),
+		specificLocation: "",
+		equipment: suggestions.equipment.map((e) => newEquipment(e.name)),
 		otherNotes: "",
 		readings: suggestions.surfaces.map((s) => newReading(s)),
 		batteryConnected: null,
@@ -143,7 +156,7 @@ export function withAreaEquipment(
 		.reduce<RoundDraft>(
 			(d, e) => ({
 				...d,
-				...addEquipment(d, { name: e.name, serial: e.serial ?? "" }, areaEquipment),
+				...addEquipment(d, e.name, areaEquipment),
 			}),
 			draft,
 		);
@@ -156,25 +169,28 @@ function insertAfter<T>(rows: readonly T[], row: T, same: (row: T) => boolean): 
 }
 
 /**
- * Agrega un equipo. En un área con equipos asociados queda también en la luminometría, y otra unidad
- * del mismo equipo lleva número: «Bomba de infusión 2».
+ * Agrega un equipo. En un área con equipos asociados queda también en la luminometría. Otra unidad del
+ * mismo equipo lleva número: «Bomba de infusión 2».
  */
 export function addEquipment(
 	draft: RoundDraft,
-	added: { name: string; serial: string },
+	added: string,
 	areaEquipment: readonly string[],
+	source?: string,
 ): Pick<RoundDraft, "equipment" | "readings"> {
-	const base = added.serial ? null : areaEquipmentOf(added.name, areaEquipment);
-	const name = base
-		? nextUnitName(
-				base,
-				draft.equipment.map((e) => e.name),
-			)
-		: added.name;
-	const same = (text: string) => base !== null && areaEquipmentOf(text, areaEquipment) === base;
+	const base = areaEquipmentOf(added, areaEquipment) ?? added;
+	const name = nextUnitName(
+		base,
+		draft.equipment.map((e) => e.name),
+	);
+	const same = (text: string) => areaEquipmentOf(text, [base]) !== null;
 	const hasReading = draft.readings.some((r) => r.surface === name);
 	return {
-		equipment: insertAfter(draft.equipment, newEquipment(name, added.serial), (e) => same(e.name)),
+		equipment: insertAfter(
+			draft.equipment,
+			{ ...newEquipment(name), ...(source && { source }) },
+			(e) => same(e.name),
+		),
 		readings:
 			areaEquipment.length === 0 || hasReading
 				? draft.readings
@@ -196,7 +212,10 @@ export function removeEquipment(
 	};
 }
 
-const numberOf = (text: string) => (text.trim() === "" ? undefined : Number(text));
+/** La tercera medición solo existe si las dos anteriores no cumplieron. */
+export const needsThird = (r: Pick<ReadingDraft, "meets" | "retestMeets">) =>
+	r.meets === false && r.retestMeets === false;
+const numberOf = (text = "") => (text.trim() === "" ? undefined : Number(text));
 const blankEquipment = (e: EquipmentDraft) =>
 	!e.name.trim() && !e.serial.trim() && !e.physicalState && !e.functionalState;
 /** Una superficie sugerida que no se midió no entra en la ronda. */
@@ -216,7 +235,7 @@ export function parseDraft(
 		startTime: draft.startTime || null,
 		endTime: draft.endTime || null,
 		specificLocation: draft.specificLocation,
-		equipment: equipment.map(({ key: _k, ...e }) => e),
+		equipment: equipment.map(({ key: _k, source: _s, ...e }) => e),
 		otherNotes: draft.otherNotes,
 		readings: readings.map((r) => ({
 			surface: r.surface,
@@ -224,6 +243,8 @@ export function parseDraft(
 			meets: r.meets ?? undefined,
 			retestRlu: r.meets === false ? numberOf(r.retestRlu) : null,
 			retestMeets: r.meets === false ? r.retestMeets : null,
+			thirdRlu: needsThird(r) ? numberOf(r.thirdRlu) : null,
+			thirdMeets: needsThird(r) ? r.thirdMeets : null,
 			notes: r.notes,
 		})),
 		batteryConnected: draft.batteryConnected,
@@ -295,4 +316,6 @@ export function errorFields(draft: RoundDraft, errors: DraftErrors): MissingFiel
 
 /** Texto comparable del borrador, sin las claves de fila: dice si hay cambios sin guardar. */
 export const fingerprint = (draft: RoundDraft) =>
-	JSON.stringify(draft, (name, value: unknown) => (name === "key" ? undefined : value));
+	JSON.stringify(draft, (name, value: unknown) =>
+		name === "key" || name === "source" ? undefined : value,
+	);

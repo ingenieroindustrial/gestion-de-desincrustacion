@@ -18,7 +18,6 @@ const fresh = () =>
 	freshDraft(
 		{
 			suggestions: {
-				specificLocation: "Cubículo 101",
 				equipment: [{ name: "Monitor", serial: "MN-1" }],
 				surfaces: ["Baranda", "Manija"],
 				minutes: 40,
@@ -42,9 +41,9 @@ function filled(): RoundDraft {
 describe("borrador de la ronda", () => {
 	it("empieza con los equipos y superficies de la visita anterior", () => {
 		const draft = fresh();
-		expect(draft.specificLocation).toBe("Cubículo 101");
+		expect(draft.specificLocation).toBe("");
 		expect([draft.startTime, draft.endTime]).toEqual(["09:40", "10:20"]);
-		expect(draft.equipment.map((e) => [e.name, e.serial])).toEqual([["Monitor", "MN-1"]]);
+		expect(draft.equipment.map((e) => [e.name, e.serial])).toEqual([["Monitor", ""]]);
 		expect(draft.readings.map((r) => r.surface)).toEqual(["Baranda", "Manija"]);
 	});
 
@@ -54,7 +53,16 @@ describe("borrador de la ronda", () => {
 		const result = parseDraft(draft);
 		expect(result.ok && result.content.equipment).toHaveLength(1);
 		expect(result.ok && result.content.readings).toEqual([
-			{ surface: "Baranda", rlu: 900, meets: false, retestRlu: 40, retestMeets: true, notes: null },
+			{
+				surface: "Baranda",
+				rlu: 900,
+				meets: false,
+				retestRlu: 40,
+				retestMeets: true,
+				thirdRlu: null,
+				thirdMeets: null,
+				notes: null,
+			},
 		]);
 		expect(result.ok && result.content.startTime).toBe("09:40");
 	});
@@ -69,9 +77,27 @@ describe("borrador de la ronda", () => {
 		});
 	});
 
+	it("la tercera medición solo se guarda si las dos anteriores no cumplen", () => {
+		const draft = filled();
+		const reading = draft.readings[0] as object;
+		Object.assign(reading, {
+			retestRlu: "80",
+			retestMeets: false,
+			thirdRlu: "30",
+			thirdMeets: true,
+		});
+		const three = parseDraft(draft);
+		if (!three.ok) throw new Error("inválido");
+		expect(three.content.readings[0]).toMatchObject({ thirdRlu: 30, thirdMeets: true });
+		expect(fromContent(three.content).readings[0]).toMatchObject({ thirdRlu: "30" });
+		Object.assign(reading, { retestRlu: "40", retestMeets: true });
+		const two = parseDraft(draft);
+		expect(two.ok && two.content.readings[0]).toMatchObject({ thirdRlu: null, thirdMeets: null });
+	});
+
 	it("señala el error en la fila correcta aunque haya filas omitidas antes", () => {
 		const draft = filled();
-		draft.equipment = [newEquipment(), newEquipment("", "BM-7")];
+		draft.equipment = [newEquipment(), { ...newEquipment(), serial: "BM-7" }];
 		const result = parseDraft(draft);
 		const key = draft.equipment[1]?.key;
 		expect(!result.ok && result.errors[`equipment.${key}.name`]).toBeTruthy();
@@ -98,7 +124,6 @@ describe("equipos asociados al área (ADR 0048)", () => {
 		freshDraft(
 			{
 				suggestions: {
-					specificLocation: "Cubículo 101",
 					equipment: AREA.map((name) => ({ name, serial: null })),
 					surfaces: [...AREA, "Baranda"],
 					minutes: 40,
@@ -112,7 +137,7 @@ describe("equipos asociados al área (ADR 0048)", () => {
 	it("otra unidad queda numerada, junto a la primera y también en la luminometría", () => {
 		const draft = {
 			...start(),
-			...addEquipment(start(), { name: "Bomba de infusión", serial: "" }, AREA),
+			...addEquipment(start(), "Bomba de infusión", AREA),
 		};
 		expect(names(draft)).toEqual({
 			equipment: ["Bomba de infusión", "Bomba de infusión 2", "Cama"],
@@ -121,7 +146,7 @@ describe("equipos asociados al área (ADR 0048)", () => {
 	});
 
 	it("un equipo del día se mide al final; en un área sin grupo no agrega superficie", () => {
-		const added = { name: "Ecógrafo", serial: "EC-1" };
+		const added = "Ecógrafo";
 		expect(names(addEquipment(start(), added, AREA)).readings.at(-1)).toBe("Ecógrafo");
 		expect(names(addEquipment(fresh(), added, [])).readings).toEqual(["Baranda", "Manija"]);
 	});
@@ -193,12 +218,12 @@ describe("qué campos faltan", () => {
 
 	it("dice en qué superficie o equipo está cada error que impide guardar", () => {
 		const draft = fresh();
-		draft.specificLocation = "";
+		draft.specificLocation = "x".repeat(121);
 		Object.assign(draft.readings[1] as object, { rlu: "30", meets: null });
 		const result = parseDraft(draft);
 		if (result.ok) throw new Error("debía fallar");
 		expect(errorFields(draft, result.errors).map((f) => f.text)).toEqual([
-			"Escribe la ubicación específica.",
+			"El texto es muy largo.",
 			"Manija: Indica si cumple.",
 		]);
 	});

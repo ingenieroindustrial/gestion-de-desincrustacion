@@ -125,6 +125,8 @@ describe("exportación de lecturas ATP", () => {
 		meets: 0,
 		retestRlu: 90,
 		retestMeets: 1,
+		thirdRlu: null,
+		thirdMeets: null,
 		notes: null,
 	};
 
@@ -134,8 +136,10 @@ describe("exportación de lecturas ATP", () => {
 		const [, line = "", single = ""] = csv.split("\r\n");
 		expect(line).toContain("02/11/2026");
 		expect(line).toContain('"Cubículo; 101"');
-		expect(line).toContain("'=Grifería;1250;No cumple;90;Cumple;");
-		expect(single).toContain("1250;No cumple;;No cumple;");
+		expect(line).toContain("'=Grifería;1250;No cumple;90;;Cumple;");
+		expect(single).toContain("1250;No cumple;;;No cumple;");
+		const third = atpCsv([{ ...row, retestMeets: 0, thirdRlu: 30, thirdMeets: 1 }]);
+		expect(third).toContain("1250;No cumple;90;30;Cumple;");
 		expect(line.split(";").length).toBeGreaterThanOrEqual(ATP_EXPORT_COLUMNS.length);
 		expect(exportFileName("lecturas-atp", "2026-11-01", "2026-11-30", "csv")).toBe(
 			"lecturas-atp_2026-11-01_2026-11-30.csv",

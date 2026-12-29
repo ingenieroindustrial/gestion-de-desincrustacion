@@ -71,6 +71,7 @@ export async function downloadAtpXlsx(range: ExportRange, rows: readonly AtpExpo
 		row.getCell("roundDate").numFmt = "dd/mm/yyyy";
 		row.getCell("rlu").numFmt = "#,##0";
 		row.getCell("retestRlu").numFmt = "#,##0";
+		row.getCell("thirdRlu").numFmt = "#,##0";
 	}
 	sheet.autoFilter = {
 		from: { row: 1, column: 1 },

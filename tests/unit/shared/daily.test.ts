@@ -70,7 +70,14 @@ describe("informe del día por habitación (ADR 0031 y 0045)", () => {
 	});
 
 	it("resume horas, ubicaciones, notas, batería y luminometría", () => {
-		const reading = { surface: "Baranda", rlu: 900, retestRlu: null, notes: null };
+		const reading = {
+			surface: "Baranda",
+			rlu: 900,
+			retestRlu: null,
+			thirdRlu: null,
+			thirdMeets: null,
+			notes: null,
+		};
 		const summary = dailySummary([
 			visit("HAB-1", round({ otherNotes: "Falta persiana" })),
 			visit(
@@ -88,7 +95,7 @@ describe("informe del día por habitación (ADR 0031 y 0045)", () => {
 		expect(summary).toEqual({
 			startTime: "07:30",
 			endTime: "11:00",
-			locations: ["HAB-1", "HAB-2", "HAB-3"],
+			locations: ["Habitación 101"],
 			otherNotes: "HAB-1: Falta persiana",
 			batteryConnected: false,
 			batteryReason: "HAB-2: Sin toma",
@@ -101,6 +108,7 @@ describe("informe del día por habitación (ADR 0031 y 0045)", () => {
 		expect(dailySummary([visit("A"), visit("B")]).batteryConnected).toBe(true);
 		expect(dailySummary([visit("A", null)])).toMatchObject({ startTime: null, endTime: null });
 		expect(dailySummary([visit("A")]).locations).toEqual(["Habitación 101"]);
+		expect(dailySummary([visit("A", round({ specificLocation: "" }))]).locations).toEqual([]);
 		expect(dailySummary([visit("A", round({ otherNotes: "Ok" }))]).otherNotes).toBe("Ok");
 	});
 

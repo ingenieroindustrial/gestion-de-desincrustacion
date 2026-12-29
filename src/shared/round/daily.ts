@@ -62,7 +62,7 @@ export interface DailySummary {
 	/** La primera hora de inicio y la última hora final entre las visitas. */
 	startTime: string | null;
 	endTime: string | null;
-	/** Con una sola visita, su ubicación; con varias, los códigos (el detalle va en cada bloque). */
+	/** Las ubicaciones escritas en las rondas, sin repetir; vacío si nadie escribió ninguna. */
 	locations: string[];
 	otherNotes: string | null;
 	/** Sí solo si todas respondieron que sí; No si alguna respondió que no. */
@@ -90,9 +90,7 @@ export function dailySummary(visits: readonly DailyVisit[]): DailySummary {
 	return {
 		startTime: starts[0] ?? null,
 		endTime: ends.at(-1) ?? null,
-		locations: visits.map((v) =>
-			visits.length > 1 ? v.order.assetCode : (v.round?.specificLocation ?? v.order.assetCode),
-		),
+		locations: [...new Set(rounds.flatMap((r) => r.specificLocation || []))],
 		otherNotes: texts((r) => r.otherNotes),
 		batteryConnected: answers.includes(false) ? false : answers.includes(null) ? null : true,
 		batteryReason: texts((r) => r.batteryReason),

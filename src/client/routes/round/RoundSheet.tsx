@@ -4,6 +4,7 @@ import { dailyRole, dailySummary } from "../../../shared/round/daily.ts";
 import {
 	equipmentStateLabel,
 	readingMeets,
+	readingValues,
 	type RoundReading,
 	SIGNATURE_ROLE_LABELS,
 	SIGNATURE_ROLES,
@@ -19,11 +20,8 @@ const MIN_READINGS = 6;
 
 const meetsText = (meets: boolean) => (meets ? "✓ Cumple" : "✕ No cumple");
 
-/** Con segunda medición se ven los dos valores: el que falló y el que quedó. */
-const values = (r: RoundReading) =>
-	r.retestRlu === null
-		? `${formatInteger(r.rlu)} RLU`
-		: `${formatInteger(r.rlu)} → ${formatInteger(r.retestRlu)} RLU`;
+/** Si se midió de nuevo se ven todos los valores: los que fallaron y el que quedó. */
+const values = (r: RoundReading) => `${readingValues(r).map(formatInteger).join(" → ")} RLU`;
 
 function Pair({ label, children }: { label: string; children: ReactNode }) {
 	return (
@@ -212,7 +210,7 @@ export function RoundSheet({ visits }: { visits: readonly SheetVisit[] }) {
 							{v.round?.equipment.map((e, i) => (
 								<tr key={i}>
 									<td>{e.name}</td>
-									<td className="sheet-code">{e.serial ?? "—"}</td>
+									<td className="sheet-code">{e.serial}</td>
 									<td className="sheet-center">{equipmentStateLabel(e.physicalState)}</td>
 									<td className="sheet-center">{equipmentStateLabel(e.functionalState)}</td>
 									<td className="sheet-center">{e.reportNumber ?? "—"}</td>
@@ -354,8 +352,10 @@ export function RoundSheet({ visits }: { visits: readonly SheetVisit[] }) {
 			</div>
 			<footer>
 				<span>
-					{many ? `${visits.length} visitas` : `Orden ${order.code}`} · {order.siteName},{" "}
-					{order.floorName}
+					{many
+						? `${visits.length} visitas`
+						: `${order.assetName} (${order.assetCode}) · Orden ${order.code}`}{" "}
+					· {order.siteName}, {order.floorName}
 				</span>
 				<span>Equipo: {TEAM_NAME}</span>
 			</footer>

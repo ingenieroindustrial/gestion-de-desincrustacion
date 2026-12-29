@@ -59,7 +59,6 @@ describe("llenar la ronda (ADR 0029)", () => {
 			round: null,
 			rluLimit: 50,
 			suggestions: {
-				specificLocation: "Habitación 412 · HAB-412",
 				equipment: [{ name: "Monitor de signos vitales", serial: "EQ-0001" }],
 				surfaces: ["Baranda de cama", "Manija de puerta"],
 			},
@@ -110,7 +109,7 @@ describe("llenar la ronda (ADR 0029)", () => {
 		expect((await bioSantaAna.request("GET", "/api/v1/rounds/w1")).status).toBe(403);
 		expect((await save("wx")).status).toBe(409);
 		expect((await bio.request("GET", "/api/v1/rounds/nada")).status).toBe(404);
-		expect((await save("w1", { specificLocation: "" })).status).toBe(422);
+		expect((await save("w1", { specificLocation: "x".repeat(121) })).status).toBe(422);
 	});
 
 	it("solo ofrece equipos de la sede realizados el mismo día", async () => {
@@ -130,7 +129,7 @@ describe("llenar la ronda (ADR 0029)", () => {
 	});
 
 	it("la visita siguiente empieza con sus equipos del catálogo y las superficies de la anterior", async () => {
-		await save("w3", { specificLocation: "Bodega" });
+		expect((await save("w3", { specificLocation: "" })).status).toBe(200);
 		const detail = await json(await bio.request("GET", "/api/v1/rounds/w4"));
 		expect(detail.suggestions).toMatchObject({
 			equipment: [{ name: "Monitor de transporte", serial: "EQ-0002" }],

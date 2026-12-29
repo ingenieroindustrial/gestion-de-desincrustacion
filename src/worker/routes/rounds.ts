@@ -138,7 +138,7 @@ async function loadRounds(
 		db
 			.prepare(
 				`SELECT x.round_id AS roundId, x.surface, x.rlu, x.meets, x.retest_rlu AS retestRlu,
-				x.retest_meets AS retestMeets, x.notes
+				x.retest_meets AS retestMeets, x.third_rlu AS thirdRlu, x.third_meets AS thirdMeets, x.notes
 				FROM round_readings x ${inRounds} ORDER BY x.round_id, x.sort_order`,
 			)
 			.bind(ids),
@@ -166,13 +166,19 @@ async function loadRounds(
 	type Child<T> = T & { roundId: string };
 	for (const { roundId, ...e } of (equipment?.results ?? []) as unknown as Child<RoundEquipment>[])
 		byId.get(roundId)?.equipment.push(e);
-	for (const { roundId, meets, retestMeets, ...r } of (readings?.results ?? []) as unknown as Child<
-		Omit<RoundReading, "meets" | "retestMeets"> & { meets: number; retestMeets: number | null }
+	for (const { roundId, meets, retestMeets, thirdMeets, ...r } of (readings?.results ??
+		[]) as unknown as Child<
+		Omit<RoundReading, "meets" | "retestMeets" | "thirdMeets"> & {
+			meets: number;
+			retestMeets: number | null;
+			thirdMeets: number | null;
+		}
 	>[])
 		byId.get(roundId)?.readings.push({
 			...r,
 			meets: meets === 1,
 			retestMeets: retestMeets === null ? null : retestMeets === 1,
+			thirdMeets: thirdMeets === null ? null : thirdMeets === 1,
 		});
 	for (const { roundId, ...s } of (signatures?.results ?? []) as unknown as Child<RoundSignature>[])
 		byId.get(roundId)?.signatures.push(s);
@@ -192,10 +198,11 @@ async function rluLimit(db: D1Database): Promise<number | null> {
 }
 
 /**
- * Con qué empieza una ronda nueva: los equipos que el catálogo ubica en la habitación (o el
- * propio equipo), los asociados al área por su grupo (ADR 0048) y las superficies de la última
+ * Con qué empieza una ronda nueva: los equipos que el catálogo ubica en la habitación, los asociados al área por su grupo (ADR 0048) y las superficies de la última
  * ronda. La primera vez, los puntos de la plantilla de su tipo. Los equipos agregados en otra
  * visita no se arrastran (ADR 0035), ni las superficies que eran de esos equipos.
+ * Un área que es un equipo («TAC 2») no se agrega a sí misma, salvo que no tenga grupo: sin él, la
+ * ronda empezaría vacía.
  */
 async function suggestions(db: D1Database, order: RoundOrder) {
 	const lastRound = `SELECT r.id FROM rounds r JOIN work_orders w ON w.id = r.work_order_id
@@ -210,7 +217,9 @@ async function suggestions(db: D1Database, order: RoundOrder) {
 		db
 			.prepare(
 				`SELECT name, COALESCE(serial, code) AS serial FROM assets
-				WHERE active = 1 AND (room_id = ?1 OR (id = ?1 AND class = 'equipment')) ORDER BY code`,
+				WHERE active = 1 AND (room_id = ?1 OR (id = ?1 AND class = 'equipment' AND NOT EXISTS (
+					SELECT 1 FROM equipment_groups g WHERE g.id = assets.equipment_group_id AND g.active = 1
+				))) ORDER BY code`,
 			)
 			.bind(order.assetId),
 		db
@@ -238,7 +247,6 @@ async function suggestions(db: D1Database, order: RoundOrder) {
 	const areaEquipment = list ? (JSON.parse(list) as string[]) : [];
 	const measured = pick<{ surface: string; ofEquipment?: number }>(surfaces, checkpoints);
 	return {
-		specificLocation: `${order.assetName} · ${order.assetCode}`,
 		...areaSuggestions(
 			(roomAssets?.results ?? []) as { name: string; serial: string | null }[],
 			areaEquipment,
@@ -497,10 +505,11 @@ export const roundRoutes = new Hono<AppEnv>()
 				.bind(roundId, withIds(body.equipment)),
 			db
 				.prepare(
-					`INSERT INTO round_readings (id, round_id, sort_order, surface, rlu, meets, retest_rlu, retest_meets, notes)
+					`INSERT INTO round_readings (id, round_id, sort_order, surface, rlu, meets, retest_rlu, retest_meets, third_rlu, third_meets, notes)
 					SELECT json_extract(value, '$.id'), ?, json_extract(value, '$.sort'), json_extract(value, '$.surface'),
 					json_extract(value, '$.rlu'), json_extract(value, '$.meets'), json_extract(value, '$.retestRlu'),
-					json_extract(value, '$.retestMeets'), json_extract(value, '$.notes') FROM json_each(?)`,
+					json_extract(value, '$.retestMeets'), json_extract(value, '$.thirdRlu'), json_extract(value, '$.thirdMeets'),
+					json_extract(value, '$.notes') FROM json_each(?)`,
 				)
 				.bind(roundId, withIds(body.readings)),
 		];
