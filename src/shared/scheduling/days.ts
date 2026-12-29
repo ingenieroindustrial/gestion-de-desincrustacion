@@ -32,13 +32,3 @@ export function weeksBetween(from: string, to: string): string[][] {
 		weeks.push(Array.from({ length: 7 }, (_, i) => addDays(monday, i)));
 	return weeks;
 }
-
-/** Meses AAAA-MM entre dos fechas, inclusive. */
-export function monthsBetween(from: string, to: string): string[] {
-	const months = [from.slice(0, 7)];
-	for (let last = months[0] as string; last < to.slice(0, 7);) {
-		last = addDays(monthRange(last).to, 1).slice(0, 7);
-		months.push(last);
-	}
-	return months;
-}

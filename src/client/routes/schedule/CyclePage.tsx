@@ -45,7 +45,7 @@ import {
 import { AreaFilters, type AreaPlace, inPlace } from "./AreaFilters.tsx";
 import { type AreaEntry, type EntryState, areaEntries } from "./cycle-model.ts";
 import { areaCount, cycleRange } from "./cycle-text.ts";
-import { MonthCalendar } from "./CycleCalendar.tsx";
+import { CycleCalendar } from "./CycleCalendar.tsx";
 import { CycleSummary } from "./CycleSummary.tsx";
 import { TeamTag } from "./filters.tsx";
 import { NewOrderDialog } from "./OrderDialogs.tsx";
@@ -466,7 +466,7 @@ function CalendarView({
 			</Message>
 		);
 	return calendar.data ? (
-		<MonthCalendar data={calendar.data} onCreate={onCreate} />
+		<CycleCalendar detailed data={calendar.data} onCreate={onCreate} />
 	) : (
 		<SkeletonList label="Cargando el calendario…" rows={6} />
 	);

@@ -7,6 +7,17 @@ interface Calendar {
 	units: { name: string; total: number; done: number }[];
 }
 
+/** Píxeles entre la marca de cada selector y su opción elegida; el mayor de la pantalla. */
+const markOffset = () =>
+	Math.max(
+		...[...document.querySelectorAll("label[data-on]")].map((label) => {
+			const mark = label.parentElement?.querySelector(":scope > span[aria-hidden]");
+			if (!mark) return Number.POSITIVE_INFINITY;
+			const [a, b] = [label.getBoundingClientRect(), mark.getBoundingClientRect()];
+			return Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y), Math.abs(a.width - b.width));
+		}),
+	);
+
 /** ADR 0049: el calendario cuenta lo realizado y no le pone fecha a las áreas del ciclo. */
 test("programación: el calendario abre un día y crea una orden puntual con esa fecha", async ({
 	page,
@@ -54,6 +65,9 @@ test("seguimiento: el calendario cuenta lo marcado y un servicio lleva a sus pen
 	const phone = page.viewportSize();
 	for (const width of [390, 820, 1440]) {
 		await page.setViewportSize({ width, height: 900 });
+		// Al cambiar el ancho, la marca del selector se reubica en los cuadros siguientes: se mide
+		// el contraste cuando ya quedó detrás de la opción elegida.
+		await expect.poll(() => page.evaluate(markOffset), `marca a ${width} px`).toBeLessThan(2);
 		await expectAccessible(page);
 		expect(
 			await page.evaluate(() => document.documentElement.scrollWidth - innerWidth),

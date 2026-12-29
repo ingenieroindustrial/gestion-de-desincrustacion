@@ -1,6 +1,4 @@
 import {
-	CaretLeftIcon,
-	CaretRightIcon,
 	CheckCircleIcon,
 	CircleDashedIcon,
 	CircleHalfIcon,
@@ -11,19 +9,13 @@ import {
 } from "@phosphor-icons/react";
 import { Link } from "@tanstack/react-router";
 import { type ReactNode, useMemo, useState } from "react";
-import { formatInteger, formatIsoDay, formatMonth } from "../../../shared/format.ts";
+import { formatInteger, formatIsoDay } from "../../../shared/format.ts";
 import {
 	type CycleCalendar as Calendar,
 	type CycleDay,
 	cycleCalendar,
 } from "../../../shared/scheduling/calendar.ts";
-import {
-	isoWeekday,
-	monthRange,
-	monthsBetween,
-	WEEKDAY_LABELS,
-	weeksBetween,
-} from "../../../shared/scheduling/days.ts";
+import { isoWeekday, WEEKDAY_LABELS, weeksBetween } from "../../../shared/scheduling/days.ts";
 import { WORK_ORDER_KIND_LABELS } from "../../../shared/schemas/scheduling.ts";
 import { Button } from "../../ui/Button.tsx";
 import { cx } from "../../ui/cx.ts";
@@ -112,83 +104,25 @@ function dayText({ data, cycle, holidays }: Model, day: CycleDay, dated: number)
 
 // ── Vistas ────────────────────────────────────────────────────────────
 
-/** Programación: un mes a la vez, con las áreas realizadas dentro de cada día. */
-export function MonthCalendar({
+/**
+ * Todos los días del ciclo, semana por semana. Con `detailed` (Programación) cada día trae sus
+ * áreas; sin él (Seguimiento), solo las cifras.
+ */
+export function CycleCalendar({
 	data,
+	detailed = false,
 	onCreate,
 }: {
 	data: CalendarData;
-	onCreate: (date: string) => void;
+	detailed?: boolean;
+	/** Permite crear una orden puntual desde un día. */
+	onCreate?: (date: string) => void;
 }) {
 	const model = useModel(data);
-	const months = data.cycle ? monthsBetween(data.cycle.startsOn, data.cycle.endsOn) : [];
-	const current = data.today.slice(0, 7);
-	const [chosen, setChosen] = useState<string | null>(null);
 	if (!model) return null;
-	const initial = months.includes(current)
-		? current
-		: data.today > model.cycle.endsOn
-			? months.at(-1)
-			: months[0];
-	const month = (chosen && months.includes(chosen) ? chosen : initial) ?? current;
-	const at = months.indexOf(month);
-	const go = (to: string | undefined) => to && setChosen(to);
-	const { from, to } = monthRange(month);
 	return (
 		<section aria-label="Calendario del ciclo" className="flex flex-col gap-4">
-			<div className="flex flex-wrap items-center gap-3">
-				<div className="flex gap-2">
-					<Button
-						variant="secondary"
-						className="min-w-11 max-lg:min-h-12 max-lg:min-w-12"
-						disabled={at <= 0}
-						onClick={() => go(months[at - 1])}
-					>
-						<CaretLeftIcon aria-hidden="true" size={18} />
-						<span className="sr-only">Mes anterior</span>
-					</Button>
-					<Button
-						variant="secondary"
-						className="max-lg:min-h-12"
-						disabled={month === current || !months.includes(current)}
-						onClick={() => go(current)}
-					>
-						Hoy
-					</Button>
-					<Button
-						variant="secondary"
-						className="min-w-11 max-lg:min-h-12 max-lg:min-w-12"
-						disabled={at >= months.length - 1}
-						onClick={() => go(months[at + 1])}
-					>
-						<CaretRightIcon aria-hidden="true" size={18} />
-						<span className="sr-only">Mes siguiente</span>
-					</Button>
-				</div>
-				<h3 aria-live="polite" className="text-xl font-semibold first-letter:uppercase">
-					{formatMonth(month)}
-				</h3>
-			</div>
-			<Grid
-				key={month}
-				model={model}
-				weeks={weeksBetween(from, to)}
-				month={month}
-				onCreate={onCreate}
-			/>
-			<Legend goal={data.goal} />
-		</section>
-	);
-}
-
-/** Seguimiento: el ciclo completo de un vistazo, semana por semana. */
-export function WholeCycleCalendar({ data }: { data: CalendarData }) {
-	const model = useModel(data);
-	if (!model) return null;
-	const { startsOn, endsOn } = model.cycle;
-	return (
-		<section aria-label="Calendario del ciclo" className="flex flex-col gap-4">
-			<Grid model={model} weeks={weeksBetween(startsOn, endsOn)} />
+			<Grid model={model} detailed={detailed} {...(onCreate ? { onCreate } : {})} />
 			<Legend goal={data.goal} />
 		</section>
 	);
@@ -198,16 +132,14 @@ export function WholeCycleCalendar({ data }: { data: CalendarData }) {
 
 function Grid({
 	model,
-	weeks,
-	month,
+	detailed,
 	onCreate,
 }: {
 	model: Model;
-	weeks: string[][];
-	/** Con mes, cada día muestra sus áreas; sin él, solo las cifras. */
-	month?: string;
+	detailed: boolean;
 	onCreate?: (date: string) => void;
 }) {
+	const weeks = weeksBetween(model.cycle.startsOn, model.cycle.endsOn);
 	const [picked, setPicked] = useState<string | null>(null);
 	return (
 		<>
@@ -233,8 +165,7 @@ function Grid({
 								key={date}
 								model={model}
 								date={date}
-								detailed={month !== undefined}
-								inMonth={month === undefined || date.startsWith(month)}
+								detailed={detailed}
 								onOpen={() => setPicked(date)}
 							/>
 						))}
@@ -264,13 +195,11 @@ function DayCell({
 	model,
 	date,
 	detailed,
-	inMonth,
 	onOpen,
 }: {
 	model: Model;
 	date: string;
 	detailed: boolean;
-	inMonth: boolean;
 	onOpen: () => void;
 }) {
 	const { data, cycle, calendar } = model;
@@ -281,9 +210,6 @@ function DayCell({
 	const isToday = date === data.today;
 	const number = Number(date.slice(8));
 	const edge = "min-w-0 border-r border-rule nth-[7n]:border-r-0";
-	const size = detailed ? "min-h-19 md:min-h-40" : "min-h-19 md:min-h-24";
-
-	if (!inMonth) return <div aria-hidden="true" className={cx(edge, size, "bg-paper-sunk/60")} />;
 
 	const counted = done > 0 || status === "below" || status === "today";
 	const label = `${WEEKDAY_LABELS[isoWeekday(date)]} ${formatIsoDay(date)}`;
@@ -304,8 +230,7 @@ function DayCell({
 			aria-current={isToday ? "date" : undefined}
 			className={cx(
 				edge,
-				size,
-				"flex flex-col gap-1 p-1.5 text-left transition-colors duration-(--duration-quick) hover:bg-highlight/50 md:gap-1.5 md:p-2.5",
+				"flex min-h-19 md:min-h-24 flex-col gap-1 p-1.5 text-left transition-colors duration-(--duration-quick) hover:bg-highlight/50 md:gap-1.5 md:p-2.5",
 				"focus-visible:relative focus-visible:z-1 focus-visible:shadow-[inset_0_0_0_2px_var(--color-ink)] focus-visible:outline-none",
 				status === "met" && "bg-ok-wash",
 				status === "below" && "bg-pending-wash",
@@ -325,8 +250,11 @@ function DayCell({
 					)}
 				>
 					{number}
-					{!detailed && number === 1 && (
-						<span className="max-md:sr-only"> {SHORT_MONTHS[Number(date.slice(5, 7)) - 1]}</span>
+					{(number === 1 || date === cycle.startsOn) && (
+						<span className={cx("font-sans text-2xs", number !== 1 && "max-md:sr-only")}>
+							{" "}
+							{SHORT_MONTHS[Number(date.slice(5, 7)) - 1]}
+						</span>
 					)}
 				</span>
 				{mark && (

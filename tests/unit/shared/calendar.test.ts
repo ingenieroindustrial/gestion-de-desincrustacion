@@ -1,10 +1,5 @@
 import { describe, expect, it } from "vite-plus/test";
-import {
-	type CycleCalendarInput,
-	cycleCalendar,
-	monthsBetween,
-	weeksBetween,
-} from "../../../src/shared/index.ts";
+import { type CycleCalendarInput, cycleCalendar, weeksBetween } from "../../../src/shared/index.ts";
 
 /** Dos semanas: lunes 4 a viernes 15 de enero de 2027, con el lunes 11 festivo. Nueve días hábiles. */
 const calendar = (
@@ -90,16 +85,11 @@ describe("calendario del ciclo (ADR 0049)", () => {
 	});
 });
 
-describe("semanas y meses", () => {
+describe("semanas", () => {
 	it("las semanas van de lunes a domingo y cubren el rango", () => {
 		const weeks = weeksBetween("2027-01-01", "2027-01-31");
 		expect(weeks).toHaveLength(5);
 		expect(weeks[0]?.[0]).toBe("2026-12-28");
 		expect(weeks.at(-1)?.[6]).toBe("2027-01-31");
-	});
-	it("los meses pasan de un año a otro", () => {
-		expect(monthsBetween("2026-12-02", "2027-01-15")).toEqual(["2026-12", "2027-01"]);
-		expect(monthsBetween("2027-01-31", "2027-03-01")).toEqual(["2027-01", "2027-02", "2027-03"]);
-		expect(monthsBetween("2027-01-04", "2027-01-15")).toEqual(["2027-01"]);
 	});
 });

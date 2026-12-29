@@ -6,7 +6,7 @@ import { cx } from "../../ui/cx.ts";
 import { Message } from "../../ui/Message.tsx";
 import { SkeletonList } from "../../ui/motion.tsx";
 import { type UnitProgress, useCycleCalendar } from "../schedule/api.ts";
-import { calendarModel, WholeCycleCalendar } from "../schedule/CycleCalendar.tsx";
+import { calendarModel, CycleCalendar } from "../schedule/CycleCalendar.tsx";
 import { areaCount } from "../schedule/cycle-text.ts";
 
 const oneDecimal = new Intl.NumberFormat("es-CO", { maximumFractionDigits: 1 });
@@ -73,7 +73,7 @@ export function CycleStatus({
 					/>
 				</dl>
 			)}
-			<WholeCycleCalendar data={data} />
+			<CycleCalendar data={data} />
 			<section aria-labelledby="por-servicio" className="flex flex-col gap-3">
 				<h2 id="por-servicio" className="text-lg font-semibold">
 					Avance por servicio
