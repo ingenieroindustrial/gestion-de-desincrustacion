@@ -6,6 +6,7 @@ if (!BASE_URL) throw new Error("Falta PREVIEW_URL con la dirección de la previe
 
 export default defineConfig({
 	testDir: "tests/smoke",
+	globalSetup: "./tests/smoke/wait-for-deploy.ts",
 	workers: 1,
 	retries: 2,
 	timeout: 30_000,
