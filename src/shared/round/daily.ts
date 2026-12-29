@@ -3,7 +3,6 @@ import {
 	type RoundContent,
 	roundGaps,
 	type RoundReadingsStatus,
-	SIGNATURE_ROLES,
 	type SignatureRole,
 } from "./schemas.ts";
 
@@ -62,7 +61,7 @@ export interface DailySummary {
 	/** La primera hora de inicio y la última hora final entre las visitas. */
 	startTime: string | null;
 	endTime: string | null;
-	/** Con una sola visita, su ubicación; con varias, los códigos (el detalle va en cada bloque). */
+	/** Las ubicaciones escritas en las rondas, sin repetir; vacío si nadie escribió ninguna. */
 	locations: string[];
 	otherNotes: string | null;
 	/** Sí solo si todas respondieron que sí; No si alguna respondió que no. */
@@ -90,9 +89,7 @@ export function dailySummary(visits: readonly DailyVisit[]): DailySummary {
 	return {
 		startTime: starts[0] ?? null,
 		endTime: ends.at(-1) ?? null,
-		locations: visits.map((v) =>
-			visits.length > 1 ? v.order.assetCode : (v.round?.specificLocation ?? v.order.assetCode),
-		),
+		locations: [...new Set(rounds.flatMap((r) => r.specificLocation || []))],
 		otherNotes: texts((r) => r.otherNotes),
 		batteryConnected: answers.includes(false) ? false : answers.includes(null) ? null : true,
 		batteryReason: texts((r) => r.batteryReason),
@@ -126,6 +123,16 @@ export function dailyRole<V extends DailyVisit>(
 export const dailyIncomplete = <V extends DailyVisit>(visits: readonly V[]): V[] =>
 	visits.filter((v) => v.round === null || roundGaps(v.round).length > 0);
 
-/** ¿Falta alguna de las tres firmas en la hoja? */
-export const dailyUnsigned = (visits: readonly DailyVisit[]): boolean =>
-	SIGNATURE_ROLES.some((role) => dailyRole(visits, role).unsigned.length > 0);
+/** ¿Ya firmaron en todas las visitas quien entrega y quien recibe? Solo entonces se revisa. */
+export const readyForReview = (visits: readonly DailyVisit[]): boolean =>
+	(["delivered", "received"] as const).every(
+		(role) => dailyRole(visits, role).unsigned.length === 0,
+	);
+
+/** Qué le falta a la hoja: firmarla, revisarla o nada. */
+export const dailyPending = (visits: readonly DailyVisit[]): "sign" | "review" | null =>
+	!readyForReview(visits)
+		? "sign"
+		: dailyRole(visits, "reviewed").unsigned.length > 0
+			? "review"
+			: null;

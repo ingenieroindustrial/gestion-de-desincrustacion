@@ -481,7 +481,7 @@ export const dashboardRoutes = new Hono<AppEnv>()
 				SELECT f.level, f.name AS floor, u.id AS unitId, u.name AS unit, a.id AS assetId, a.code, a.name,
 					a.isolation_flag AS isolation, l.id AS orderId, l.code AS orderCode, l.status, l.scheduled_date AS scheduledDate,
 					(l.status = 'scheduled' AND l.scheduled_date < ?2) AS overdue,
-					(SELECT CASE WHEN SUM(r.meets = 0 AND COALESCE(r.retest_meets, 0) = 0) > 0 THEN 'fail'
+					(SELECT CASE WHEN SUM(r.meets = 0 AND COALESCE(r.retest_meets, 0) = 0 AND COALESCE(r.third_meets, 0) = 0) > 0 THEN 'fail'
 						WHEN COUNT(*) > 0 THEN 'pass' END
 						FROM rounds o JOIN round_readings r ON r.round_id = o.id WHERE o.work_order_id = l.id) AS atp
 				FROM assets a JOIN units u ON u.id = a.unit_id JOIN floors f ON f.id = u.floor_id

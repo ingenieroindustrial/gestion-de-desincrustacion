@@ -43,6 +43,8 @@ const content: RoundContent = {
 			meets: true,
 			retestRlu: null,
 			retestMeets: null,
+			thirdRlu: null,
+			thirdMeets: null,
 			notes: null,
 		},
 	],
@@ -59,7 +61,7 @@ describe("contenido de la ronda (ADR 0029)", () => {
 		});
 		expect(parsed.otherNotes).toBeNull();
 		expect(parsed.equipment[0]).toMatchObject({ name: "Monitor", serial: null, notes: null });
-		expect(roundContentSchema.safeParse({ ...content, specificLocation: " " }).success).toBe(false);
+		expect(roundContentSchema.safeParse({ ...content, specificLocation: " " }).success).toBe(true);
 		expect(roundContentSchema.safeParse({ ...content, equipment: [{ name: "" }] }).success).toBe(
 			false,
 		);
@@ -98,6 +100,12 @@ describe("contenido de la ronda (ADR 0029)", () => {
 		expect(parse({ retestRlu: 40, retestMeets: true }).success).toBe(true);
 		expect(parse({ retestRlu: 40 }).error?.issues[0]?.path).toEqual(["readings", 0, "retestMeets"]);
 		expect(parse({ meets: true, retestRlu: 40, retestMeets: true }).success).toBe(false);
+		const second = { retestRlu: 90, retestMeets: false };
+		expect(parse({ ...second, thirdRlu: 30, thirdMeets: true }).success).toBe(true);
+		expect(parse({ ...second, thirdRlu: 30 }).success).toBe(false);
+		expect(
+			parse({ retestRlu: 40, retestMeets: true, thirdRlu: 30, thirdMeets: true }).success,
+		).toBe(false);
 		expect(parse({ rlu: -1 }).success).toBe(false);
 		expect(parse({ rlu: 10.5 }).success).toBe(false);
 	});
@@ -106,6 +114,7 @@ describe("contenido de la ronda (ADR 0029)", () => {
 		expect(readingMeets({ meets: true, retestMeets: null })).toBe(true);
 		expect(readingMeets({ meets: false, retestMeets: true })).toBe(true);
 		expect(readingMeets({ meets: false, retestMeets: false })).toBe(false);
+		expect(readingMeets({ meets: false, retestMeets: false, thirdMeets: true })).toBe(true);
 		expect(readingMeets({ meets: false, retestMeets: null })).toBe(false);
 	});
 
@@ -141,6 +150,8 @@ describe("contenido de la ronda (ADR 0029)", () => {
 describe("huella de la ronda", () => {
 	it("no depende del orden de las claves ni de campos ajenos al formato", async () => {
 		const a = canonicalJson(roundHashInput("DES-1", content));
+		// Lo firmado antes de permitir la tercera medición conserva su huella.
+		expect(a).not.toContain("third");
 		const shuffled = Object.fromEntries(
 			Object.entries({ ...content, filledBy: "x" }).reverse(),
 		) as RoundContent;

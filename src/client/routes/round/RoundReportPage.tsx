@@ -1,5 +1,6 @@
 import {
 	ArrowLeftIcon,
+	FilePdfIcon,
 	FileTextIcon,
 	FlaskIcon,
 	NotePencilIcon,
@@ -7,14 +8,14 @@ import {
 } from "@phosphor-icons/react";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { createPortal, flushSync } from "react-dom";
 import { formatInteger, formatIsoDay } from "../../../shared/format.ts";
 import {
 	type DailyReport,
 	dailyReports,
 	dailyRole,
-	dailyUnsigned,
+	dailyPending,
 } from "../../../shared/round/daily.ts";
 import { readingMeets, readingsStatus, SIGNATURE_ROLES } from "../../../shared/round/schemas.ts";
 import { monthRange } from "../../../shared/scheduling/days.ts";
@@ -35,7 +36,7 @@ import { ROUNDS_KEY } from "./api.ts";
 import { DailySignatures } from "./DailySignatures.tsx";
 import { RoundSheet, type SheetVisit } from "./RoundSheet.tsx";
 
-type View = "visits" | "missing" | "unsigned" | "sheets";
+type View = "visits" | "missing" | "unsigned" | "review" | "sheets";
 
 export interface RoundReportSearch extends PlaceFilter {
 	/** Órdenes separadas por comas; sin ellas, se usa el rango de fechas. */
@@ -72,6 +73,9 @@ async function fetchVisits(params: URLSearchParams) {
 }
 
 /** Nombre de la hoja: el área, o la que contiene al equipo. */
+/** Un código como parte del nombre de un archivo. */
+const fileSafe = (text: string) => text.replace(/[^\p{L}\p{N}-]+/gu, "-");
+
 const placeOf = ({ order }: Visit) =>
 	order.roomId
 		? `${order.roomCode} · ${order.roomName}`
@@ -99,6 +103,7 @@ export function RoundReportPage({
 	const to = search.to ?? month.to;
 	// Una ronda abierta por su enlace va directo a la hoja.
 	const view = search.view ?? (search.ids ? "sheets" : "visits");
+	const pending = view === "unsigned" ? "sign" : view === "review" ? "review" : null;
 	const params = new URLSearchParams();
 	if (search.ids) params.set("ids", search.ids);
 	else {
@@ -108,6 +113,8 @@ export function RoundReportPage({
 			const value = search[key];
 			if (value) params.set(key, value);
 		}
+		// El servidor aparta las pendientes: así un rango largo no las deja fuera del tope.
+		if (pending) params.set("pending", pending);
 	}
 	const invalid = !search.ids && from > to;
 	const report = useQuery({
@@ -117,9 +124,38 @@ export function RoundReportPage({
 	});
 	const visits = useMemo(() => report.data?.items ?? [], [report.data]);
 	const reports = useMemo(() => dailyReports(visits), [visits]);
-	const unsigned = useMemo(() => reports.filter((r) => dailyUnsigned(r.visits)), [reports]);
-	const sheets = view === "sheets" || view === "unsigned";
+	const shown = useMemo(
+		() => (pending ? reports.filter((r) => dailyPending(r.visits) === pending) : reports),
+		[reports, pending],
+	);
+	const sheets = view === "sheets" || pending !== null;
 	const missing = visits.filter((v) => !v.round?.readings.length).length;
+
+	const [pdf, setPdf] = useState<{ done: number; failed?: boolean } | null>(null);
+	const downloadPdf = async () => {
+		setPdf({ done: 0 });
+		try {
+			const [{ sheetsPdf }, { download }] = await Promise.all([
+				import("./sheet-pdf.ts"),
+				import("../catalog/import/excel.ts"),
+			]);
+			if (!sheets) flushSync(() => onSearch({ view: "sheets" }));
+			// Un cuadro después, con las hojas ya en la página.
+			await new Promise((resolve) => window.setTimeout(resolve, 100));
+			const nodes = [...document.querySelectorAll(".round-preview .round-sheet")];
+			if (nodes.length === 0) throw new Error("No hay hojas en la página");
+			const [only] = shown.length === 1 ? shown : [];
+			const name = only?.visits[0]
+				? `ronda_${fileSafe(only.visits[0].order.roomCode ?? only.visits[0].order.assetCode)}_${only.date}`
+				: `rondas_${from}_${to}`;
+			const blob = await sheetsPdf(nodes, name, (done) => setPdf({ done }));
+			download(blob, `${name}.pdf`);
+			setPdf(null);
+		} catch {
+			setPdf({ done: 0, failed: true });
+		}
+	};
+	const working = pdf !== null && !pdf.failed;
 
 	const print = () => {
 		if (!sheets) flushSync(() => onSearch({ view: "sheets" }));
@@ -139,8 +175,22 @@ export function RoundReportPage({
 							<ArrowLeftIcon aria-hidden="true" size={18} />
 							Volver a Ronda
 						</Link>
-						<Button icon={<PrinterIcon size={18} />} onClick={print} disabled={visits.length === 0}>
-							Imprimir o guardar PDF
+						<Button
+							variant="secondary"
+							icon={<PrinterIcon size={18} />}
+							onClick={print}
+							disabled={shown.length === 0 || working}
+						>
+							Imprimir
+						</Button>
+						<Button
+							icon={<FilePdfIcon size={18} />}
+							onClick={() => void downloadPdf()}
+							disabled={shown.length === 0 || working}
+						>
+							{working
+								? `Preparando ${pdf.done} de ${formatInteger(shown.length)}…`
+								: "Descargar PDF"}
 						</Button>
 					</>
 				}
@@ -149,6 +199,11 @@ export function RoundReportPage({
 				la suya.
 			</PageHeader>
 			<div className="flex flex-col gap-6 px-4 py-6 md:px-8">
+				{pdf?.failed && (
+					<Message tone="fail" title="No se pudo preparar el PDF">
+						Revisa la conexión e intenta de nuevo.
+					</Message>
+				)}
 				{!search.ids && !search.roomId && (
 					<section aria-label="Filtros" className="controls flex flex-wrap items-end gap-3">
 						<Field
@@ -191,13 +246,20 @@ export function RoundReportPage({
 									{ value: "visits", label: "Visitas" },
 									{ value: "missing", label: "Sin luminometría" },
 									{ value: "unsigned", label: "Por firmar" },
+									{ value: "review", label: "Por revisar" },
 									{ value: "sheets", label: "Hojas del formato" },
 								]}
 							/>
 							<p className="wide text-sm text-graphite" aria-live="polite">
-								{plural(visits.length, "visita realizada", "visitas realizadas")} en{" "}
-								{plural(reports.length, "hoja", "hojas")} · {formatInteger(missing)} sin
-								luminometría
+								{pending ? (
+									`${plural(shown.length, "hoja", "hojas")} por ${pending === "sign" ? "firmar" : "revisar"}`
+								) : (
+									<>
+										{plural(visits.length, "visita realizada", "visitas realizadas")} en{" "}
+										{plural(reports.length, "hoja", "hojas")} · {formatInteger(missing)} sin
+										luminometría
+									</>
+								)}
 							</p>
 						</div>
 						{report.data?.truncated && (
@@ -208,12 +270,14 @@ export function RoundReportPage({
 								Acorta las fechas o elige un servicio para ver las demás.
 							</Message>
 						)}
-						{view === "unsigned" && unsigned.length === 0 ? (
-							<EmptyState title="Todo está firmado">
-								Las hojas de estas fechas ya tienen sus tres firmas.
+						{pending && shown.length === 0 ? (
+							<EmptyState title={pending === "sign" ? "No falta firmar" : "No falta revisar"}>
+								{pending === "sign"
+									? "Las hojas de estas fechas ya tienen la firma de quien entrega y de quien recibe."
+									: "Ninguna hoja de estas fechas espera la firma de quien revisa."}
 							</EmptyState>
 						) : sheets ? (
-							<Sheets reports={view === "unsigned" ? unsigned : reports} canWrite={canWrite} />
+							<Sheets reports={shown} canWrite={canWrite} />
 						) : (
 							<ReportDays reports={reports} onlyMissing={view === "missing"} canWrite={canWrite} />
 						)}
@@ -359,7 +423,15 @@ function VisitRow({ visit, canWrite }: { visit: Visit; canWrite: boolean }) {
 				)}
 			</div>
 			<RoundBadge
-				round={round ? (o.status === "closed" ? "signed" : "draft") : "none"}
+				round={
+					!round
+						? "none"
+						: o.status !== "closed"
+							? "draft"
+							: round.signatures.some((s) => s.role === "reviewed")
+								? "signed"
+								: "review"
+				}
 				signatures={signatures}
 			/>
 			<Link

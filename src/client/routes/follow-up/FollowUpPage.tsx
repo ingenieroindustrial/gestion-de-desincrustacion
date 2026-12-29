@@ -249,7 +249,13 @@ export function FollowUpPage() {
 					<Tile label="Puntuales" value={counts?.urgent ?? 0} Icon={SirenIcon} i={2} />
 					<Link
 						to="/ronda"
-						search={{ ver: counts?.unsigned ? "sign" : "fill" }}
+						search={{
+							ver: counts?.unsigned
+								? "sign"
+								: counts?.unfilled || !counts?.unreviewed
+									? "fill"
+									: "review",
+						}}
 						className="lift rounded-md text-ink no-underline max-lg:col-span-2"
 					>
 						<Tile
@@ -257,9 +263,13 @@ export function FollowUpPage() {
 							value={counts?.unsigned ?? 0}
 							Icon={SignatureIcon}
 							detail={
-								counts?.unfilled
-									? `${formatInteger(counts.unfilled)} ${counts.unfilled === 1 ? "realizada" : "realizadas"} sin llenar`
-									: undefined
+								[
+									counts?.unreviewed && `${formatInteger(counts.unreviewed)} por revisar`,
+									counts?.unfilled &&
+										`${formatInteger(counts.unfilled)} ${counts.unfilled === 1 ? "realizada" : "realizadas"} sin llenar`,
+								]
+									.filter(Boolean)
+									.join(" · ") || undefined
 							}
 							i={3}
 						/>

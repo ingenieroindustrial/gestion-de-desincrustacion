@@ -46,7 +46,9 @@ export function RoundRow({
 							? dueLabel(o.scheduledDate, today)
 							: formatIsoDay(o.scheduledDate)}
 					</span>
-					{o.round === "draft" && <RoundBadge round={o.round} signatures={o.signatures} />}
+					{(o.round === "draft" || o.round === "review") && (
+						<RoundBadge round={o.round} signatures={o.signatures} />
+					)}
 				</div>
 				<div className="flex flex-wrap gap-2 max-lg:col-span-full max-sm:grid max-sm:grid-cols-2">
 					{canFill && (

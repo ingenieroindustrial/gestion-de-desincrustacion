@@ -2,6 +2,7 @@ import { formatInteger, formatIsoDay } from "../../../shared/format.ts";
 import {
 	equipmentStateLabel,
 	readingMeets,
+	readingValues,
 	type RoundContent,
 } from "../../../shared/round/schemas.ts";
 import { MeetsTag } from "../../ui/StatusTag.tsx";
@@ -16,7 +17,7 @@ export function RoundSummary({ order, round }: { order: RoundOrder; round: Round
 					["Fecha", formatIsoDay(round.roundDate)],
 					["Horario", `${round.startTime ?? "—"} a ${round.endTime ?? "—"}`],
 					["Servicio", order.unitName],
-					["Ubicación", round.specificLocation],
+					["Ubicación", round.specificLocation || "—"],
 				].map(([label, value]) => (
 					<div key={label}>
 						<dt className="text-xs text-graphite">{label}</dt>
@@ -54,8 +55,7 @@ export function RoundSummary({ order, round }: { order: RoundOrder; round: Round
 							<span>
 								<span className="font-semibold">{r.surface}</span>
 								<span className="block font-mono text-xs">
-									{formatInteger(r.rlu)}
-									{r.retestRlu !== null && ` → ${formatInteger(r.retestRlu)}`} RLU
+									{readingValues(r).map(formatInteger).join(" → ")} RLU
 								</span>
 								{r.notes && <span className="block">{r.notes}</span>}
 							</span>

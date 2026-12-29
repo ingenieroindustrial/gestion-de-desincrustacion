@@ -33,6 +33,7 @@ import { idempotent } from "../http/idempotency.ts";
 import { ApiError, readJson } from "../http/problem.ts";
 import { sitesInScope } from "./catalog.ts";
 import { LAST_VISIT_SQL } from "./last-visit.ts";
+import { roundStateSql } from "./round-state.ts";
 import { maxBatchWriteShare, snapshots } from "./schedule-batches.ts";
 import { nextCodes } from "./work-orders.ts";
 
@@ -318,7 +319,7 @@ export const cycleRoutes = new Hono<AppEnv>()
 				.prepare(
 					`SELECT w.id, date(w.done_at, '-5 hours') AS date, w.kind, w.cycle_id IS ?1 AS inCycle,
 					a.code AS areaCode, a.name AS areaName, u.name AS unitName, f.name AS floorName,
-					CASE WHEN rd.id IS NULL THEN 'none' WHEN w.status = 'closed' THEN 'signed' ELSE 'draft' END AS round,
+					${roundStateSql("w")} AS round,
 					(SELECT COUNT(*) FROM round_signatures sg WHERE sg.round_id = rd.id AND sg.voided_at IS NULL) AS signatures
 					FROM work_orders w ${PLACE} LEFT JOIN rounds rd ON rd.work_order_id = w.id
 					WHERE (w.cycle_id = ?1 OR (w.done_at >= ?2 AND w.done_at < ?3)) AND f.site_id = ?4

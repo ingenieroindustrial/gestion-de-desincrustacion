@@ -26,6 +26,7 @@ import { idempotent } from "../http/idempotency.ts";
 import { ApiError, readJson } from "../http/problem.ts";
 import { sitesInScope } from "./catalog.ts";
 import { LAST_VISIT_SQL } from "./last-visit.ts";
+import { roundStateFilter, roundStateSql } from "./round-state.ts";
 
 const PAGE = 100;
 const NOW = "strftime('%Y-%m-%dT%H:%M:%fZ','now')";
@@ -102,11 +103,7 @@ export async function nextCodes(db: D1, year: number, count: number): Promise<st
 	return Array.from({ length: count }, (_, i) => workOrderCode(year, last - count + 1 + i));
 }
 
-const ROUND_FILTER: Record<NonNullable<WorkOrderQuery["round"]>, string> = {
-	none: "rd.id IS NULL",
-	draft: "rd.id IS NOT NULL AND wo.status <> 'closed'",
-	signed: "rd.id IS NOT NULL AND wo.status = 'closed'",
-};
+const ROUND_FILTER = roundStateFilter("wo");
 
 // ── Listado ────────────────────────────────────────────────────────────────
 
@@ -421,7 +418,7 @@ export const workOrderRoutes = new Hono<AppEnv>()
 				wo.batch_id AS batchId, wo.asset_id AS assetId, a.code AS assetCode, a.name AS assetName,
 				wo.cycle_id AS cycleId, NULLIF(${LAST_VISIT_SQL}, '') AS lastVisit, a.unit_id AS unitId, u.name AS unitName, f.name AS floorName, f.site_id AS siteId,
 				wo.done_at AS doneAt, us.full_name AS doneByName, wo.closed_at AS closedAt,
-				CASE WHEN rd.id IS NULL THEN 'none' WHEN wo.status = 'closed' THEN 'signed' ELSE 'draft' END AS round,
+				${roundStateSql("wo")} AS round,
 				(SELECT COUNT(*) FROM round_signatures sg WHERE sg.round_id = rd.id AND sg.voided_at IS NULL) AS signatures,
 				${col} AS sortValue
 				${from} WHERE ${pageWhere.join(" AND ")}
@@ -602,7 +599,7 @@ export const workOrderRoutes = new Hono<AppEnv>()
 		}
 		return c.json(result);
 	})
-	/** Cuentas de Seguimiento Biomédica: pendientes, vencidas, puntuales y rondas por firmar o por llenar. */
+	/** Cuentas de Seguimiento Biomédica: pendientes, vencidas, puntuales y rondas por firmar, por revisar o por llenar. */
 	.get("/summary", async (c) => {
 		const user = c.get("user");
 		requireAny(user, READ_ORDERS);
@@ -618,6 +615,7 @@ export const workOrderRoutes = new Hono<AppEnv>()
 				SUM(wo.status = 'scheduled' AND wo.kind <> 'scheduled') AS urgent,
 				SUM(wo.status IN ('done', 'closed') AND date(wo.done_at, '-5 hours') = ?1) AS doneToday,
 				SUM(wo.status <> 'cancelled' AND ${ROUND_FILTER.draft}) AS unsigned,
+				SUM(${ROUND_FILTER.review}) AS unreviewed,
 				SUM(wo.status = 'done' AND ${ROUND_FILTER.none}) AS unfilled
 				FROM work_orders wo JOIN assets a ON a.id = wo.asset_id JOIN units u ON u.id = a.unit_id
 				JOIN floors f ON f.id = u.floor_id LEFT JOIN rounds rd ON rd.work_order_id = wo.id

@@ -104,11 +104,11 @@ describe("agregados diarios (ADR 0024)", () => {
 			VALUES ('o1', 'w1', '2026-11-02', 'Hab 1', ?1, '2026-11-02T15:00:00Z', '2026-11-02T15:00:00Z')`,
 			userId,
 		);
-		const reading = `INSERT INTO round_readings (id, round_id, sort_order, surface, rlu, meets, retest_rlu, retest_meets)
-			VALUES (?, 'o1', ?, ?, ?, ?, ?, ?)`;
-		await run(reading, "r1", 0, "Baranda", 900, 0, 40, 1);
-		await run(reading, "r2", 1, "Manija", 30, 1, null, null);
-		await run(reading, "r3", 2, "Grifería", 700, 0, 500, 0);
+		const reading = `INSERT INTO round_readings (id, round_id, sort_order, surface, rlu, meets, retest_rlu, retest_meets, third_rlu, third_meets)
+			VALUES (?, 'o1', ?, ?, ?, ?, ?, ?, ?, ?)`;
+		await run(reading, "r1", 0, "Baranda", 900, 0, 90, 0, 40, 1);
+		await run(reading, "r2", 1, "Manija", 30, 1, null, null, null, null);
+		await run(reading, "r3", 2, "Grifería", 700, 0, 500, 0, 400, 0);
 		await run("UPDATE rounds SET updated_at = '2026-11-02T15:01:00Z' WHERE id = 'o1'");
 		await recomputeDirtyKpis(env.DB, 50);
 		expect((await daily("atp_first_pass"))[0]).toEqual({

@@ -45,7 +45,6 @@ export interface RoundDetail {
 	order: RoundOrder;
 	round: StoredRound | null;
 	suggestions: {
-		specificLocation: string;
 		equipment: { name: string; serial: string | null }[];
 		surfaces: string[];
 		/** Equipos del grupo del área. Falta en las copias guardadas sin conexión antes del ADR 0048. */

@@ -21,6 +21,13 @@ export const SIGNATURE_ROLE_LABELS: Record<SignatureRole, string> = {
 	reviewed: "Revisado por",
 };
 
+/**
+ * En qué va la ronda de una orden: sin llenar, por firmar, por revisar (ya firmaron quien entrega y
+ * quien recibe) o firmada por los tres.
+ */
+export const ROUND_STATES = ["none", "draft", "review", "signed"] as const;
+export type RoundState = (typeof ROUND_STATES)[number];
+
 const optional = (max: number) =>
 	z
 		.string()
@@ -65,6 +72,12 @@ export const roundReadingSchema = z
 			.boolean()
 			.nullish()
 			.transform((v) => v ?? null),
+		/** Tercera medición, si la segunda tampoco cumplió. */
+		thirdRlu: rlu.nullish().transform((v) => v ?? null),
+		thirdMeets: z
+			.boolean()
+			.nullish()
+			.transform((v) => v ?? null),
 		notes: optional(300),
 	})
 	.refine((r) => (r.retestRlu === null) === (r.retestMeets === null), {
@@ -74,6 +87,14 @@ export const roundReadingSchema = z
 	.refine((r) => r.retestRlu === null || !r.meets, {
 		path: ["retestRlu"],
 		message: "Solo se mide de nuevo una superficie que no cumplió.",
+	})
+	.refine((r) => (r.thirdRlu === null) === (r.thirdMeets === null), {
+		path: ["thirdMeets"],
+		message: "Indica el valor y si cumple en la tercera medición.",
+	})
+	.refine((r) => r.thirdRlu === null || r.retestMeets === false, {
+		path: ["thirdRlu"],
+		message: "Solo se mide por tercera vez si la segunda medición no cumplió.",
 	});
 export type RoundReading = z.infer<typeof roundReadingSchema>;
 
@@ -81,11 +102,8 @@ export const roundContentSchema = z.object({
 	roundDate: isoDateSchema,
 	startTime: hhmmSchema.nullable(),
 	endTime: hhmmSchema.nullable(),
-	specificLocation: z
-		.string()
-		.trim()
-		.min(1, "Escribe la ubicación específica.")
-		.max(120, "El texto es muy largo."),
+	/** La escribe la persona; en blanco no impide guardar ni firmar. */
+	specificLocation: z.string().trim().max(120, "El texto es muy largo."),
 	equipment: z.array(roundEquipmentSchema).max(60, "Máximo 60 equipos por ronda."),
 	otherNotes: optional(1500),
 	readings: z.array(roundReadingSchema).max(60, "Máximo 60 superficies por ronda."),
@@ -154,15 +172,18 @@ export function roundGaps(r: Signable): string[] {
 	});
 }
 
-/** ¿La superficie quedó conforme al final? Cuenta la segunda medición si existe. */
-export const readingMeets = (r: Pick<RoundReading, "meets" | "retestMeets">) =>
-	r.meets || r.retestMeets === true;
+type Results = Pick<RoundReading, "meets" | "retestMeets"> &
+	Partial<Pick<RoundReading, "thirdMeets">>;
+/** ¿La superficie quedó conforme al final? Cuentan la segunda y la tercera medición si existen. */
+export const readingMeets = (r: Results) =>
+	r.meets || r.retestMeets === true || r.thirdMeets === true;
+/** Los valores medidos, en orden. */
+export const readingValues = (r: Pick<RoundReading, "rlu" | "retestRlu" | "thirdRlu">): number[] =>
+	[r.rlu, r.retestRlu, r.thirdRlu].filter((v) => typeof v === "number");
 
 export type RoundReadingsStatus = "none" | "ok" | "fail";
 /** Resultado de la luminometría de una ronda: sin mediciones, todo cumple o algo no cumple. */
-export const readingsStatus = (
-	readings: readonly Pick<RoundReading, "meets" | "retestMeets">[],
-): RoundReadingsStatus =>
+export const readingsStatus = (readings: readonly Results[]): RoundReadingsStatus =>
 	readings.length === 0 ? "none" : readings.every(readingMeets) ? "ok" : "fail";
 
 /** Texto del estado de un equipo; sin revisar se deja una raya. */
@@ -233,6 +254,8 @@ export const roundHashInput = (orderCode: string, r: RoundContent) => ({
 		meets: x.meets,
 		retestRlu: x.retestRlu,
 		retestMeets: x.retestMeets,
+		// Solo si existe: la huella de lo firmado antes de permitir la tercera medición no cambia.
+		...(typeof x.thirdRlu === "number" && { thirdRlu: x.thirdRlu, thirdMeets: x.thirdMeets }),
 		notes: x.notes,
 	})),
 	batteryConnected: r.batteryConnected,

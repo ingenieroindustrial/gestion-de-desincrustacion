@@ -58,6 +58,16 @@ describe("equipos por área", () => {
 		});
 	});
 
+	it("un área que es un equipo no se agrega a sí misma si tiene grupo", async () => {
+		await createOrder("we", { asset: "e2" });
+		expect((await suggestions("we")).equipment).toHaveLength(1);
+		const { id } =
+			(await one<{ id: string }>("SELECT id FROM equipment_groups WHERE name = 'UCI'")) ?? {};
+		await run("UPDATE assets SET equipment_group_id = ? WHERE id = 'e2'", id);
+		expect((await suggestions("we")).equipment).toEqual([{ name: "Ventilador", serial: null }]);
+		await run("UPDATE assets SET equipment_group_id = NULL WHERE id = 'e2'");
+	});
+
 	it("volver a importar actualiza la lista y respeta lo que se asignó a mano", async () => {
 		const groups = (await (
 			await admin.request("GET", "/api/v1/catalog/equipment-groups")

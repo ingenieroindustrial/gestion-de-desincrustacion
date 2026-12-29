@@ -24,6 +24,7 @@ import {
 	addEquipment,
 	type DraftErrors,
 	type EquipmentDraft,
+	needsThird,
 	newReading,
 	type ReadingDraft,
 	removeEquipment,
@@ -133,28 +134,36 @@ function AddEquipment({
 	own: RoundDetail["suggestions"]["equipment"];
 	area: readonly string[];
 	present: readonly EquipmentDraft[];
-	onAdd: (equipment: { name: string; serial: string }) => void;
+	onAdd: (name: string, source: string) => void;
 }) {
 	const [chosen, setChosen] = useState("");
 	const day = useQuery(dayEquipmentQuery(orderId, date));
 	const idOf = (e: { name: string; serial: string | null }) => `${e.serial ?? ""}|${e.name}`;
-	const added = new Set(present.map(idOf));
-	const choices = new Map(
-		[
-			...own
-				.filter((e) => e.serial || !area.includes(e.name))
-				.map((e) => ({
-					...e,
-					label: [e.serial, e.name, "de esta visita"].filter(Boolean).join(" · "),
-				})),
-			...area.map((name) => ({ name, serial: null, label: `${name} · de esta área` })),
-			...(day.data?.items ?? []).map((e) => ({
+	const options = [
+		...own
+			.filter((e) => e.serial || !area.includes(e.name))
+			.map((e) => ({
 				...e,
-				label: `${e.code} · ${e.name} · ${e.unitName}`,
+				label: [e.serial, e.name, "de esta visita"].filter(Boolean).join(" · "),
 			})),
-		]
-			// De un equipo del área se puede agregar más de uno.
-			.filter((e) => (!e.serial && area.includes(e.name)) || !added.has(idOf(e)))
+		...area.map((name) => ({ name, serial: null, label: `${name} · de esta área` })),
+		...(day.data?.items ?? []).map((e) => ({
+			...e,
+			label: `${e.code} · ${e.name} · ${e.unitName}`,
+		})),
+	];
+	const added = new Set(present.map((e) => e.source));
+	const units = (name: string, list: readonly { name: string }[]) =>
+		list.filter((e) => areaEquipmentOf(e.name, [name]) !== null).length;
+	const choices = new Map(
+		options
+			// De un equipo del área se puede agregar más de uno; de los demás, los que haya en la lista. El
+			// SN lo escribe la persona, así que se cuentan por nombre.
+			.filter(
+				(e) =>
+					area.includes(e.name) ||
+					(!added.has(idOf(e)) && units(e.name, present) < units(e.name, options)),
+			)
 			.map((e) => [idOf(e), e]),
 	);
 	const pick = choices.get(chosen);
@@ -189,12 +198,69 @@ function AddEquipment({
 				disabled={!pick}
 				onClick={() => {
 					if (!pick) return;
-					onAdd({ name: pick.name, serial: pick.serial ?? "" });
+					onAdd(pick.name, chosen);
 					setChosen("");
 				}}
 			>
 				Agregar equipo
 			</Button>
+		</div>
+	);
+}
+
+/** Otra medición de una superficie que no cumplió, después de limpiarla de nuevo. */
+function Remeasure({
+	title,
+	hint,
+	label,
+	legend,
+	field,
+	errors,
+	rlu,
+	meets,
+	suggested,
+	onChange,
+}: {
+	title: string;
+	hint: string;
+	label: string;
+	legend: string;
+	/** Prefijo de los dos campos en los errores: `readings.<key>.retest`. */
+	field: string;
+	errors: DraftErrors;
+	rlu: string;
+	meets: boolean | null;
+	suggested: (text: string) => boolean | null;
+	onChange: (rlu: string, meets: boolean | null) => void;
+}) {
+	return (
+		<div className="rise grid gap-4 rounded-lg bg-paper-sunk p-4 max-md:col-span-2 md:col-span-3 md:grid-cols-[1.4fr_0.8fr_1.2fr]">
+			<p className="self-center text-sm">
+				<span className="block font-semibold">{title}</span>
+				{hint}
+			</p>
+			<Field
+				label={label}
+				size="field"
+				inputMode="numeric"
+				suffix="RLU"
+				value={rlu}
+				onChange={(x) => {
+					const text = x.target.value.replace(/\D/g, "");
+					onChange(text, text === "" ? null : (suggested(text) ?? meets));
+				}}
+				data-field={`${field}Rlu`}
+				error={errors[`${field}Rlu`]}
+			/>
+			<Segmented
+				legend={legend}
+				size="field"
+				options={MEETS_OPTIONS}
+				value={asChoice(meets)}
+				onChange={(v) => onChange(rlu, v === "yes")}
+				data-field={`${field}Meets`}
+				error={errors[`${field}Meets`]}
+			/>
 		</div>
 	);
 }
@@ -220,18 +286,18 @@ export function RoundForm({
 	errors: DraftErrors;
 	rluLimit: number | null;
 	unitName: string;
-	/** En la lista solo van estados, luminometría y baterías; el resto se llena solo (ADR 0045). */
+	/** En la lista no van la fecha, las horas ni las observaciones (ADR 0045). */
 	compact?: boolean;
 	onChange: (patch: Partial<RoundDraft>) => void;
 }) {
 	const setEquipment = (key: string, patch: Partial<EquipmentDraft>) =>
 		onChange({ equipment: draft.equipment.map((e) => (e.key === key ? { ...e, ...patch } : e)) });
 	const isAdmin = rolesOf(useSession()).includes("admin");
-	const add = (equipment: { name: string; serial: string }) =>
-		onChange(addEquipment(draft, equipment, areaEquipment));
-	/** Un equipo del área que no está en el catálogo: se puede repetir y su serial se escribe. */
+	const add = (name: string, source?: string) =>
+		onChange(addEquipment(draft, name, areaEquipment, source));
+	/** Un equipo del área que no está en el catálogo se puede repetir. */
 	const ofArea = (e: EquipmentDraft) =>
-		ownEquipment.some((o) => o.serial && o.serial === e.serial && o.name === e.name)
+		ownEquipment.some((o) => o.serial && o.name === e.name)
 			? null
 			: areaEquipmentOf(e.name, areaEquipment);
 	const setReading = (key: string, patch: Partial<ReadingDraft>) =>
@@ -250,7 +316,7 @@ export function RoundForm({
 					className="px-3! text-base!"
 					icon={<PlusIcon size={20} />}
 					aria-label={`Agregar otro: ${base}`}
-					onClick={() => add({ name: base, serial: "" })}
+					onClick={() => add(base)}
 				>
 					{label}
 				</Button>
@@ -267,6 +333,28 @@ export function RoundForm({
 		>
 			<TrashIcon aria-hidden="true" size={22} />
 		</Button>
+	);
+
+	const location = (
+		<Field
+			label="Ubicación específica"
+			size="field"
+			value={draft.specificLocation}
+			onChange={(e) => onChange({ specificLocation: e.target.value })}
+			data-field="specificLocation"
+			error={errors.specificLocation}
+		/>
+	);
+	const serialField = (e: EquipmentDraft) => (
+		<Field
+			label="SN / Activo"
+			size="field"
+			value={e.serial}
+			autoComplete="off"
+			onChange={(x) => setEquipment(e.key, { serial: x.target.value })}
+			data-field={`equipment.${e.key}.serial`}
+			error={errors[`equipment.${e.key}.serial`]}
+		/>
 	);
 
 	const outside =
@@ -298,14 +386,7 @@ export function RoundForm({
 							error={errors.startTime}
 						/>
 						<Field label="Servicio" size="field" value={unitName} readOnly />
-						<Field
-							label="Ubicación específica"
-							size="field"
-							value={draft.specificLocation}
-							onChange={(e) => onChange({ specificLocation: e.target.value })}
-							data-field="specificLocation"
-							error={errors.specificLocation}
-						/>
+						{location}
 					</div>
 					{outside && (
 						<p role="status" className="text-sm font-semibold text-caution">
@@ -314,6 +395,7 @@ export function RoundForm({
 					)}
 				</Section>
 			)}
+			{compact && location}
 
 			<Section
 				title="Equipos revisados"
@@ -334,16 +416,14 @@ export function RoundForm({
 					>
 						<legend className="sr-only">Equipo {i + 1}</legend>
 						{compact ? (
-							<div className="col-span-2 flex items-center gap-1">
-								<p className="min-w-0 flex-1">
-									<span className="font-semibold">{e.name}</span>
-									{e.serial && (
-										<span className="block font-mono text-sm text-graphite">{e.serial}</span>
-									)}
-								</p>
-								{addAnother(e, "Otro")}
-								{removeRow(e, i)}
-							</div>
+							<>
+								<div className="col-span-2 flex items-center gap-1">
+									<p className="min-w-0 flex-1 font-semibold">{e.name}</p>
+									{addAnother(e, "Otro")}
+									{removeRow(e, i)}
+								</div>
+								<div className="col-span-2">{serialField(e)}</div>
+							</>
 						) : (
 							<>
 								<div className="col-span-2 flex items-end gap-2 xl:col-span-1">
@@ -359,15 +439,7 @@ export function RoundForm({
 									{removeRow(e, i)}
 								</div>
 								<div className="col-span-2 grid grid-cols-2 gap-3 md:gap-4 xl:col-span-1">
-									<Field
-										label="SN / Activo"
-										size="field"
-										value={e.serial}
-										readOnly={ofArea(e) === null}
-										onChange={(x) => setEquipment(e.key, { serial: x.target.value })}
-										data-field={`equipment.${e.key}.serial`}
-										error={errors[`equipment.${e.key}.serial`]}
-									/>
+									{serialField(e)}
 									<Field
 										label="# Reporta"
 										size="field"
@@ -528,37 +600,32 @@ export function RoundForm({
 							error={errors[`readings.${r.key}.meets`]}
 						/>
 						{r.meets === false && (
-							<div className="rise grid gap-4 rounded-lg bg-paper-sunk p-4 max-md:col-span-2 md:col-span-3 md:grid-cols-[1.4fr_0.8fr_1.2fr]">
-								<p className="self-center text-sm">
-									<span className="block font-semibold">Segunda medición</span>
-									Si limpiaron de nuevo, mide otra vez. El informe muestra los dos valores.
-								</p>
-								<Field
-									label="Nuevo valor"
-									size="field"
-									inputMode="numeric"
-									suffix="RLU"
-									value={r.retestRlu}
-									onChange={(x) => {
-										const text = x.target.value.replace(/\D/g, "");
-										setReading(r.key, {
-											retestRlu: text,
-											retestMeets: text === "" ? null : (suggested(text) ?? r.retestMeets),
-										});
-									}}
-									data-field={`readings.${r.key}.retestRlu`}
-									error={errors[`readings.${r.key}.retestRlu`]}
-								/>
-								<Segmented
-									legend="Resultado de la segunda"
-									size="field"
-									options={MEETS_OPTIONS}
-									value={asChoice(r.retestMeets)}
-									onChange={(v) => setReading(r.key, { retestMeets: v === "yes" })}
-									data-field={`readings.${r.key}.retestMeets`}
-									error={errors[`readings.${r.key}.retestMeets`]}
-								/>
-							</div>
+							<Remeasure
+								title="Segunda medición"
+								hint="Si limpiaron de nuevo, mide otra vez. El informe muestra los dos valores."
+								label="Nuevo valor"
+								legend="Resultado de la segunda"
+								field={`readings.${r.key}.retest`}
+								errors={errors}
+								rlu={r.retestRlu}
+								meets={r.retestMeets}
+								suggested={suggested}
+								onChange={(retestRlu, retestMeets) => setReading(r.key, { retestRlu, retestMeets })}
+							/>
+						)}
+						{needsThird(r) && (
+							<Remeasure
+								title="Tercera medición"
+								hint="La segunda tampoco cumplió. Si limpiaron otra vez, mide de nuevo. El informe muestra los tres valores."
+								label="Tercer valor"
+								legend="Resultado de la tercera"
+								field={`readings.${r.key}.third`}
+								errors={errors}
+								rlu={r.thirdRlu ?? ""}
+								meets={r.thirdMeets ?? null}
+								suggested={suggested}
+								onChange={(thirdRlu, thirdMeets) => setReading(r.key, { thirdRlu, thirdMeets })}
+							/>
 						)}
 						{(r.rlu !== "" || r.notes !== "") && (
 							<Field

@@ -28,6 +28,7 @@ import { ensureScope, OPERATE, READ_REPORTS, requireAny } from "../http/access.t
 import { idempotent } from "../http/idempotency.ts";
 import { ApiError, readJson } from "../http/problem.ts";
 import { sitesInScope } from "./catalog.ts";
+import { roundStateSql } from "./round-state.ts";
 import { currentPolicy } from "./signature-policies.ts";
 import { markDoneStatements } from "./work-orders.ts";
 
@@ -138,7 +139,7 @@ async function loadRounds(
 		db
 			.prepare(
 				`SELECT x.round_id AS roundId, x.surface, x.rlu, x.meets, x.retest_rlu AS retestRlu,
-				x.retest_meets AS retestMeets, x.notes
+				x.retest_meets AS retestMeets, x.third_rlu AS thirdRlu, x.third_meets AS thirdMeets, x.notes
 				FROM round_readings x ${inRounds} ORDER BY x.round_id, x.sort_order`,
 			)
 			.bind(ids),
@@ -166,13 +167,19 @@ async function loadRounds(
 	type Child<T> = T & { roundId: string };
 	for (const { roundId, ...e } of (equipment?.results ?? []) as unknown as Child<RoundEquipment>[])
 		byId.get(roundId)?.equipment.push(e);
-	for (const { roundId, meets, retestMeets, ...r } of (readings?.results ?? []) as unknown as Child<
-		Omit<RoundReading, "meets" | "retestMeets"> & { meets: number; retestMeets: number | null }
+	for (const { roundId, meets, retestMeets, thirdMeets, ...r } of (readings?.results ??
+		[]) as unknown as Child<
+		Omit<RoundReading, "meets" | "retestMeets" | "thirdMeets"> & {
+			meets: number;
+			retestMeets: number | null;
+			thirdMeets: number | null;
+		}
 	>[])
 		byId.get(roundId)?.readings.push({
 			...r,
 			meets: meets === 1,
 			retestMeets: retestMeets === null ? null : retestMeets === 1,
+			thirdMeets: thirdMeets === null ? null : thirdMeets === 1,
 		});
 	for (const { roundId, ...s } of (signatures?.results ?? []) as unknown as Child<RoundSignature>[])
 		byId.get(roundId)?.signatures.push(s);
@@ -192,10 +199,11 @@ async function rluLimit(db: D1Database): Promise<number | null> {
 }
 
 /**
- * Con qué empieza una ronda nueva: los equipos que el catálogo ubica en la habitación (o el
- * propio equipo), los asociados al área por su grupo (ADR 0048) y las superficies de la última
+ * Con qué empieza una ronda nueva: los equipos que el catálogo ubica en la habitación, los asociados al área por su grupo (ADR 0048) y las superficies de la última
  * ronda. La primera vez, los puntos de la plantilla de su tipo. Los equipos agregados en otra
  * visita no se arrastran (ADR 0035), ni las superficies que eran de esos equipos.
+ * Un área que es un equipo («TAC 2») no se agrega a sí misma, salvo que no tenga grupo: sin él, la
+ * ronda empezaría vacía.
  */
 async function suggestions(db: D1Database, order: RoundOrder) {
 	const lastRound = `SELECT r.id FROM rounds r JOIN work_orders w ON w.id = r.work_order_id
@@ -210,7 +218,9 @@ async function suggestions(db: D1Database, order: RoundOrder) {
 		db
 			.prepare(
 				`SELECT name, COALESCE(serial, code) AS serial FROM assets
-				WHERE active = 1 AND (room_id = ?1 OR (id = ?1 AND class = 'equipment')) ORDER BY code`,
+				WHERE active = 1 AND (room_id = ?1 OR (id = ?1 AND class = 'equipment' AND NOT EXISTS (
+					SELECT 1 FROM equipment_groups g WHERE g.id = assets.equipment_group_id AND g.active = 1
+				))) ORDER BY code`,
 			)
 			.bind(order.assetId),
 		db
@@ -238,7 +248,6 @@ async function suggestions(db: D1Database, order: RoundOrder) {
 	const areaEquipment = list ? (JSON.parse(list) as string[]) : [];
 	const measured = pick<{ surface: string; ofEquipment?: number }>(surfaces, checkpoints);
 	return {
-		specificLocation: `${order.assetName} · ${order.assetCode}`,
 		...areaSuggestions(
 			(roomAssets?.results ?? []) as { name: string; serial: string | null }[],
 			areaEquipment,
@@ -291,6 +300,8 @@ const reportQuery = z.object({
 	unitId: z.string().max(64).optional(),
 	/** La habitación con los equipos que están en ella. */
 	roomId: z.string().max(64).optional(),
+	/** Solo las hojas con alguna visita por firmar o por revisar, completas. */
+	pending: z.enum(["sign", "review"]).optional(),
 	after: z.string().max(80).optional(),
 });
 
@@ -327,15 +338,19 @@ export const roundRoutes = new Hono<AppEnv>()
 		const scope = await sitesInScope(db, user, READ_REPORTS);
 		const { results } = await db
 			.prepare(
-				`SELECT * FROM (${ORDER_SELECT}, COALESCE(date(w.done_at, '-5 hours'), rd.round_date) AS visitDate
+				`WITH v AS (${ORDER_SELECT}, COALESCE(date(w.done_at, '-5 hours'), rd.round_date) AS visitDate,
+				${roundStateSql("w")} AS roundState
 				${ORDER_FROM} LEFT JOIN rounds rd ON rd.work_order_id = w.id
 				WHERE w.staged = 0 AND w.status IN ('done', 'closed')
 				AND (?1 IS NULL OR f.site_id IN (SELECT value FROM json_each(?1)))
 				AND (?2 IS NULL OR w.id IN (SELECT value FROM json_each(?2)))
 				AND (?5 IS NULL OR f.site_id = ?5) AND (?6 IS NULL OR a.unit_id = ?6)
 				AND (?8 IS NULL OR a.id = ?8 OR a.room_id = ?8)
-				) WHERE (?3 IS NULL OR visitDate >= ?3) AND (?4 IS NULL OR visitDate <= ?4)
+				) SELECT * FROM v WHERE (?3 IS NULL OR visitDate >= ?3) AND (?4 IS NULL OR visitDate <= ?4)
 				AND (?7 IS NULL OR visitDate || '|' || code > ?7)
+				AND (?9 IS NULL OR visitDate || '|' || COALESCE(roomId, assetId) IN (
+					SELECT visitDate || '|' || COALESCE(roomId, assetId) FROM v
+					WHERE roundState IN (SELECT value FROM json_each(?9))))
 				ORDER BY visitDate, code LIMIT ${REPORT_PAGE + 1}`,
 			)
 			.bind(
@@ -347,6 +362,7 @@ export const roundRoutes = new Hono<AppEnv>()
 				q.unitId ?? null,
 				q.after ?? null,
 				q.roomId ?? null,
+				q.pending ? JSON.stringify(q.pending === "review" ? ["review"] : ["none", "draft"]) : null,
 			)
 			.all<RoundOrder & { visitDate: string }>();
 		const page = results.slice(0, REPORT_PAGE);
@@ -497,10 +513,11 @@ export const roundRoutes = new Hono<AppEnv>()
 				.bind(roundId, withIds(body.equipment)),
 			db
 				.prepare(
-					`INSERT INTO round_readings (id, round_id, sort_order, surface, rlu, meets, retest_rlu, retest_meets, notes)
+					`INSERT INTO round_readings (id, round_id, sort_order, surface, rlu, meets, retest_rlu, retest_meets, third_rlu, third_meets, notes)
 					SELECT json_extract(value, '$.id'), ?, json_extract(value, '$.sort'), json_extract(value, '$.surface'),
 					json_extract(value, '$.rlu'), json_extract(value, '$.meets'), json_extract(value, '$.retestRlu'),
-					json_extract(value, '$.retestMeets'), json_extract(value, '$.notes') FROM json_each(?)`,
+					json_extract(value, '$.retestMeets'), json_extract(value, '$.thirdRlu'), json_extract(value, '$.thirdMeets'),
+					json_extract(value, '$.notes') FROM json_each(?)`,
 				)
 				.bind(roundId, withIds(body.readings)),
 		];

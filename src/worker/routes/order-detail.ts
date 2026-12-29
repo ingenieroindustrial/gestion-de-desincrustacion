@@ -45,7 +45,7 @@ export const orderDetailRoutes = new Hono<AppEnv>().use(requireAuth).get("/:id",
 			a.id AS assetId, a.code AS assetCode, a.name AS assetName, u.name AS unitName,
 			f.name AS floorName, f.site_id AS siteId, s.name AS siteName, r.id IS NOT NULL AS hasRound,
 			(SELECT COUNT(*) FROM round_readings x WHERE x.round_id = r.id) AS readings,
-			(SELECT COUNT(*) FROM round_readings x WHERE x.round_id = r.id AND x.meets = 0 AND COALESCE(x.retest_meets, 0) = 0) AS failing,
+			(SELECT COUNT(*) FROM round_readings x WHERE x.round_id = r.id AND x.meets = 0 AND COALESCE(x.retest_meets, 0) = 0 AND COALESCE(x.third_meets, 0) = 0) AS failing,
 			(SELECT COUNT(*) FROM round_signatures g WHERE g.round_id = r.id AND g.voided_at IS NULL) AS signatures
 			FROM work_orders w JOIN assets a ON a.id = w.asset_id JOIN units u ON u.id = a.unit_id
 			JOIN floors f ON f.id = u.floor_id JOIN sites s ON s.id = f.site_id

@@ -47,7 +47,7 @@ export function orderFactsSql(filter: AggregateScope | "range"): string {
 		CASE WHEN w.status IN ('done', 'closed') AND date(w.done_at, '-5 hours') <= w.scheduled_date THEN 1 ELSE 0 END AS on_time,
 		(SELECT COUNT(*) FROM rounds o JOIN round_readings r ON r.round_id = o.id WHERE o.work_order_id = w.id) AS readings,
 		(SELECT COUNT(*) FROM rounds o JOIN round_readings r ON r.round_id = o.id WHERE o.work_order_id = w.id
-			AND (r.meets = 1 OR r.retest_meets = 1)) AS readings_ok,
+			AND (r.meets = 1 OR r.retest_meets = 1 OR r.third_meets = 1)) AS readings_ok,
 		(SELECT COUNT(*) FROM rounds o JOIN round_readings r ON r.round_id = o.id WHERE o.work_order_id = w.id
 			AND r.meets = 0) AS first_fails
 	${from} w.staged = 0 AND COALESCE(w.cancel_reason, '') <> 'batch_undone'

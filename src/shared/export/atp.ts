@@ -18,6 +18,8 @@ export interface AtpExportRow {
 	meets: number;
 	retestRlu: number | null;
 	retestMeets: number | null;
+	thirdRlu: number | null;
+	thirdMeets: number | null;
 	notes: string | null;
 }
 
@@ -45,10 +47,16 @@ export const ATP_EXPORT_COLUMNS: ReadonlyArray<{
 		value: (r) => r.retestRlu ?? "",
 	},
 	{
-		key: "retestMeets",
+		key: "thirdRlu",
+		header: "Tercera medición (RLU)",
+		width: 14,
+		value: (r) => r.thirdRlu ?? "",
+	},
+	{
+		key: "finalMeets",
 		header: "Resultado final",
 		width: 12,
-		value: (r) => meetsText(r.retestMeets ?? r.meets),
+		value: (r) => meetsText(r.thirdMeets ?? r.retestMeets ?? r.meets),
 	},
 	{ key: "notes", header: "Observaciones", width: 36, value: (r) => r.notes ?? "" },
 ];

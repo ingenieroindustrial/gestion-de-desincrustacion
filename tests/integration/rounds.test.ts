@@ -59,7 +59,6 @@ describe("llenar la ronda (ADR 0029)", () => {
 			round: null,
 			rluLimit: 50,
 			suggestions: {
-				specificLocation: "Habitación 412 · HAB-412",
 				equipment: [{ name: "Monitor de signos vitales", serial: "EQ-0001" }],
 				surfaces: ["Baranda de cama", "Manija de puerta"],
 			},
@@ -110,7 +109,7 @@ describe("llenar la ronda (ADR 0029)", () => {
 		expect((await bioSantaAna.request("GET", "/api/v1/rounds/w1")).status).toBe(403);
 		expect((await save("wx")).status).toBe(409);
 		expect((await bio.request("GET", "/api/v1/rounds/nada")).status).toBe(404);
-		expect((await save("w1", { specificLocation: "" })).status).toBe(422);
+		expect((await save("w1", { specificLocation: "x".repeat(121) })).status).toBe(422);
 	});
 
 	it("solo ofrece equipos de la sede realizados el mismo día", async () => {
@@ -130,7 +129,7 @@ describe("llenar la ronda (ADR 0029)", () => {
 	});
 
 	it("la visita siguiente empieza con sus equipos del catálogo y las superficies de la anterior", async () => {
-		await save("w3", { specificLocation: "Bodega" });
+		expect((await save("w3", { specificLocation: "" })).status).toBe(200);
 		const detail = await json(await bio.request("GET", "/api/v1/rounds/w4"));
 		expect(detail.suggestions).toMatchObject({
 			equipment: [{ name: "Monitor de transporte", serial: "EQ-0002" }],
@@ -190,7 +189,25 @@ describe("firmas y cierra", () => {
 			(await bio.request("POST", "/api/v1/rounds/w1/signatures/clear", { reason: "Corregir" }))
 				.status,
 		).toBe(409);
+		// Con dos firmas queda por revisar; solo pasa a firmada con la tercera (ADR 0050).
+		const inState = async (round: string) =>
+			(
+				(await json(await bio.request("GET", `/api/v1/work-orders?round=${round}`))).items as Json[]
+			).map((o) => [o.id, o.round, o.status]);
+		const unreviewed = async () =>
+			(
+				(await json(await bio.request("GET", "/api/v1/work-orders/summary"))).counts as Record<
+					string,
+					number
+				>
+			).unreviewed;
+		expect(await inState("review")).toEqual([["w1", "review", "closed"]]);
+		expect(await inState("signed")).toEqual([]);
+		expect(await unreviewed()).toBe(1);
 		const reviewed = await sign("w1", "DES-T-w1", "reviewed", { fullName: "María Torres" });
+		expect(await inState("review")).toEqual([]);
+		expect(await inState("signed")).toEqual([["w1", "signed", "closed"]]);
+		expect(await unreviewed()).toBe(0);
 		expect(reviewed.status).toBe(201);
 		const detail = (await json(await bio.request("GET", "/api/v1/rounds/w1"))) as unknown as {
 			round: { signatures: { role: string; fullName: string }[] };
@@ -282,6 +299,16 @@ describe("informe de rondas", () => {
 		expect(all.items[0]).toMatchObject({ visitDate: today });
 		expect((await get(bio, "ids=w2")).items.map((i) => i.order.code)).toEqual(["DES-T-w2"]);
 		expect((await get(bioSantaAna, range)).items).toEqual([]);
+		// Las hojas pendientes se apartan en el servidor, completas y sin las demás.
+		const codes = async (pending: string) =>
+			(await get(management, `${range}&pending=${pending}`)).items.map((i) => i.order.code);
+		const state = (r: Json | null) => (r?.signatures as { role: string }[] | undefined)?.length;
+		const expected = (review: boolean) =>
+			all.items.filter((i) => (state(i.round) === 2) === review).map((i) => i.order.code);
+		expect(await codes("review")).toEqual(expected(true));
+		expect(await codes("sign")).toEqual(
+			all.items.filter((i) => (state(i.round) ?? 0) < 2).map((i) => i.order.code),
+		);
 		expect((await bio.request("GET", "/api/v1/rounds/report")).status).toBe(422);
 	});
 });

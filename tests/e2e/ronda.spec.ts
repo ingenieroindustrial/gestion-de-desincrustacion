@@ -1,3 +1,4 @@
+import { readFile } from "node:fs/promises";
 import { expect, type Page, test } from "@playwright/test";
 import {
 	expectAccessible,
@@ -185,6 +186,11 @@ test("ronda: se llena con luminometría, la firman los tres y sale el informe", 
 	await expect(added).toHaveValue(equipment.assetName);
 	await expect(added).not.toBeEditable();
 	await expect(option).toHaveCount(0);
+	// La ubicación y el SN / Activo empiezan en blanco para escribirlos; no son obligatorios.
+	await expect(page.getByLabel("Ubicación específica")).toHaveValue("");
+	await expect(page.getByLabel("SN / Activo").last()).toHaveValue("");
+	await page.getByLabel("Ubicación específica").fill("Cama 2, costado norte");
+	await page.getByLabel("SN / Activo").last().fill("SN-7788");
 	await page.getByLabel("Hora de inicio").fill("00:01");
 	for (const group of await page.getByRole("group", { name: /Estado (físico|funcional)/ }).all())
 		await group.getByText("OK", { exact: true }).click();
@@ -198,6 +204,12 @@ test("ronda: se llena con luminometría, la firman los tres y sale el informe", 
 	await page.getByLabel("Nuevo valor").fill("90");
 	await page
 		.getByRole("group", { name: "Resultado de la segunda" })
+		.getByText("No cumple", { exact: true })
+		.click();
+	// Si la segunda tampoco cumple, se permite una tercera.
+	await page.getByLabel("Tercer valor").fill("30");
+	await page
+		.getByRole("group", { name: "Resultado de la tercera" })
 		.getByText("Cumple", { exact: true })
 		.click();
 	await page
@@ -224,6 +236,9 @@ test("ronda: se llena con luminometría, la firman los tres y sale el informe", 
 			.getByRole("region", { name: /^Hoja de / })
 			.getByRole("img", { name: /(Persona|Biomédico) de Ejemplo/ }),
 	).toHaveCount(3);
+	const sheet = page.getByRole("region", { name: /^Hoja de / });
+	for (const text of ["480 → 90 → 30 RLU", "Cama 2, costado norte", "SN-7788"])
+		await expect(sheet.getByText(text)).toBeVisible();
 	await expectAccessible(page);
 });
 
@@ -329,6 +344,40 @@ test("ronda desde la lista: se llena ahí mismo y se firma una vez por área", a
 		await sign(page, role);
 	}
 	await expect.poll(() => statusOf(page, room.id)).toBe("closed");
+
+	// Con dos firmas queda en «Por revisar»; pasa a «Firmadas» con la de quien revisa.
+	const tab = async (name: string) => {
+		await page.goto("/ronda");
+		await page.getByRole("radio", { name }).check({ force: true });
+		await page.getByLabel("Buscar área").fill(room.assetCode);
+	};
+	const visit = page.locator(`a[href="/ronda/${room.id}"]`);
+	expect((await orders(page, `q=${room.code}`))[0]).toMatchObject({ round: "review" });
+	await tab("Por revisar");
+	await expect(visit).toBeVisible();
+	await expectAccessible(page);
+	await page.getByRole("link", { name: "Revisar por área" }).click();
+	// La semilla puede traer la misma área por revisar en otra fecha: la de hoy es la última.
+	await expect(signatures.last()).toBeVisible();
+	const before = await signatures.count();
+	await signatures.last().getByRole("button", { name: "Firmar la hoja: revisado por" }).click();
+	await sign(page, "revisado por");
+	await expect.poll(async () => (await orders(page, `q=${room.code}`))[0]?.round).toBe("signed");
+	await expect(signatures).toHaveCount(before - 1);
+	await tab("Firmadas");
+	await expect(visit).toBeVisible();
+
+	// El informe se descarga en PDF, con el pie institucional en la hoja.
+	await page.goto(`/ronda/informe?ids=${room.id}`);
+	const sheet = page.locator(".round-preview .round-sheet");
+	await expect(sheet.getByRole("img", { name: "Vigilado Supersalud" })).toBeVisible();
+	await expect(sheet.getByText("COPIA CONTROLADA")).toBeVisible();
+	await expect(sheet).not.toContainText("GRUPO ELITE");
+	const waiting = page.waitForEvent("download");
+	await page.getByRole("button", { name: "Descargar PDF" }).click();
+	const file = await waiting;
+	expect(file.suggestedFilename()).toMatch(/^ronda_.+\.pdf$/);
+	expect((await readFile(await file.path())).subarray(0, 5).toString()).toBe("%PDF-");
 });
 
 test("filtro de sede: está en todas las pestañas y separa las visitas", async ({ page }) => {

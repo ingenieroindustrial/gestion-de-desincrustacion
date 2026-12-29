@@ -591,6 +591,8 @@ function readingsFor(asset: AssetRef, date: string): RoundReading[] {
 			meets,
 			retestRlu: retest,
 			retestMeets: retest === null ? null : retest <= DEMO_RLU_LIMIT,
+			thirdRlu: null,
+			thirdMeets: null,
 			notes: null,
 		};
 	});

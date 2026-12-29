@@ -3,7 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { useState } from "react";
 import { formatIsoDay } from "../../../shared/format.ts";
-import { dailyIncomplete, dailyRole } from "../../../shared/round/daily.ts";
+import { dailyIncomplete, dailyRole, readyForReview } from "../../../shared/round/daily.ts";
 import {
 	roundGaps,
 	SIGNATURE_ROLE_LABELS,
@@ -50,6 +50,11 @@ export function DailySignatures({
 			<div className="min-w-60 flex-1">
 				<h2 className="font-semibold">{title}</h2>
 				<p className="text-sm text-graphite">{visits.map((v) => v.order.assetCode).join(", ")}</p>
+				{!signed && incomplete.length === 0 && !readyForReview(visits) && (
+					<p className="text-sm text-graphite">
+						Quien revisa firma después de la entrega y el recibido.
+					</p>
+				)}
 				{!signed && incomplete.length > 0 && (
 					<div className="mt-2 text-sm">
 						<p className="font-semibold text-caution">Todavía no se puede firmar. Falta:</p>
@@ -82,7 +87,7 @@ export function DailySignatures({
 									variant="secondary"
 									className="min-h-12 max-sm:w-full"
 									icon={<PenNibIcon size={18} />}
-									disabled={incomplete.length > 0}
+									disabled={incomplete.length > 0 || (r === "reviewed" && !readyForReview(visits))}
 									aria-label={`Firmar la hoja: ${label.toLowerCase()}`}
 									onClick={() => setRole(r)}
 								>

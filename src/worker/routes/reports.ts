@@ -217,7 +217,7 @@ export const reportRoutes = new Hono<AppEnv>()
 		const { results } = await c.env.DB.prepare(
 			`SELECT x.id, o.round_date AS roundDate, w.code AS orderCode, s.name AS site, u.name AS unit,
 				a.code AS assetCode, a.name AS asset, x.surface, x.rlu, x.meets, x.retest_rlu AS retestRlu,
-				x.retest_meets AS retestMeets, x.notes
+				x.retest_meets AS retestMeets, x.third_rlu AS thirdRlu, x.third_meets AS thirdMeets, x.notes
 			FROM round_readings x JOIN rounds o ON o.id = x.round_id JOIN work_orders w ON w.id = o.work_order_id ${ORDER_JOIN}
 			JOIN sites s ON s.id = f.site_id
 			WHERE ${SITE_FILTER} AND w.status <> 'cancelled' AND (?3 IS NULL OR a.unit_id = ?3)

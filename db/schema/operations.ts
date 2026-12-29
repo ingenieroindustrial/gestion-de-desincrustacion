@@ -665,6 +665,9 @@ export const roundReadings = sqliteTable(
 		/** Segunda medición de una superficie que no cumplió. */
 		retestRlu: integer("retest_rlu"),
 		retestMeets: integer("retest_meets", { mode: "boolean" }),
+		/** Tercera medición, si la segunda tampoco cumplió. */
+		thirdRlu: integer("third_rlu"),
+		thirdMeets: integer("third_meets", { mode: "boolean" }),
 		notes: text("notes"),
 	},
 	(t) => [index("round_readings_round_idx").on(t.roundId, t.sortOrder)],

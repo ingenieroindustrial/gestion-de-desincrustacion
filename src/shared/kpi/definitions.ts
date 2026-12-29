@@ -54,7 +54,7 @@ export const KPI_DEFINITIONS: ReadonlyArray<KpiDefinition> = [
 		higherIsBetter: true,
 		source: "daily",
 		formula:
-			"Superficies que cumplen, contando la segunda medición si la hubo ÷ superficies medidas.",
+			"Superficies que cumplen, contando la segunda y la tercera medición si las hubo ÷ superficies medidas.",
 		drill: "Órdenes con luminometría",
 	},
 	{

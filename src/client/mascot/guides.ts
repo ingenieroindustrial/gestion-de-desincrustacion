@@ -86,7 +86,7 @@ export const GUIDES = {
 		},
 		{
 			title: "Tres firmas y listo",
-			text: "Firman quien entrega, quien recibe y quien revisa. Con entrega y recibido, la orden queda cerrada.",
+			text: "Firman quien entrega, quien recibe y quien revisa. Con entrega y recibido queda «Por revisar»; con las tres pasa a «Firmadas».",
 		},
 	],
 	roundReport: [
@@ -100,7 +100,7 @@ export const GUIDES = {
 		},
 		{
 			title: "Firma una vez e imprime",
-			text: "La firma de la hoja vale para el área y los equipos que están en ella. Después puedes imprimirla o guardarla en PDF.",
+			text: "La firma de la hoja vale para el área y los equipos que están en ella. Después puedes descargarla en PDF o imprimirla.",
 		},
 	],
 	reports: [
