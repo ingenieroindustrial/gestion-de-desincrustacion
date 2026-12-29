@@ -314,7 +314,9 @@ const ordersRoute = createRoute({
 const roundsRoute = createRoute({
 	getParentRoute: () => appRoute,
 	path: "/ronda",
-	validateSearch: z.object({ ver: z.enum(["fill", "sign", "signed"]).optional().catch(undefined) }),
+	validateSearch: z.object({
+		ver: z.enum(["fill", "sign", "review", "signed"]).optional().catch(undefined),
+	}),
 	component: function Rounds() {
 		const { ver } = roundsRoute.useSearch();
 		return <RoundsPage key={ver} initialView={ver ?? "fill"} />;
@@ -337,7 +339,7 @@ const roundReportRoute = createRoute({
 		unitId: z.string().optional().catch(undefined),
 		from: isoDateSchema.optional().catch(undefined),
 		to: isoDateSchema.optional().catch(undefined),
-		view: z.enum(["visits", "missing", "unsigned", "sheets"]).optional().catch(undefined),
+		view: z.enum(["visits", "missing", "unsigned", "review", "sheets"]).optional().catch(undefined),
 		roomId: z.string().optional().catch(undefined),
 	}),
 	component: function RoundReport() {

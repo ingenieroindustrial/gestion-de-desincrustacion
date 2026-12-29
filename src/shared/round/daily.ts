@@ -3,7 +3,6 @@ import {
 	type RoundContent,
 	roundGaps,
 	type RoundReadingsStatus,
-	SIGNATURE_ROLES,
 	type SignatureRole,
 } from "./schemas.ts";
 
@@ -124,6 +123,16 @@ export function dailyRole<V extends DailyVisit>(
 export const dailyIncomplete = <V extends DailyVisit>(visits: readonly V[]): V[] =>
 	visits.filter((v) => v.round === null || roundGaps(v.round).length > 0);
 
-/** ¿Falta alguna de las tres firmas en la hoja? */
-export const dailyUnsigned = (visits: readonly DailyVisit[]): boolean =>
-	SIGNATURE_ROLES.some((role) => dailyRole(visits, role).unsigned.length > 0);
+/** ¿Ya firmaron en todas las visitas quien entrega y quien recibe? Solo entonces se revisa. */
+export const readyForReview = (visits: readonly DailyVisit[]): boolean =>
+	(["delivered", "received"] as const).every(
+		(role) => dailyRole(visits, role).unsigned.length === 0,
+	);
+
+/** Qué le falta a la hoja: firmarla, revisarla o nada. */
+export const dailyPending = (visits: readonly DailyVisit[]): "sign" | "review" | null =>
+	!readyForReview(visits)
+		? "sign"
+		: dailyRole(visits, "reviewed").unsigned.length > 0
+			? "review"
+			: null;

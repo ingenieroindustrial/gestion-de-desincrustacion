@@ -45,7 +45,7 @@ export type ShownSignature = Pick<
 const ROLE_HINTS: Record<SignatureRole, string> = {
 	delivered: "Quien entrega el área.",
 	received: "Quien recibe en el servicio.",
-	reviewed: "Quien revisa la ronda. Puede firmar después.",
+	reviewed: "Quien revisa la ronda, después de la entrega y el recibido.",
 };
 
 /** Las tres firmas del formato, cada una sobre el contenido exacto que la persona vio. */
@@ -78,6 +78,10 @@ export function Signatures({
 	const toSave = content === null || unsaved;
 	const blocked = toSave || missing.length > 0;
 	const save = content === null ? "guarda la ronda" : "guarda los cambios";
+	/** La revisión es posterior a las otras dos firmas. */
+	const early = !(["delivered", "received"] as const).every((x) =>
+		signatures.some((s) => s.role === x),
+	);
 	const total = missing.length === 1 ? "falta 1 campo" : `faltan ${missing.length} campos`;
 	const pending = canSign && blocked && signatures.length < 3;
 	return (
@@ -140,7 +144,7 @@ export function Signatures({
 											block
 											variant={r === "reviewed" ? "secondary" : "primary"}
 											icon={<PenNibIcon size={20} />}
-											disabled={blocked}
+											disabled={blocked || (r === "reviewed" && early)}
 											aria-label={`Firmar: ${SIGNATURE_ROLE_LABELS[r].toLowerCase()}`}
 											onClick={() => setRole(r)}
 										>

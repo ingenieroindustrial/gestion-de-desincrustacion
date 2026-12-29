@@ -4,7 +4,7 @@ import {
 	dailyReports,
 	dailyRole,
 	dailySummary,
-	dailyUnsigned,
+	dailyPending,
 	type DailyVisit,
 } from "../../../src/shared/round/daily.ts";
 
@@ -59,14 +59,17 @@ describe("informe del día por habitación (ADR 0031 y 0045)", () => {
 		]);
 	});
 
-	it("queda por firmar mientras a una visita le falte cualquiera de las tres firmas", () => {
+	it("queda por firmar, por revisar o firmada según las firmas de todas sus visitas", () => {
 		const all = [
 			firma("Ana"),
 			firma("Luis", "received"),
 			{ ...firma("Eva"), role: "reviewed" as const },
 		];
-		expect(dailyUnsigned([visit("HAB-1", round({ signatures: all }))])).toBe(false);
-		expect(dailyUnsigned([visit("HAB-1", round({ signatures: all })), visit("HAB-2")])).toBe(true);
+		const signed = visit("HAB-1", round({ signatures: all }));
+		const two = visit("HAB-2", round({ signatures: all.slice(0, 2) }));
+		expect(dailyPending([signed])).toBeNull();
+		expect(dailyPending([signed, visit("HAB-3")])).toBe("sign");
+		expect(dailyPending([signed, two])).toBe("review");
 	});
 
 	it("resume horas, ubicaciones, notas, batería y luminometría", () => {

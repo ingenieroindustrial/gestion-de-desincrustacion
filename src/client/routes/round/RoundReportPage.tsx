@@ -14,7 +14,7 @@ import {
 	type DailyReport,
 	dailyReports,
 	dailyRole,
-	dailyUnsigned,
+	dailyPending,
 } from "../../../shared/round/daily.ts";
 import { readingMeets, readingsStatus, SIGNATURE_ROLES } from "../../../shared/round/schemas.ts";
 import { monthRange } from "../../../shared/scheduling/days.ts";
@@ -35,7 +35,7 @@ import { ROUNDS_KEY } from "./api.ts";
 import { DailySignatures } from "./DailySignatures.tsx";
 import { RoundSheet, type SheetVisit } from "./RoundSheet.tsx";
 
-type View = "visits" | "missing" | "unsigned" | "sheets";
+type View = "visits" | "missing" | "unsigned" | "review" | "sheets";
 
 export interface RoundReportSearch extends PlaceFilter {
 	/** Órdenes separadas por comas; sin ellas, se usa el rango de fechas. */
@@ -117,8 +117,12 @@ export function RoundReportPage({
 	});
 	const visits = useMemo(() => report.data?.items ?? [], [report.data]);
 	const reports = useMemo(() => dailyReports(visits), [visits]);
-	const unsigned = useMemo(() => reports.filter((r) => dailyUnsigned(r.visits)), [reports]);
-	const sheets = view === "sheets" || view === "unsigned";
+	const pending = view === "unsigned" ? "sign" : view === "review" ? "review" : null;
+	const shown = useMemo(
+		() => (pending ? reports.filter((r) => dailyPending(r.visits) === pending) : reports),
+		[reports, pending],
+	);
+	const sheets = view === "sheets" || pending !== null;
 	const missing = visits.filter((v) => !v.round?.readings.length).length;
 
 	const print = () => {
@@ -191,6 +195,7 @@ export function RoundReportPage({
 									{ value: "visits", label: "Visitas" },
 									{ value: "missing", label: "Sin luminometría" },
 									{ value: "unsigned", label: "Por firmar" },
+									{ value: "review", label: "Por revisar" },
 									{ value: "sheets", label: "Hojas del formato" },
 								]}
 							/>
@@ -208,12 +213,14 @@ export function RoundReportPage({
 								Acorta las fechas o elige un servicio para ver las demás.
 							</Message>
 						)}
-						{view === "unsigned" && unsigned.length === 0 ? (
-							<EmptyState title="Todo está firmado">
-								Las hojas de estas fechas ya tienen sus tres firmas.
+						{pending && shown.length === 0 ? (
+							<EmptyState title={pending === "sign" ? "No falta firmar" : "No falta revisar"}>
+								{pending === "sign"
+									? "Las hojas de estas fechas ya tienen la firma de quien entrega y de quien recibe."
+									: "Ninguna hoja de estas fechas espera la firma de quien revisa."}
 							</EmptyState>
 						) : sheets ? (
-							<Sheets reports={view === "unsigned" ? unsigned : reports} canWrite={canWrite} />
+							<Sheets reports={shown} canWrite={canWrite} />
 						) : (
 							<ReportDays reports={reports} onlyMissing={view === "missing"} canWrite={canWrite} />
 						)}
@@ -359,7 +366,15 @@ function VisitRow({ visit, canWrite }: { visit: Visit; canWrite: boolean }) {
 				)}
 			</div>
 			<RoundBadge
-				round={round ? (o.status === "closed" ? "signed" : "draft") : "none"}
+				round={
+					!round
+						? "none"
+						: o.status !== "closed"
+							? "draft"
+							: round.signatures.some((s) => s.role === "reviewed")
+								? "signed"
+								: "review"
+				}
 				signatures={signatures}
 			/>
 			<Link

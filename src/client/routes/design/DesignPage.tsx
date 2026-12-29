@@ -506,6 +506,7 @@ export function DesignPage() {
 									</div>
 									<RoundBadge round="none" signatures={0} />
 									<RoundBadge round="draft" signatures={2} />
+									<RoundBadge round="review" signatures={2} />
 									<RoundBadge round="signed" signatures={3} />
 								</div>
 							</Specimen>

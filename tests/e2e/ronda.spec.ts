@@ -343,6 +343,25 @@ test("ronda desde la lista: se llena ahí mismo y se firma una vez por área", a
 		await sign(page, role);
 	}
 	await expect.poll(() => statusOf(page, room.id)).toBe("closed");
+
+	// Con dos firmas queda en «Por revisar»; pasa a «Firmadas» con la de quien revisa.
+	const tab = async (name: string) => {
+		await page.goto("/ronda");
+		await page.getByRole("radio", { name }).check({ force: true });
+		await page.getByLabel("Buscar área").fill(room.assetCode);
+	};
+	const visit = page.locator(`a[href="/ronda/${room.id}"]`);
+	expect((await orders(page, `q=${room.code}`))[0]).toMatchObject({ round: "review" });
+	await tab("Por revisar");
+	await expect(visit).toBeVisible();
+	await expectAccessible(page);
+	await page.getByRole("link", { name: "Revisar por área" }).click();
+	await signatures.getByRole("button", { name: "Firmar la hoja: revisado por" }).click();
+	await sign(page, "revisado por");
+	await expect.poll(async () => (await orders(page, `q=${room.code}`))[0]?.round).toBe("signed");
+	await expect(signatures).toHaveCount(0);
+	await tab("Firmadas");
+	await expect(visit).toBeVisible();
 });
 
 test("filtro de sede: está en todas las pestañas y separa las visitas", async ({ page }) => {

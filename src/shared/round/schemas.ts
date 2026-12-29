@@ -21,6 +21,13 @@ export const SIGNATURE_ROLE_LABELS: Record<SignatureRole, string> = {
 	reviewed: "Revisado por",
 };
 
+/**
+ * En qué va la ronda de una orden: sin llenar, por firmar, por revisar (ya firmaron quien entrega y
+ * quien recibe) o firmada por los tres.
+ */
+export const ROUND_STATES = ["none", "draft", "review", "signed"] as const;
+export type RoundState = (typeof ROUND_STATES)[number];
+
 const optional = (max: number) =>
 	z
 		.string()

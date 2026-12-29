@@ -189,7 +189,25 @@ describe("firmas y cierra", () => {
 			(await bio.request("POST", "/api/v1/rounds/w1/signatures/clear", { reason: "Corregir" }))
 				.status,
 		).toBe(409);
+		// Con dos firmas queda por revisar; solo pasa a firmada con la tercera (ADR 0050).
+		const inState = async (round: string) =>
+			(
+				(await json(await bio.request("GET", `/api/v1/work-orders?round=${round}`))).items as Json[]
+			).map((o) => [o.id, o.round, o.status]);
+		const unreviewed = async () =>
+			(
+				(await json(await bio.request("GET", "/api/v1/work-orders/summary"))).counts as Record<
+					string,
+					number
+				>
+			).unreviewed;
+		expect(await inState("review")).toEqual([["w1", "review", "closed"]]);
+		expect(await inState("signed")).toEqual([]);
+		expect(await unreviewed()).toBe(1);
 		const reviewed = await sign("w1", "DES-T-w1", "reviewed", { fullName: "María Torres" });
+		expect(await inState("review")).toEqual([]);
+		expect(await inState("signed")).toEqual([["w1", "signed", "closed"]]);
+		expect(await unreviewed()).toBe(0);
 		expect(reviewed.status).toBe(201);
 		const detail = (await json(await bio.request("GET", "/api/v1/rounds/w1"))) as unknown as {
 			round: { signatures: { role: string; fullName: string }[] };

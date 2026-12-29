@@ -32,7 +32,8 @@ Hay tres firmas: **Entregado por**, **Recibido por** y **Revisado por**.
 - Si falta algo, **Firmar** queda inactivo y encima sale la lista de campos por llenar. Toca uno para ir a él. En la ronda ya guardada, esos campos se marcan en rojo con «Falta llenar». Al terminar, guarda los cambios.
 - La ubicación específica y el SN / Activo no son obligatorios: si los dejas en blanco, salen en blanco en el informe.
 - Si la ronda no se puede guardar, un aviso dice qué campo corregir y de qué equipo o superficie.
-- Con las firmas de entrega y recibido, la orden queda **Cerrada**. Quien revisa puede firmar después.
+- Con las firmas de entrega y recibido, la orden queda **Cerrada** y la ronda pasa a **Por revisar**. El área ya cuenta como realizada.
+- Quien revisa firma después de los otros dos: en **Ronda → Por revisar**, toca **Revisar por área**. Solo con las tres firmas pasa a **Firmadas**.
 - Para corregir antes del cierre: **Quitar firmas y corregir**, con el motivo. Hay que firmar de nuevo.
 - Una ronda cerrada no se edita. Usa **Agregar adenda**.
 
@@ -43,7 +44,8 @@ Hay tres firmas: **Entregado por**, **Recibido por** y **Revisado por**.
 
 - **Visitas:** todas las realizadas, agrupadas por día y área, con el resultado de la luminometría. **Ver hoja y firmar** abre la de esa área.
 - **Sin luminometría:** solo las que faltan. **Registrar luminometría** abre la visita en esa sección; al terminar, **Volver al informe**.
-- **Por firmar:** las hojas a las que les falta alguna de las tres firmas.
+- **Por firmar:** las hojas a las que les falta la firma de quien entrega o de quien recibe.
+- **Por revisar:** las que ya tienen esas dos y esperan la de quien revisa.
 - **Hojas del formato:** igual al formato en papel, con su encabezado institucional y los botones para firmar cada hoja. **Imprimir o guardar PDF** saca las de los filtros elegidos.
 
 Filtra por fechas, sede o servicio. Una visita que aún no se registra sale en la hoja como «Sin registrar».

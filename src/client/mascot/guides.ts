@@ -86,7 +86,7 @@ export const GUIDES = {
 		},
 		{
 			title: "Tres firmas y listo",
-			text: "Firman quien entrega, quien recibe y quien revisa. Con entrega y recibido, la orden queda cerrada.",
+			text: "Firman quien entrega, quien recibe y quien revisa. Con entrega y recibido queda «Por revisar»; con las tres pasa a «Firmadas».",
 		},
 	],
 	roundReport: [

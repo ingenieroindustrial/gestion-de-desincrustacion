@@ -1,3 +1,4 @@
+import { ROUND_STATES } from "../round/schemas.ts";
 import { z } from "zod";
 import { WORK_ORDER_STATUSES } from "../work-order/states.ts";
 import { hhmmSchema, isoDateSchema, minutesOfDay } from "./common.ts";
@@ -130,7 +131,7 @@ export const workOrderQuerySchema = z.object({
 	/** Solo vencidas: pendientes con la fecha programada en el pasado. */
 	overdue: z.boolean().optional(),
 	/** Estado de la ronda de la orden. */
-	round: z.enum(["none", "draft", "signed"]).optional(),
+	round: z.enum(ROUND_STATES).optional(),
 	statuses: z.array(z.enum(WORK_ORDER_STATUSES)).max(4).optional(),
 	kind: z.enum(WORK_ORDER_KINDS).optional(),
 	from: isoDateSchema.optional(),

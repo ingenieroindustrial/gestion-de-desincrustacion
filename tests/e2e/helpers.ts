@@ -41,7 +41,7 @@ export interface OrderItem {
 	unitId: string;
 	cycleId: string | null;
 	scheduledDate: string;
-	round: "none" | "draft" | "signed";
+	round: "none" | "draft" | "review" | "signed";
 	signatures: number;
 }
 

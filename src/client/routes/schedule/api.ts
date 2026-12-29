@@ -1,3 +1,4 @@
+import type { RoundState } from "../../../shared/round/schemas.ts";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import type { WorkOrderKind } from "../../../shared/schemas/scheduling.ts";
 import type { AreaRule, CycleDates } from "../../../shared/scheduling/cycle.ts";
@@ -32,7 +33,7 @@ export interface OrderItem {
 	doneByName: string | null;
 	closedAt: string | null;
 	/** Ronda de la orden: sin llenar, guardada o cerrada con firmas. */
-	round: "none" | "draft" | "signed";
+	round: RoundState;
 	signatures: number;
 }
 
@@ -73,7 +74,10 @@ export function useOrders(q: Partial<WorkOrderQuery>, { offline = false } = {}) 
 
 export interface OrderSummary {
 	today: string;
-	counts: Record<"overdue" | "pending" | "urgent" | "doneToday" | "unsigned" | "unfilled", number>;
+	counts: Record<
+		"overdue" | "pending" | "urgent" | "doneToday" | "unsigned" | "unreviewed" | "unfilled",
+		number
+	>;
 }
 
 export function useOrderSummary(q: Partial<WorkOrderQuery>) {

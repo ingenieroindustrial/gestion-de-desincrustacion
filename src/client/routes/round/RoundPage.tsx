@@ -140,20 +140,25 @@ function RoundBody({ id, detail, local }: { id: string; detail: RoundDetail; loc
 		});
 	};
 
+	const reviewed = signatures.some((s) => s.role === "reviewed");
 	return (
 		<>
-			{order.status === "closed" && (
+			{order.status === "closed" && !reviewed && (
+				<Message tone="caution" title="Falta la firma de quien revisa">
+					{order.closedAt && `Entrega y recibido firmaron el ${formatDateTime(order.closedAt)}. `}
+					La ronda pasa a Firmadas cuando tenga las tres firmas.
+				</Message>
+			)}
+			{order.status === "closed" && reviewed && (
 				<div className="rise flex items-center gap-4 rounded-lg border border-ok/40 bg-ok-wash p-4">
 					<span className="text-ok">
 						<DrawnCheck size={34} />
 					</span>
 					<p>
-						<span className="block text-lg font-semibold">Ronda cerrada</span>
+						<span className="block text-lg font-semibold">Ronda firmada</span>
 						<span className="text-sm">
-							{order.closedAt && `Quedó firmada el ${formatDateTime(order.closedAt)}. `}
-							{signatures.some((s) => s.role === "reviewed")
-								? "Tiene las tres firmas."
-								: "Falta la firma de quien revisa."}
+							Tiene las tres firmas.
+							{order.closedAt && ` Se cerró el ${formatDateTime(order.closedAt)}.`}
 						</span>
 					</p>
 				</div>
@@ -303,14 +308,16 @@ function RoundBody({ id, detail, local }: { id: string; detail: RoundDetail; loc
 					unsaved={!locked && dirty}
 				/>
 			)}
-			{canWrite && order.status === "done" && signatures.length < 3 && (
-				<p className="text-sm">
-					El área y los equipos que están en ella salen en la misma hoja y se firman juntos.{" "}
-					<Link to="/ronda/informe" search={sheetOf(order)}>
-						Ver la hoja del día
-					</Link>
-				</p>
-			)}
+			{canWrite &&
+				(order.status === "done" || order.status === "closed") &&
+				signatures.length < 3 && (
+					<p className="text-sm">
+						El área y los equipos que están en ella salen en la misma hoja y se firman juntos.{" "}
+						<Link to="/ronda/informe" search={sheetOf(order)}>
+							Ver la hoja del día
+						</Link>
+					</p>
+				)}
 			{canWrite &&
 				signatures.length > 0 &&
 				!signatures.some((s) => s.queued) &&

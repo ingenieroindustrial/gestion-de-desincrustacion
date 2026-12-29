@@ -29,6 +29,8 @@ describe("Estado de la ronda", () => {
 		expect(screen.getByText("Ronda sin firmar")).toBeInTheDocument();
 		rerender(<RoundBadge round="draft" signatures={1} />);
 		expect(screen.getByText("Ronda con 1 de 3 firmas")).toBeInTheDocument();
+		rerender(<RoundBadge round="review" signatures={2} />);
+		expect(screen.getByText("Ronda por revisar")).toBeInTheDocument();
 		rerender(<RoundBadge round="signed" signatures={3} />);
 		expect(screen.getByText("Ronda firmada")).toBeInTheDocument();
 	});

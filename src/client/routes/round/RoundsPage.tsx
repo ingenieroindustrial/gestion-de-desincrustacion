@@ -20,7 +20,7 @@ import type { QuickSaved } from "./QuickRound.tsx";
 import { RoundRow } from "./RoundRow.tsx";
 import { useCanFillRounds } from "./useRoundEditor.ts";
 
-type View = "fill" | "sign" | "signed";
+type View = "fill" | "sign" | "review" | "signed";
 const VIEWS: Record<View, { label: string; query: Partial<WorkOrderQuery>; empty: string }> = {
 	fill: {
 		label: "Por llenar",
@@ -32,10 +32,15 @@ const VIEWS: Record<View, { label: string; query: Partial<WorkOrderQuery>; empty
 		query: { round: "draft", statuses: ["scheduled", "done"], sort: "date", dir: "asc" },
 		empty: "No hay rondas esperando firmas.",
 	},
+	review: {
+		label: "Por revisar",
+		query: { round: "review", sort: "date", dir: "asc" },
+		empty: "Aparecen aquí cuando ya firmaron quien entrega y quien recibe.",
+	},
 	signed: {
 		label: "Firmadas",
 		query: { round: "signed", sort: "date", dir: "desc" },
-		empty: "Aparecen aquí cuando tienen las firmas de entrega y recibido.",
+		empty: "Aparecen aquí cuando tienen las tres firmas.",
 	},
 };
 
@@ -58,11 +63,24 @@ export function RoundsPage({ initialView = "fill" }: { initialView?: View }) {
 		.sort()[0];
 	const month = monthRange(today.slice(0, 7));
 	const signSearch = {
-		view: "unsigned" as const,
+		view: view === "review" ? ("review" as const) : ("unsigned" as const),
 		siteId,
-		from: view === "sign" && oldest && oldest < month.from ? oldest : month.from,
+		from:
+			(view === "sign" || view === "review") && oldest && oldest < month.from ? oldest : month.from,
 		to: month.to,
 	};
+	const bulk =
+		view === "review"
+			? {
+					title: "Falta la firma de quien revisa",
+					text: "Ya firmaron quien entrega y quien recibe. Se revisa una vez por área y pasa a Firmadas.",
+					action: "Revisar por área",
+				}
+			: {
+					title: "Una sola firma por área",
+					text: "Cada persona firma una vez y vale para el área y los equipos que están en ella.",
+					action: "Firmar por área",
+				};
 	const total = orders.data?.pages[0]?.total ?? null;
 	return (
 		<>
@@ -118,23 +136,21 @@ export function RoundsPage({ initialView = "fill" }: { initialView?: View }) {
 						</Message>
 					</div>
 				)}
-				{view === "sign" && canFill && items.length > 0 && (
+				{(view === "sign" || view === "review") && canFill && items.length > 0 && (
 					<section
-						aria-label="Firmar por área"
+						aria-label={bulk.action}
 						className="surface flex flex-wrap items-center gap-4 p-4"
 					>
 						<div className="min-w-60 flex-1">
-							<h2 className="font-semibold">Una sola firma por área</h2>
-							<p className="text-sm text-graphite">
-								Cada persona firma una vez y vale para el área y los equipos que están en ella.
-							</p>
+							<h2 className="font-semibold">{bulk.title}</h2>
+							<p className="text-sm text-graphite">{bulk.text}</p>
 						</div>
 						<Link
 							to="/ronda/informe"
 							search={signSearch}
 							className={cx(buttonClasses("primary"), "min-h-12 max-sm:w-full")}
 						>
-							Firmar por área
+							{bulk.action}
 						</Link>
 					</section>
 				)}
@@ -177,7 +193,7 @@ export function RoundsPage({ initialView = "fill" }: { initialView?: View }) {
 									index={i}
 									today={today}
 									open={openId === o.id}
-									canFill={canFill && view !== "signed" && o.signatures === 0}
+									canFill={canFill && (view === "fill" || view === "sign") && o.signatures === 0}
 									onToggle={() => setOpenId(openId === o.id ? null : o.id)}
 									onSaved={(result) => {
 										setOpenId(null);
