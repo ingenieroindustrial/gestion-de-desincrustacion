@@ -998,10 +998,23 @@ input::-ms-reveal {
 	font-weight: 400;
 }
 .round-sheet footer {
-	display: flex;
-	justify-content: space-between;
+	display: grid;
+	grid-template-columns: 1fr 2.4fr 1fr;
+	align-items: center;
+	gap: 1em;
 	margin-top: 0.8em;
 	font-size: 0.82em;
+	break-inside: avoid;
+}
+.round-sheet footer img {
+	width: 21mm;
+}
+.round-sheet footer p {
+	text-align: center;
+	text-wrap: balance;
+}
+.round-sheet footer strong {
+	text-align: right;
 }
 
 .round-preview .round-sheet {

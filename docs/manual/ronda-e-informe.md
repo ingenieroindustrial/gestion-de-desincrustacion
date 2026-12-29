@@ -46,7 +46,9 @@ Hay tres firmas: **Entregado por**, **Recibido por** y **Revisado por**.
 - **Sin luminometría:** solo las que faltan. **Registrar luminometría** abre la visita en esa sección; al terminar, **Volver al informe**.
 - **Por firmar:** las hojas a las que les falta la firma de quien entrega o de quien recibe.
 - **Por revisar:** las que ya tienen esas dos y esperan la de quien revisa.
-- **Hojas del formato:** igual al formato en papel, con su encabezado institucional y los botones para firmar cada hoja. **Imprimir o guardar PDF** saca las de los filtros elegidos.
+- **Hojas del formato:** igual al formato en papel, con su encabezado institucional y los botones para firmar cada hoja. **Descargar PDF** baja un archivo con las hojas de los filtros elegidos, o solo con una si entraste por **Ver hoja**. **Imprimir** las manda a la impresora.
+
+![Una hoja del informe en PDF, con datos de ejemplo](img/informe-pdf-hoja.webp)
 
 Filtra por fechas, sede o servicio. Una visita que aún no se registra sale en la hoja como «Sin registrar».
 

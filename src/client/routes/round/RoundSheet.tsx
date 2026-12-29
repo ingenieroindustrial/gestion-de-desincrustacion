@@ -10,8 +10,8 @@ import {
 	SIGNATURE_ROLES,
 } from "../../../shared/round/schemas.ts";
 import { ROUND_FORMAT } from "../../../shared/round/format.ts";
-import { TEAM_NAME } from "../../../shared/team.ts";
 import logoUrl from "../../assets/logo-formato.png";
+import supersaludUrl from "../../assets/vigilado-supersalud.png";
 import { type RoundOrder, signatureSrc, type StoredRound } from "./api.ts";
 
 /** Filas mínimas de cada tabla, como en el formato en papel. */
@@ -162,7 +162,10 @@ export function RoundSheet({ visits }: { visits: readonly SheetVisit[] }) {
 			<div className="sheet-head">
 				<Pair label="Fecha">{formatIsoDay(first.visitDate)}</Pair>
 				<Pair label="Hora de inicio">{day.startTime ?? ""}</Pair>
-				<Pair label="Servicio">{order.unitName}</Pair>
+				<Pair label="Servicio">
+					{/* Con una sola visita, aquí se dice de qué área es; con varias, en cada bloque. */}
+					{many ? order.unitName : `${order.unitName} · ${order.assetName}`}
+				</Pair>
 				<Pair label="Ubicación específica">{day.locations.join(" · ")}</Pair>
 			</div>
 
@@ -351,13 +354,9 @@ export function RoundSheet({ visits }: { visits: readonly SheetVisit[] }) {
 				})}
 			</div>
 			<footer>
-				<span>
-					{many
-						? `${visits.length} visitas`
-						: `${order.assetName} (${order.assetCode}) · Orden ${order.code}`}{" "}
-					· {order.siteName}, {order.floorName}
-				</span>
-				<span>Equipo: {TEAM_NAME}</span>
+				<img src={supersaludUrl} alt="Vigilado Supersalud" />
+				<p>{ROUND_FORMAT.privacy}</p>
+				<strong>{ROUND_FORMAT.copy}</strong>
 			</footer>
 		</article>
 	);

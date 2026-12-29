@@ -16,7 +16,7 @@ Andrés pidió dejarlos en blanco «para que el usuario lo diligencie». Reempla
 1. Ninguno se propone desde el catálogo. Se escriben en cada ronda, también al llenar desde la lista.
 2. No son obligatorios para guardar ni para firmar. En el informe, lo que no se escribió sale en blanco.
 3. Las rondas ya guardadas o firmadas conservan lo que tenían.
-4. Como la ubicación puede ir vacía, el pie de cada hoja con una sola visita nombra el área y su código.
+4. Como la ubicación puede ir vacía, cada hoja con una sola visita nombra el área junto al servicio (ADR 0051).
 
 ## Tercera medición (29/12/2026)
 1. Andrés pidió una tercera medición «en caso de que las dos anteriores no cumplan». Solo se abre en ese caso y es opcional.

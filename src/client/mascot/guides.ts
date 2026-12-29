@@ -100,7 +100,7 @@ export const GUIDES = {
 		},
 		{
 			title: "Firma una vez e imprime",
-			text: "La firma de la hoja vale para el área y los equipos que están en ella. Después puedes imprimirla o guardarla en PDF.",
+			text: "La firma de la hoja vale para el área y los equipos que están en ella. Después puedes descargarla en PDF o imprimirla.",
 		},
 	],
 	reports: [

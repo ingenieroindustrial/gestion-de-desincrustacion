@@ -299,6 +299,16 @@ describe("informe de rondas", () => {
 		expect(all.items[0]).toMatchObject({ visitDate: today });
 		expect((await get(bio, "ids=w2")).items.map((i) => i.order.code)).toEqual(["DES-T-w2"]);
 		expect((await get(bioSantaAna, range)).items).toEqual([]);
+		// Las hojas pendientes se apartan en el servidor, completas y sin las demás.
+		const codes = async (pending: string) =>
+			(await get(management, `${range}&pending=${pending}`)).items.map((i) => i.order.code);
+		const state = (r: Json | null) => (r?.signatures as { role: string }[] | undefined)?.length;
+		const expected = (review: boolean) =>
+			all.items.filter((i) => (state(i.round) === 2) === review).map((i) => i.order.code);
+		expect(await codes("review")).toEqual(expected(true));
+		expect(await codes("sign")).toEqual(
+			all.items.filter((i) => (state(i.round) ?? 0) < 2).map((i) => i.order.code),
+		);
 		expect((await bio.request("GET", "/api/v1/rounds/report")).status).toBe(422);
 	});
 });

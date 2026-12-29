@@ -1,3 +1,4 @@
+import { readFile } from "node:fs/promises";
 import { expect, type Page, test } from "@playwright/test";
 import {
 	expectAccessible,
@@ -356,12 +357,27 @@ test("ronda desde la lista: se llena ahí mismo y se firma una vez por área", a
 	await expect(visit).toBeVisible();
 	await expectAccessible(page);
 	await page.getByRole("link", { name: "Revisar por área" }).click();
-	await signatures.getByRole("button", { name: "Firmar la hoja: revisado por" }).click();
+	// La semilla puede traer la misma área por revisar en otra fecha: la de hoy es la última.
+	await expect(signatures.last()).toBeVisible();
+	const before = await signatures.count();
+	await signatures.last().getByRole("button", { name: "Firmar la hoja: revisado por" }).click();
 	await sign(page, "revisado por");
 	await expect.poll(async () => (await orders(page, `q=${room.code}`))[0]?.round).toBe("signed");
-	await expect(signatures).toHaveCount(0);
+	await expect(signatures).toHaveCount(before - 1);
 	await tab("Firmadas");
 	await expect(visit).toBeVisible();
+
+	// El informe se descarga en PDF, con el pie institucional en la hoja.
+	await page.goto(`/ronda/informe?ids=${room.id}`);
+	const sheet = page.locator(".round-preview .round-sheet");
+	await expect(sheet.getByRole("img", { name: "Vigilado Supersalud" })).toBeVisible();
+	await expect(sheet.getByText("COPIA CONTROLADA")).toBeVisible();
+	await expect(sheet).not.toContainText("GRUPO ELITE");
+	const waiting = page.waitForEvent("download");
+	await page.getByRole("button", { name: "Descargar PDF" }).click();
+	const file = await waiting;
+	expect(file.suggestedFilename()).toMatch(/^ronda_.+\.pdf$/);
+	expect((await readFile(await file.path())).subarray(0, 5).toString()).toBe("%PDF-");
 });
 
 test("filtro de sede: está en todas las pestañas y separa las visitas", async ({ page }) => {

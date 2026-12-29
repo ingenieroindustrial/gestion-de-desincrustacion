@@ -22,4 +22,8 @@ export const ROUND_FORMAT = {
 		["REVISÓ:", "COORDINADOR DE CALIDAD"],
 		["APROBÓ:", "DIRECTOR CIENTIFICO"],
 	],
+	/** Pie de cada hoja, con el logo «Vigilado Supersalud» a la izquierda (ADR 0051). */
+	privacy:
+		"La información personal en este documento será tratada y protegida de acuerdo con nuestras políticas de protección de datos personales.",
+	copy: "COPIA CONTROLADA",
 } as const;

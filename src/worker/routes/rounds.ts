@@ -28,6 +28,7 @@ import { ensureScope, OPERATE, READ_REPORTS, requireAny } from "../http/access.t
 import { idempotent } from "../http/idempotency.ts";
 import { ApiError, readJson } from "../http/problem.ts";
 import { sitesInScope } from "./catalog.ts";
+import { roundStateSql } from "./round-state.ts";
 import { currentPolicy } from "./signature-policies.ts";
 import { markDoneStatements } from "./work-orders.ts";
 
@@ -299,6 +300,8 @@ const reportQuery = z.object({
 	unitId: z.string().max(64).optional(),
 	/** La habitación con los equipos que están en ella. */
 	roomId: z.string().max(64).optional(),
+	/** Solo las hojas con alguna visita por firmar o por revisar, completas. */
+	pending: z.enum(["sign", "review"]).optional(),
 	after: z.string().max(80).optional(),
 });
 
@@ -335,15 +338,19 @@ export const roundRoutes = new Hono<AppEnv>()
 		const scope = await sitesInScope(db, user, READ_REPORTS);
 		const { results } = await db
 			.prepare(
-				`SELECT * FROM (${ORDER_SELECT}, COALESCE(date(w.done_at, '-5 hours'), rd.round_date) AS visitDate
+				`WITH v AS (${ORDER_SELECT}, COALESCE(date(w.done_at, '-5 hours'), rd.round_date) AS visitDate,
+				${roundStateSql("w")} AS roundState
 				${ORDER_FROM} LEFT JOIN rounds rd ON rd.work_order_id = w.id
 				WHERE w.staged = 0 AND w.status IN ('done', 'closed')
 				AND (?1 IS NULL OR f.site_id IN (SELECT value FROM json_each(?1)))
 				AND (?2 IS NULL OR w.id IN (SELECT value FROM json_each(?2)))
 				AND (?5 IS NULL OR f.site_id = ?5) AND (?6 IS NULL OR a.unit_id = ?6)
 				AND (?8 IS NULL OR a.id = ?8 OR a.room_id = ?8)
-				) WHERE (?3 IS NULL OR visitDate >= ?3) AND (?4 IS NULL OR visitDate <= ?4)
+				) SELECT * FROM v WHERE (?3 IS NULL OR visitDate >= ?3) AND (?4 IS NULL OR visitDate <= ?4)
 				AND (?7 IS NULL OR visitDate || '|' || code > ?7)
+				AND (?9 IS NULL OR visitDate || '|' || COALESCE(roomId, assetId) IN (
+					SELECT visitDate || '|' || COALESCE(roomId, assetId) FROM v
+					WHERE roundState IN (SELECT value FROM json_each(?9))))
 				ORDER BY visitDate, code LIMIT ${REPORT_PAGE + 1}`,
 			)
 			.bind(
@@ -355,6 +362,7 @@ export const roundRoutes = new Hono<AppEnv>()
 				q.unitId ?? null,
 				q.after ?? null,
 				q.roomId ?? null,
+				q.pending ? JSON.stringify(q.pending === "review" ? ["review"] : ["none", "draft"]) : null,
 			)
 			.all<RoundOrder & { visitDate: string }>();
 		const page = results.slice(0, REPORT_PAGE);
