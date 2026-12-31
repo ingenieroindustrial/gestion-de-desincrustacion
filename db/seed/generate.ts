@@ -836,6 +836,7 @@ for (const name of ["Biomédico de Ejemplo", "Biomédica de Ejemplo"])
 		full_name: name,
 		job_title: "Ingeniería biomédica",
 		signature_svg: demoSignature(),
+		can_review: name === "Biomédica de Ejemplo" ? 1 : 0,
 		created_at: createdAt,
 		updated_at: createdAt,
 	});

@@ -198,10 +198,13 @@ export function SignForm({
 }) {
 	const client = useQueryClient();
 	const session = useSession();
-	// Quien entrega y quien revisa eligen su nombre; sin firmas registradas, firman a mano (ADR 0048).
+	// Quien entrega y quien revisa eligen su nombre. Sin firmas registradas, quien entrega firma a mano
+	// (ADR 0048); en «Revisado por» solo firman las personas autorizadas (ADR 0052).
 	const fromList = usesRegisteredSignature(role);
 	const list = useQuery({ ...signersQuery, enabled: fromList });
-	const signers = fromList ? (list.data?.items ?? []) : [];
+	const signers = (fromList ? (list.data?.items ?? []) : []).filter(
+		(s) => role !== "reviewed" || s.canReview,
+	);
 	const [chosen, setChosen] = useState<string | null>(null);
 	const own =
 		role === "delivered"
@@ -286,6 +289,13 @@ export function SignForm({
 	};
 
 	if (fromList && list.isPending) return <p role="status">Cargando las firmas…</p>;
+	if (role === "reviewed" && signers.length === 0)
+		return (
+			<Message tone="caution" title="No hay personas autorizadas para revisar">
+				El Administrador las marca en Configuración › Firmas. Si ya lo hizo, conéctate a internet y
+				abre la firma de nuevo.
+			</Message>
+		);
 	return (
 		<form
 			className="flex flex-col gap-5"
@@ -312,7 +322,7 @@ export function SignForm({
 			{signers.length > 0 ? (
 				<>
 					<Select
-						label="Nombre del biomédico"
+						label={role === "reviewed" ? "Nombre de quien revisa" : "Nombre del biomédico"}
 						size="field"
 						placeholder="Elige el nombre"
 						options={signers.map((s) => ({ value: s.id, label: s.fullName }))}

@@ -1,0 +1,1 @@
+ALTER TABLE `signers` ADD `can_review` integer DEFAULT false NOT NULL;

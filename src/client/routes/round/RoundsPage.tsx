@@ -21,24 +21,31 @@ import { RoundRow } from "./RoundRow.tsx";
 import { useCanFillRounds } from "./useRoundEditor.ts";
 
 type View = "fill" | "sign" | "review" | "signed";
-const VIEWS: Record<View, { label: string; query: Partial<WorkOrderQuery>; empty: string }> = {
+const VIEWS: Record<
+	View,
+	{ label: string; hint: string; query: Partial<WorkOrderQuery>; empty: string }
+> = {
 	fill: {
 		label: "Por llenar",
+		hint: "Equipos y luminometría",
 		query: { round: "none", statuses: ["scheduled", "done"], sort: "date", dir: "asc" },
 		empty: "Todas las visitas tienen su ronda.",
 	},
 	sign: {
 		label: "Por firmar",
+		hint: "Entregado y recibido",
 		query: { round: "draft", statuses: ["scheduled", "done"], sort: "date", dir: "asc" },
 		empty: "No hay rondas esperando firmas.",
 	},
 	review: {
 		label: "Por revisar",
+		hint: "Firma de revisado",
 		query: { round: "review", sort: "date", dir: "asc" },
 		empty: "Aparecen aquí cuando ya firmaron quien entrega y quien recibe.",
 	},
 	signed: {
 		label: "Firmadas",
+		hint: "Las tres firmas",
 		query: { round: "signed", sort: "date", dir: "desc" },
 		empty: "Aparecen aquí cuando tienen las tres firmas.",
 	},
@@ -108,7 +115,11 @@ export function RoundsPage({ initialView = "fill" }: { initialView?: View }) {
 						setView(v);
 						setOpenId(null);
 					}}
-					options={(Object.keys(VIEWS) as View[]).map((v) => ({ value: v, label: VIEWS[v].label }))}
+					options={(Object.keys(VIEWS) as View[]).map((v) => ({
+						value: v,
+						label: VIEWS[v].label,
+						hint: VIEWS[v].hint,
+					}))}
 				/>
 				{saved && (
 					<div ref={savedRef} tabIndex={-1} className="outline-none">

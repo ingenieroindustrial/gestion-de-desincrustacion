@@ -57,12 +57,14 @@ export const signerInput = z.object({
 		.nullish()
 		.transform((v) => v || null),
 	signatureSvg,
+	/** Puede firmar en «Revisado por» (ADR 0052). Sin este dato, no cambia. */
+	canReview: z.boolean().optional(),
 });
 export const signerUpdate = signerInput.partial();
-/** El cargo se queda como estaba: el Excel solo trae nombre y firma. */
+/** El cargo y el permiso de revisar se quedan como estaban: el Excel solo trae nombre y firma. */
 export const signersImport = z.object({
 	signers: z
-		.array(signerInput.omit({ jobTitle: true }))
+		.array(signerInput.omit({ jobTitle: true, canReview: true }))
 		.min(1, "El archivo no trae firmas.")
 		.max(60, "Usa máximo 60 firmas por archivo."),
 });

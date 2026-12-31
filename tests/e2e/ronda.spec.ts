@@ -13,6 +13,8 @@ import {
 
 /** Firma registrada en la semilla. */
 const BIOMEDIC = "Biomédico de Ejemplo";
+/** La única de la semilla autorizada para firmar en «Revisado por». */
+const REVIEWER = "Biomédica de Ejemplo";
 
 /**
  * Flujo completo (ADR 0028, 0029 y 0046): abrir el ciclo, marcar en Seguimiento
@@ -119,6 +121,11 @@ async function sign(page: Page, role: string) {
 		await dialog.getByLabel("Nombre completo").fill("Persona de Ejemplo");
 		await drawSignature(page);
 		await dialog.getByRole("checkbox").check();
+	} else if (role === "revisado por") {
+		const names = dialog.getByLabel("Nombre de quien revisa");
+		await expect(names.getByRole("option")).toHaveText(["Elige el nombre", REVIEWER]);
+		await names.selectOption({ label: REVIEWER });
+		await expect(dialog.getByRole("img", { name: `Firma de ${REVIEWER}` })).toBeVisible();
 	} else {
 		await dialog.getByLabel("Nombre del biomédico").selectOption({ label: BIOMEDIC });
 		await expect(dialog.getByRole("img", { name: `Firma de ${BIOMEDIC}` })).toBeVisible();
@@ -234,7 +241,7 @@ test("ronda: se llena con luminometría, la firman los tres y sale el informe", 
 	await expect(
 		page
 			.getByRole("region", { name: /^Hoja de / })
-			.getByRole("img", { name: /(Persona|Biomédico) de Ejemplo/ }),
+			.getByRole("img", { name: /(Persona|Biomédic[oa]) de Ejemplo/ }),
 	).toHaveCount(3);
 	const sheet = page.getByRole("region", { name: /^Hoja de / });
 	for (const text of ["480 → 90 → 30 RLU", "Cama 2, costado norte", "SN-7788"])
@@ -299,7 +306,9 @@ test("informe por área: el área y sus equipos del día van en una hoja y se fi
 	}
 	for (const o of pair) await expect.poll(() => statusOf(page, o.id)).toBe("closed");
 	expect(await statusOf(page, other.id)).toBe("done");
-	await expect(sheet.getByRole("img", { name: /(Persona|Biomédico) de Ejemplo/ })).toHaveCount(2);
+	await expect(sheet.getByRole("img", { name: /(Persona|Biomédic[oa]) de Ejemplo/ })).toHaveCount(
+		2,
+	);
 });
 
 test("ronda desde la lista: se llena ahí mismo y se firma una vez por área", async ({ page }) => {

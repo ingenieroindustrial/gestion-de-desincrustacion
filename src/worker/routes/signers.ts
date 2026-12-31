@@ -15,16 +15,21 @@ import { ApiError, readJson } from "../http/problem.ts";
 
 const NOW = "strftime('%Y-%m-%dT%H:%M:%fZ','now')";
 const SELECT =
-	"SELECT id, full_name AS fullName, job_title AS jobTitle, signature_svg AS signatureSvg, active FROM signers";
+	"SELECT id, full_name AS fullName, job_title AS jobTitle, signature_svg AS signatureSvg, can_review AS canReview, active FROM signers";
 
 interface SignerRow {
 	id: string;
 	fullName: string;
 	jobTitle: string | null;
 	signatureSvg: string;
+	canReview: number;
 	active: number;
 }
-const signerJson = (s: SignerRow) => ({ ...s, active: s.active === 1 });
+const signerJson = (s: SignerRow) => ({
+	...s,
+	canReview: s.canReview === 1,
+	active: s.active === 1,
+});
 
 async function load(db: D1Database, id: string) {
 	const row = await db.prepare(`${SELECT} WHERE id = ?`).bind(id).first<SignerRow>();
@@ -79,15 +84,22 @@ export const signerRoutes = new Hono<AppEnv>()
 		const id = uuidv7();
 		await db
 			.prepare(
-				"INSERT INTO signers (id, full_name, job_title, signature_svg, created_by) VALUES (?, ?, ?, ?, ?)",
+				"INSERT INTO signers (id, full_name, job_title, signature_svg, can_review, created_by) VALUES (?, ?, ?, ?, ?, ?)",
 			)
-			.bind(id, body.fullName, body.jobTitle, body.signatureSvg, c.get("user").id)
+			.bind(
+				id,
+				body.fullName,
+				body.jobTitle,
+				body.signatureSvg,
+				body.canReview ? 1 : 0,
+				c.get("user").id,
+			)
 			.run();
 		await audit(c, {
 			action: "signer.created",
 			entity: "signer",
 			entityId: id,
-			diff: { fullName: body.fullName },
+			diff: { fullName: body.fullName, canReview: body.canReview ?? false },
 		});
 		return c.json(signerJson(await load(db, id)), 201);
 	})
@@ -134,12 +146,13 @@ export const signerRoutes = new Hono<AppEnv>()
 			fullName: body.fullName ?? before.fullName,
 			jobTitle: body.jobTitle === undefined ? before.jobTitle : body.jobTitle,
 			signatureSvg: body.signatureSvg ?? before.signatureSvg,
+			canReview: (body.canReview ?? before.canReview === 1) ? 1 : 0,
 		};
 		await db
 			.prepare(
-				`UPDATE signers SET full_name = ?, job_title = ?, signature_svg = ?, updated_at = ${NOW} WHERE id = ?`,
+				`UPDATE signers SET full_name = ?, job_title = ?, signature_svg = ?, can_review = ?, updated_at = ${NOW} WHERE id = ?`,
 			)
-			.bind(next.fullName, next.jobTitle, next.signatureSvg, before.id)
+			.bind(next.fullName, next.jobTitle, next.signatureSvg, next.canReview, before.id)
 			.run();
 		await audit(c, {
 			action: "signer.updated",
@@ -149,6 +162,7 @@ export const signerRoutes = new Hono<AppEnv>()
 				from: before.fullName,
 				to: next.fullName,
 				signatureChanged: next.signatureSvg !== before.signatureSvg,
+				canReview: next.canReview === 1,
 			},
 		});
 		return c.json(signerJson(await load(db, before.id)));

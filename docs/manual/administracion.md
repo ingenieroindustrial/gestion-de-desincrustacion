@@ -43,6 +43,8 @@ Los valores sembrados dicen «EJEMPLO — validar con el Comité de Infecciones�
 2. Confirma que cada firma corresponde al nombre e importa. Un nombre que ya existe toma la firma nueva.
 3. Con **Editar** corriges el nombre, el cargo o la firma. **Archivar** la quita de la lista sin tocar lo ya firmado.
 
+Para que alguien pueda firmar en **Revisado por**, toca **Editar** en su firma y marca **Puede firmar en «Revisado por»**. Los demás solo aparecen en **Entregado por**.
+
 ![Firmas de los biomédicos](img/firmas-config-1440.webp)
 
 Con **Agregar firma** subes una imagen o la dibujas. Quien recibe siempre firma a mano.

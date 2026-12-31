@@ -278,16 +278,28 @@ async function registeredSigner(db: D1Database, role: SignatureRole, id: string)
 		);
 	const signer = await db
 		.prepare(
-			"SELECT full_name AS fullName, job_title AS jobTitle, signature_svg AS signatureSvg FROM signers WHERE id = ? AND active = 1",
+			"SELECT full_name AS fullName, job_title AS jobTitle, signature_svg AS signatureSvg, can_review AS canReview FROM signers WHERE id = ? AND active = 1",
 		)
 		.bind(id)
-		.first<{ fullName: string; jobTitle: string | null; signatureSvg: string }>();
+		.first<{
+			fullName: string;
+			jobTitle: string | null;
+			signatureSvg: string;
+			canReview: number;
+		}>();
 	if (!signer)
 		throw new ApiError(
 			409,
 			"signer_unavailable",
 			"Esa firma ya no está en la lista",
 			"Elige otro nombre o pide al Administrador que la active.",
+		);
+	if (role === "reviewed" && signer.canReview !== 1)
+		throw new ApiError(
+			422,
+			"not_a_reviewer",
+			"Esa persona no puede firmar en «Revisado por»",
+			"Elige a una persona autorizada para revisar.",
 		);
 	return signer;
 }
@@ -573,6 +585,13 @@ export const roundRoutes = new Hono<AppEnv>()
 		const receivedAt = new Date().toISOString();
 		if (isFutureCapture(body.signedAt, receivedAt))
 			throw new ApiError(422, "future_capture", "La hora del teléfono está adelantada");
+		if (body.role === "reviewed" && !body.signerId)
+			throw new ApiError(
+				422,
+				"reviewer_required",
+				"Elige quién revisa",
+				"En «Revisado por» solo firman las personas autorizadas, eligiendo su nombre.",
+			);
 		const signer = body.signerId ? await registeredSigner(db, body.role, body.signerId) : body;
 		const policy = await currentPolicy(db);
 		const signed = new Set([...round.signatures.map((s) => s.role), body.role]);

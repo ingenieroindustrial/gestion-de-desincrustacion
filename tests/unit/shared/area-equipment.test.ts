@@ -26,6 +26,32 @@ describe("hoja de equipos por área", () => {
 		]);
 	});
 
+	it("lee las áreas que van al lado y baja las mayúsculas sostenidas", () => {
+		expect(
+			parseEquipmentSheet([
+				["", "Areas", "Equipos relacionados", "", ""],
+				["", "TAC 1", "Inyector", "TAC 2", "Inyector"],
+				["", "", "Termohigrómetro", "", "Calentador"],
+				["", "RX 1", "EQUIPO DE RAYOS X CONVENCIONAL", "", ""],
+				["", "Consultorio", "ECG", "", ""],
+			]),
+		).toEqual([
+			{ name: "TAC 1", equipment: ["Inyector", "Termohigrómetro"] },
+			{ name: "TAC 2", equipment: ["Inyector", "Calentador"] },
+			{ name: "RX 1", equipment: ["Equipo de rayos X convencional"] },
+			{ name: "Consultorio", equipment: ["ECG"] },
+		]);
+	});
+
+	it("no toma por área una columna con otro título", () => {
+		expect(
+			parseEquipmentSheet([
+				["Área", "Equipo", "Observaciones", "Marca"],
+				["UCI", "Cama", "Nueva", "Ejemplo"],
+			]),
+		).toEqual([{ name: "UCI", equipment: ["Cama"] }]);
+	});
+
 	it("sin encabezados usa las dos primeras columnas e ignora equipos sin área", () => {
 		expect(
 			parseEquipmentSheet([

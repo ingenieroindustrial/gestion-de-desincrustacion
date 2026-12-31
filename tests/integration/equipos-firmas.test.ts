@@ -92,6 +92,15 @@ describe("equipos por área", () => {
 		expect(missing.status).toBe(422);
 	});
 
+	it("un grupo que se llama igual que el área la toma aunque ya tuviera otro", async () => {
+		const { name } = (await one<{ name: string }>("SELECT name FROM assets WHERE id = 'a2'")) ?? {};
+		expect(await json(await load([{ name: `${name}`, equipment: ["Lámpara"] }]))).toMatchObject({
+			created: 1,
+			assigned: 1,
+		});
+		expect((await suggestions("w2")).areaEquipment).toEqual(["Lámpara"]);
+	});
+
 	it("las superficies que eran de equipos agregados en otra visita no se arrastran", async () => {
 		await createOrder("w0", { date: "2026-01-05" });
 		const saved = await bio.request(
@@ -122,6 +131,7 @@ describe("firmas registradas", () => {
 			fullName: string;
 			jobTitle: string | null;
 			signatureSvg: string;
+			canReview: boolean;
 		}[];
 
 	it("importa por nombre, actualiza sin borrar el cargo y no repite nombres", async () => {
@@ -195,8 +205,17 @@ describe("firmas registradas", () => {
 			code: "signer_unavailable",
 		});
 		await admin.request("POST", `/api/v1/signers/${beto?.id}/restore`);
+		// En «Revisado por» solo firma, de la lista, quien el Administrador autorizó (ADR 0052).
+		expect(await json(await sign("reviewed", beto?.id))).toMatchObject({ code: "not_a_reviewer" });
+		expect(await json(await sign("reviewed"))).toMatchObject({ code: "reviewer_required" });
+		await admin.request("PATCH", `/api/v1/signers/${beto?.id}`, { canReview: true });
+		expect((await items()).map((s) => s.canReview)).toEqual([false, true]);
 		expect((await sign("reviewed", beto?.id)).status).toBe(201);
-		expect(await auditActions(beto?.id ?? "")).toEqual(["signer.archived", "signer.restored"]);
+		expect(await auditActions(beto?.id ?? "")).toEqual([
+			"signer.archived",
+			"signer.restored",
+			"signer.updated",
+		]);
 	});
 
 	it("cambiar una firma registrada no toca las rondas ya firmadas", async () => {

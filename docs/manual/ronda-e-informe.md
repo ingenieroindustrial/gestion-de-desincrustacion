@@ -33,7 +33,7 @@ Hay tres firmas: **Entregado por**, **Recibido por** y **Revisado por**.
 - La ubicación específica y el SN / Activo no son obligatorios: si los dejas en blanco, salen en blanco en el informe.
 - Si la ronda no se puede guardar, un aviso dice qué campo corregir y de qué equipo o superficie.
 - Con las firmas de entrega y recibido, la orden queda **Cerrada** y la ronda pasa a **Por revisar**. El área ya cuenta como realizada.
-- Quien revisa firma después de los otros dos: en **Ronda → Por revisar**, toca **Revisar por área**. Solo con las tres firmas pasa a **Firmadas**.
+- Quien revisa firma después de los otros dos: en **Ronda → Por revisar**, toca **Revisar por área**. La lista muestra solo a las personas autorizadas para revisar. Solo con las tres firmas pasa a **Firmadas**.
 - Para corregir antes del cierre: **Quitar firmas y corregir**, con el motivo. Hay que firmar de nuevo.
 - Una ronda cerrada no se edita. Usa **Agregar adenda**.
 

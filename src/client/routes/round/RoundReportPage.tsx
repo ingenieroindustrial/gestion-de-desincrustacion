@@ -245,8 +245,8 @@ export function RoundReportPage({
 								options={[
 									{ value: "visits", label: "Visitas" },
 									{ value: "missing", label: "Sin luminometría" },
-									{ value: "unsigned", label: "Por firmar" },
-									{ value: "review", label: "Por revisar" },
+									{ value: "unsigned", label: "Por firmar", hint: "Entregado y recibido" },
+									{ value: "review", label: "Por revisar", hint: "Firma de revisado" },
 									{ value: "sheets", label: "Hojas del formato" },
 								]}
 							/>

@@ -89,6 +89,8 @@ export interface Signer {
 	fullName: string;
 	jobTitle: string | null;
 	signatureSvg: string;
+	/** Puede firmar en «Revisado por». */
+	canReview: boolean;
 	active: boolean;
 }
 export const SIGNERS_KEY = ["signers"] as const;

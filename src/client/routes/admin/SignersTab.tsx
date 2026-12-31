@@ -48,6 +48,7 @@ function SignerForm({
 }) {
 	const [fullName, setFullName] = useState(signer?.fullName ?? "");
 	const [jobTitle, setJobTitle] = useState(signer?.jobTitle ?? "");
+	const [canReview, setCanReview] = useState(signer?.canReview ?? false);
 	const [svg, setSvg] = useState(signer?.signatureSvg ?? "");
 	const [drawing, setDrawing] = useState(false);
 	const [errors, setErrors] = useState<Record<string, string | undefined>>({});
@@ -68,6 +69,7 @@ function SignerForm({
 		const parsed = signerInput.safeParse({
 			fullName,
 			jobTitle,
+			canReview,
 			signatureSvg: drawing ? (pad.current?.export()?.svg ?? "") : svg,
 		});
 		if (parsed.success) {
@@ -110,6 +112,12 @@ function SignerForm({
 				autoComplete="off"
 				onChange={(e) => setJobTitle(e.target.value)}
 				error={errors.jobTitle}
+			/>
+			<Checkbox
+				label="Puede firmar en «Revisado por»"
+				hint="Solo las personas marcadas salen en la lista de quien revisa."
+				checked={canReview}
+				onChange={setCanReview}
 			/>
 			<fieldset className="flex flex-col gap-3">
 				<legend className="mb-1.5 text-sm font-semibold">Firma</legend>
@@ -245,8 +253,9 @@ export function SignersTab() {
 						Firmas de biomédicos
 					</h2>
 					<p className="max-w-prose text-sm text-graphite">
-						Quien entrega y quien revisa la ronda elige su nombre y la firma se pone sola. Quien
-						recibe siempre firma a mano.
+						Quien entrega y quien revisa la ronda elige su nombre y la firma se pone sola. En
+						«Revisado por» solo salen las personas marcadas para revisar. Quien recibe siempre firma
+						a mano.
 					</p>
 				</div>
 				<div className="controls flex flex-wrap items-center gap-3">
@@ -323,7 +332,7 @@ export function SignersTab() {
 			)}
 			{list.data?.items.length === 0 && !review && (
 				<EmptyState title="Aún no hay firmas registradas">
-					Mientras tanto, quien entrega y quien revisa firman a mano. Impórtalas del Excel o
+					Mientras tanto, quien entrega firma a mano y nadie puede revisar. Impórtalas del Excel o
 					agrégalas una por una.
 				</EmptyState>
 			)}
@@ -337,6 +346,7 @@ export function SignersTab() {
 								{!s.active && <span className="ml-2 text-xs">(archivada)</span>}
 							</p>
 							<p className="text-sm text-graphite">{s.jobTitle ?? "Sin cargo"}</p>
+							{s.canReview && <p className="text-sm font-semibold text-ok">Entrega y revisa</p>}
 						</div>
 						<div className="controls mt-auto flex gap-1">
 							{s.active && (
