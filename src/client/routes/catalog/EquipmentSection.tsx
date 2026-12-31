@@ -95,7 +95,8 @@ export function EquipmentSection({ roles }: { roles: Role[] }) {
 							<h3 className="font-semibold">Revisa antes de importar</h3>
 							<p className="max-w-prose text-sm text-graphite">
 								Un grupo que ya existe toma la lista del archivo. Las áreas sin grupo se asocian por
-								su nombre; las que ya tienen uno no cambian.
+								su nombre; las que ya tienen uno solo cambian si el archivo trae un grupo que se
+								llama igual.
 							</p>
 						</div>
 						<ul className="columns-1 gap-8 text-sm sm:columns-2 lg:columns-3">

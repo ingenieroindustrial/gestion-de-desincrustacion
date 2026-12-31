@@ -204,7 +204,11 @@ describe("firmas y cierra", () => {
 		expect(await inState("review")).toEqual([["w1", "review", "closed"]]);
 		expect(await inState("signed")).toEqual([]);
 		expect(await unreviewed()).toBe(1);
-		const reviewed = await sign("w1", "DES-T-w1", "reviewed", { fullName: "María Torres" });
+		await run(
+			"INSERT INTO signers (id, full_name, signature_svg, can_review) VALUES ('rev', 'María Torres', ?, 1)",
+			SVG,
+		);
+		const reviewed = await sign("w1", "DES-T-w1", "reviewed", { signerId: "rev" });
 		expect(await inState("review")).toEqual([]);
 		expect(await inState("signed")).toEqual([["w1", "signed", "closed"]]);
 		expect(await unreviewed()).toBe(0);

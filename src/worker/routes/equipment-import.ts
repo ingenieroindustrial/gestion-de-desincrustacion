@@ -1,7 +1,7 @@
 import { Hono } from "hono";
 import { normalizeText } from "../../shared/catalog-import.ts";
 import { uuidv7 } from "../../shared/ids.ts";
-import { groupMatcher } from "../../shared/round/area-equipment.ts";
+import { groupMatcher, sameNameGroup } from "../../shared/round/area-equipment.ts";
 import { equipmentGroupsImport } from "../../shared/schemas/catalog-input.ts";
 import { audit } from "../audit.ts";
 import type { AppEnv } from "../env.ts";
@@ -22,7 +22,8 @@ interface AreaRow {
 
 /**
  * Carga los equipos por área desde el Excel (ADR 0048). Un grupo que ya existe se actualiza; ninguno
- * se borra. Las áreas que aún no tienen grupo se asocian por su nombre; las ya asociadas no se tocan.
+ * se borra. Las áreas que aún no tienen grupo se asocian por su nombre. Las ya asociadas solo cambian si
+ * el archivo trae un grupo que se llama igual que el área (ADR 0052).
  */
 export const equipmentImportRoutes = new Hono<AppEnv>().post("/", async (c) => {
 	const user = c.get("user");
@@ -77,11 +78,13 @@ export const equipmentImportRoutes = new Hono<AppEnv>().post("/", async (c) => {
 		...[...known.values()].filter((g) => g.active === 1 && !ids.has(normalizeText(g.name))),
 	];
 	const match = groupMatcher(matchable);
+	const own = sameNameGroup(matchable.slice(0, groups.length));
 	const assigned = new Map<string, string[]>();
 	const pending: Pick<AreaRow, "id" | "code" | "name" | "unitName">[] = [];
 	for (const area of (areas?.results ?? []) as unknown as AreaRow[]) {
-		if (area.groupId) continue;
-		const group = match(area);
+		const exact = own(area.name);
+		if (area.groupId && (!exact || exact.id === area.groupId)) continue;
+		const group = exact ?? match(area);
 		if (group) assigned.set(group.id, [...(assigned.get(group.id) ?? []), area.id]);
 		// Un equipo sin grupo se revisa a sí mismo; un espacio sin grupo empezaría vacío.
 		else if (area.class === "room")

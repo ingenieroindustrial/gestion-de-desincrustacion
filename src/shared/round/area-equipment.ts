@@ -12,10 +12,16 @@ export interface EquipmentGroupInput {
 
 const clean = (text: string) => text.replace(/\s+/g, " ").trim();
 const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
+/** «EQUIPO DE RAYOS X» pasa a «Equipo de rayos X»; las siglas cortas («ECG») se quedan. */
+const quiet = (text: string) =>
+	text.length > 4 && text === text.toUpperCase()
+		? capital(text.toLowerCase().replace(/\bx\b/g, "X"))
+		: capital(text);
 
 /**
  * Lee la hoja «Áreas» del Excel: el área en la primera columna y un equipo por fila en la segunda.
- * El área se escribe una vez (celda combinada) y vale para las filas que siguen.
+ * El área se escribe una vez (celda combinada) y vale para las filas que siguen. A la derecha puede
+ * haber más pares de columnas sin encabezado, con otra área al lado (TAC 1 y TAC 2).
  */
 export function parseEquipmentSheet(rows: readonly (readonly string[])[]): EquipmentGroupInput[] {
 	const header = rows.findIndex(
@@ -27,19 +33,27 @@ export function parseEquipmentSheet(rows: readonly (readonly string[])[]): Equip
 	const areaColumn = header < 0 ? 0 : titles.findIndex((t) => /^areas?$/.test(t));
 	const equipmentColumn = header < 0 ? 1 : titles.findIndex((t) => t.startsWith("equipo"));
 	const groups = new Map<string, EquipmentGroupInput>();
-	let current: EquipmentGroupInput | undefined;
-	for (const row of rows.slice(header + 1)) {
-		const area = clean(row[areaColumn] ?? "");
-		const equipment = capital(clean(row[equipmentColumn] ?? ""));
-		if (area) {
-			const key = normalizeText(area);
-			current = groups.get(key) ?? { name: area, equipment: [] };
-			groups.set(key, current);
+	const pairs: [number, number][] = [[areaColumn, equipmentColumn]];
+	const width = Math.max(0, ...rows.map((r) => r.length));
+	if (equipmentColumn === areaColumn + 1)
+		for (let i = equipmentColumn + 1; i + 1 < width && !titles[i] && !titles[i + 1]; i += 2)
+			pairs.push([i, i + 1]);
+	const current: (EquipmentGroupInput | undefined)[] = [];
+	for (const row of rows.slice(header + 1))
+		for (const [i, [areaAt, equipmentAt]] of pairs.entries()) {
+			const area = clean(row[areaAt] ?? "");
+			const equipment = quiet(clean(row[equipmentAt] ?? ""));
+			if (area) {
+				const key = normalizeText(area);
+				const group = groups.get(key) ?? { name: area, equipment: [] };
+				groups.set(key, group);
+				current[i] = group;
+			}
+			const group = current[i];
+			if (!equipment || !group) continue;
+			const known = group.equipment.some((e) => normalizeText(e) === normalizeText(equipment));
+			if (!known) group.equipment.push(equipment);
 		}
-		if (!equipment || !current) continue;
-		const known = current.equipment.some((e) => normalizeText(e) === normalizeText(equipment));
-		if (!known) current.equipment.push(equipment);
-	}
 	return [...groups.values()].filter((g) => g.equipment.length > 0);
 }
 
@@ -95,6 +109,15 @@ export function groupMatcher<G extends { name: string }>(
 		best(area.name, area.unitName) ??
 		best(area.typeName) ??
 		(area.class === "room" ? best(area.unitName) : null);
+}
+
+/** El grupo que se llama igual que el área: «TAC 1» para el área TAC 1, sin mirar tildes ni plurales. */
+export function sameNameGroup<G extends { name: string }>(
+	groups: readonly G[],
+): (areaName: string) => G | null {
+	const key = (text: string) => words(text).join(" ");
+	const byName = new Map(groups.map((g) => [key(g.name), g]));
+	return (areaName) => byName.get(key(areaName)) ?? null;
 }
 
 /** «Bomba de infusión 2» es otra unidad de «Bomba de infusión»; `null` si no es de la lista del área. */

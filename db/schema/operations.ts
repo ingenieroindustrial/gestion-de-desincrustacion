@@ -682,6 +682,8 @@ export const signers = sqliteTable("signers", {
 	fullName: text("full_name").notNull(),
 	jobTitle: text("job_title"),
 	signatureSvg: text("signature_svg").notNull(),
+	/** Puede firmar en «Revisado por» (ADR 0052). */
+	canReview: integer("can_review", { mode: "boolean" }).notNull().default(false),
 	active: integer("active", { mode: "boolean" }).notNull().default(true),
 	...timestamps,
 });
